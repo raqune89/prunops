@@ -665,11 +665,28 @@ void Backend::recomputeDashboard() {
         const double netDeficit = std::max(0.0, e.totalUse - localOut);
         const bool selfSufficient = localOut >= e.totalUse - 0.01 && localOut > 0.01;
 
+        // Safe-to-Sell reserve floor:
+        // - Net-deficit / imported items: never mark as Safe Sell (0)
+        // - Locally-produced WF consumables (e.g. RAT/DW): keep 7d workforce buffer
+        // - Locally-produced PROD intermediates (e.g. GRN/VEG/BEA): keep max(Queued, 1d prod use)
+        const double reserveFloor = (7.0 * e.wfBurn) + std::max(e.queued, 1.0 * e.prodUse);
+        const bool isNetDeficit = netDeficit > 0.01;
+        e.safeSell = isNetDeficit ? 0 : std::max(0, static_cast<int>(std::floor(e.stock - reserveFloor)));
+
         if (e.queued > e.stock + 0.01) {
             e.daysLeft = e.totalUse > 0.0 ? (e.stock / e.totalUse) : 0.0;
             e.status = QStringLiteral("SHORT Q!");
+        } else if (selfSufficient) {
+            // Locally self-sufficient: SURPLUS only when Safe Sell > 0 (matches PACK SURPLUS!)
+            e.daysLeft = e.totalUse > 0.0 ? (e.stock / e.totalUse) : 999.0;
+            if (e.safeSell > 0)
+                e.status = QStringLiteral("SURPLUS");
+            else if (e.wfBurn > 0.0 && e.daysLeft < 3.0)
+                e.status = QStringLiteral("WATCH");
+            else
+                e.status = QStringLiteral("HOLDING");
         } else if (e.wfBurn > 0.0) {
-            // Workforce consumables always measure gross runway on hand
+            // Imported workforce consumables always measure gross runway on hand
             e.daysLeft = e.totalUse > 0.0 ? (e.stock / e.totalUse) : 999.0;
             e.status = e.daysLeft < 7.0 ? QStringLiteral("RESTOCK!")
                      : (e.daysLeft < 14.0 ? QStringLiteral("WATCH") : QStringLiteral("OK"));
@@ -678,21 +695,14 @@ void Backend::recomputeDashboard() {
             e.status = e.daysLeft < 7.0 ? QStringLiteral("RESTOCK!")
                      : (e.daysLeft < 14.0 ? QStringLiteral("WATCH") : QStringLiteral("OK"));
         } else {
-            // Self-sufficient locally (local production >= local consumption)
             e.daysLeft = e.totalUse > 0.0 ? (e.stock / e.totalUse) : 999.0;
-            e.status = QStringLiteral("SURPLUS");
+            e.status = e.safeSell > 0 ? QStringLiteral("SURPLUS") : QStringLiteral("OK");
         }
 
         // Only recommend CX buys for net-imported materials (or immediate queued shortages)
         const double buyTargetDays = selfSufficient ? 0.0 : (14.0 * netDeficit);
         const double neededFloor = std::max(e.queued, buyTargetDays);
         e.buy14d = std::max(0, static_cast<int>(qCeil(neededFloor - e.stock)));
-
-        // Safe to Sell: only export locally-produced net surpluses above reserve floor
-        // Never mark a net-deficit material (e.g. H2O when farms burn more than rigs produce) as safe to sell
-        const double reserveFloor = (14.0 * e.wfBurn) + std::max(e.queued, 5.0 * e.prodUse);
-        const bool isNetDeficit = netDeficit > 0.01;
-        e.safeSell = isNetDeficit ? 0 : std::max(0, static_cast<int>(std::floor(e.stock - reserveFloor)));
         e.ask = m_gameData.priceFor(t, m_settings.exchange, QStringLiteral("Ask"));
         entries.push_back(e);
     }

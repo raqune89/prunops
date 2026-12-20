@@ -90,7 +90,7 @@ Item {
                 Layout.preferredWidth: 740
                 cmd: "XIT BURN"
                 title: qsTr("Live Burn, Queued Inputs & Safe-to-Sell")
-                metaText: qsTr("WF 14d · Prod 5d + Queue")
+                metaText: qsTr("Reserve: 7d local WF · 1d prod + Queue")
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -159,7 +159,8 @@ Item {
                                     text: modelData.status
                                     font.bold: true; font.pixelSize: 10; horizontalAlignment: Text.AlignHCenter
                                     color: (modelData.status === "RESTOCK!" || modelData.status === "SHORT Q!") ? theme.red
-                                         : (modelData.status === "WATCH" ? theme.yellow : theme.green)
+                                         : (modelData.status === "WATCH" ? theme.yellow
+                                         : (modelData.status === "HOLDING" ? theme.cyan : theme.green))
                                 }
                                 Label {
                                     Layout.fillWidth: true; Layout.preferredWidth: 64
