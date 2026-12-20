@@ -8,6 +8,30 @@ Item {
     signal requestOpenAdvisor()
 
     property int goalsTab: 0 // 0 = Active, 1 = Completed
+    property string ioSortKey: ""
+    property bool ioSortAsc: false
+    property string goalSortKey: ""
+    property bool goalSortAsc: true
+
+    function sortRows(list, key, asc) {
+        if (!list || list.length === 0 || !key) return list || []
+        const copy = list.slice()
+        copy.sort(function(a, b) {
+            if (key === "id") {
+                const na = parseInt(String(a.id || "").replace(/\D/g, "")) || 0
+                const nb = parseInt(String(b.id || "").replace(/\D/g, "")) || 0
+                return asc ? (na - nb) : (nb - na)
+            }
+            const va = a[key]
+            const vb = b[key]
+            if (typeof va === "number" && typeof vb === "number")
+                return asc ? (va - vb) : (vb - va)
+            const sa = String(va || "").toLowerCase()
+            const sb = String(vb || "").toLowerCase()
+            return asc ? sa.localeCompare(sb) : sb.localeCompare(sa)
+        })
+        return copy
+    }
 
     function fmtInt(v) {
         const _lang = translator.language
@@ -89,10 +113,10 @@ Item {
                         Layout.fillWidth: true
                         implicitHeight: 20
                         spacing: 6
-                        Label { Layout.preferredWidth: 42; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
-                        Label { Layout.preferredWidth: 64; text: qsTr("Net/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.preferredWidth: 84; text: qsTr("%1/d").arg(backend.currencyCode); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.fillWidth: true; text: qsTr("Flow"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                        SortHeader { Layout.preferredWidth: 42; text: qsTr("Mat"); sortKey: "ticker"; currentKey: root.ioSortKey; ascending: root.ioSortAsc; defaultAsc: true; onToggled: function(k, a) { root.ioSortKey = k; root.ioSortAsc = a } }
+                        SortHeader { Layout.preferredWidth: 64; text: qsTr("Net/d"); sortKey: "netPerDay"; currentKey: root.ioSortKey; ascending: root.ioSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.ioSortKey = k; root.ioSortAsc = a } }
+                        SortHeader { Layout.preferredWidth: 84; text: qsTr("%1/d").arg(backend.currencyCode); sortKey: "valuePerDay"; currentKey: root.ioSortKey; ascending: root.ioSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.ioSortKey = k; root.ioSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; text: qsTr("Flow"); sortKey: "kind"; currentKey: root.ioSortKey; ascending: root.ioSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.ioSortKey = k; root.ioSortAsc = a } }
                     }
                     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
 
@@ -101,7 +125,7 @@ Item {
                         Layout.fillHeight: true
                         clip: true
                         spacing: 0
-                        model: backend.empireSummary.materialIo || []
+                        model: root.sortRows(backend.empireSummary.materialIo || [], root.ioSortKey, root.ioSortAsc)
                         delegate: Rectangle {
                             required property int index
                             required property var modelData
@@ -293,13 +317,13 @@ Item {
                                     Layout.fillWidth: true
                                     implicitHeight: 20
                                     spacing: 6
-                                    Label { Layout.preferredWidth: 28; text: qsTr("ID"); font.pixelSize: 10; color: theme.muted }
-                                    Label { Layout.preferredWidth: 50; text: qsTr("Phase"); font.pixelSize: 10; color: theme.muted }
-                                    Label { Layout.preferredWidth: 255; text: qsTr("Milestone"); font.pixelSize: 10; color: theme.muted }
+                                    SortHeader { Layout.preferredWidth: 28; text: qsTr("ID"); sortKey: "id"; currentKey: root.goalSortKey; ascending: root.goalSortAsc; defaultAsc: true; onToggled: function(k, a) { root.goalSortKey = k; root.goalSortAsc = a } }
+                                    SortHeader { Layout.preferredWidth: 50; text: qsTr("Phase"); sortKey: "phase"; currentKey: root.goalSortKey; ascending: root.goalSortAsc; defaultAsc: true; onToggled: function(k, a) { root.goalSortKey = k; root.goalSortAsc = a } }
+                                    SortHeader { Layout.preferredWidth: 255; text: qsTr("Milestone"); sortKey: "title"; currentKey: root.goalSortKey; ascending: root.goalSortAsc; defaultAsc: true; onToggled: function(k, a) { root.goalSortKey = k; root.goalSortAsc = a } }
                                     Label { Layout.fillWidth: true; text: qsTr("Notes"); font.pixelSize: 10; color: theme.muted }
-                                    Label { Layout.preferredWidth: 102; text: qsTr("Progress"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                    SortHeader { Layout.preferredWidth: 102; text: qsTr("Progress"); sortKey: "pct"; currentKey: root.goalSortKey; ascending: root.goalSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.goalSortKey = k; root.goalSortAsc = a } }
                                     Label { Layout.preferredWidth: 44; text: qsTr("ETA"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                    Label { Layout.preferredWidth: 72; text: qsTr("Status"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
+                                    SortHeader { Layout.preferredWidth: 72; text: qsTr("Status"); sortKey: "status"; currentKey: root.goalSortKey; ascending: root.goalSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignHCenter; onToggled: function(k, a) { root.goalSortKey = k; root.goalSortAsc = a } }
                                     Label { Layout.preferredWidth: 124; text: qsTr("Actions"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                 }
                                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
@@ -309,7 +333,7 @@ Item {
                                     Layout.fillHeight: true
                                     clip: true
                                     spacing: 0
-                                    model: backend.goalsList
+                                    model: root.sortRows(backend.goalsList, root.goalSortKey, root.goalSortAsc)
                                     delegate: Rectangle {
                                         required property int index
                                         required property var modelData

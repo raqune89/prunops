@@ -6,6 +6,30 @@ Item {
     id: root
     property int subTab: 0
     property string selectedBld: ""
+    property string recSortKey: ""
+    property bool recSortAsc: false
+    property string mktSortKey: ""
+    property bool mktSortAsc: false
+
+    function sortRows(list, key, asc) {
+        if (!list || list.length === 0 || !key) return list || []
+        const copy = list.slice()
+        copy.sort(function(a, b) {
+            if (key === "wfRep") {
+                const va = Number(a.wfCostPerDay || 0) + Number(a.repairPerDay || 0)
+                const vb = Number(b.wfCostPerDay || 0) + Number(b.repairPerDay || 0)
+                return asc ? (va - vb) : (vb - va)
+            }
+            const va = a[key]
+            const vb = b[key]
+            if (typeof va === "number" && typeof vb === "number")
+                return asc ? (va - vb) : (vb - va)
+            const sa = String(va || "").toLowerCase()
+            const sb = String(vb || "").toLowerCase()
+            return asc ? sa.localeCompare(sb) : sb.localeCompare(sa)
+        })
+        return copy
+    }
 
     function focusSearch() { searchField.forceActiveFocus() }
 
@@ -178,18 +202,18 @@ Item {
                                 Layout.fillWidth: true
                                 implicitHeight: 20
                                 spacing: 8
-                                Label { Layout.preferredWidth: 42; text: qsTr("Bld"); font.pixelSize: 10; color: theme.muted }
-                                Label { Layout.preferredWidth: 36; text: qsTr("Tier"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
-                                Label { Layout.fillWidth: true; text: qsTr("Recipe & Output"); font.pixelSize: 10; color: theme.muted }
-                                Label { Layout.preferredWidth: 36; text: qsTr("Area"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 44; text: qsTr("Time"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 48; text: qsTr("Bat/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 64; text: qsTr("Demand"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 74; text: qsTr("Rev/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 74; text: qsTr("Inputs/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 68; text: qsTr("WF+Rep"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 78; text: qsTr("Net/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 74; text: qsTr("Net/Area"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                SortHeader { Layout.preferredWidth: 42; text: qsTr("Bld"); sortKey: "building"; currentKey: root.recSortKey; ascending: root.recSortAsc; defaultAsc: true; onToggled: function(k, a) { root.recSortKey = k; root.recSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 36; text: qsTr("Tier"); sortKey: "tier"; currentKey: root.recSortKey; ascending: root.recSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignHCenter; onToggled: function(k, a) { root.recSortKey = k; root.recSortAsc = a } }
+                                SortHeader { Layout.fillWidth: true; text: qsTr("Recipe & Output"); sortKey: "outputName"; currentKey: root.recSortKey; ascending: root.recSortAsc; defaultAsc: true; onToggled: function(k, a) { root.recSortKey = k; root.recSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 36; text: qsTr("Area"); sortKey: "area"; currentKey: root.recSortKey; ascending: root.recSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.recSortKey = k; root.recSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 44; text: qsTr("Time"); sortKey: "hours"; currentKey: root.recSortKey; ascending: root.recSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.recSortKey = k; root.recSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 48; text: qsTr("Bat/d"); sortKey: "batchesPerDay"; currentKey: root.recSortKey; ascending: root.recSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.recSortKey = k; root.recSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 64; text: qsTr("Demand"); sortKey: "demand"; currentKey: root.recSortKey; ascending: root.recSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.recSortKey = k; root.recSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 74; text: qsTr("Rev/d"); sortKey: "revPerDay"; currentKey: root.recSortKey; ascending: root.recSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.recSortKey = k; root.recSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 74; text: qsTr("Inputs/d"); sortKey: "costPerDay"; currentKey: root.recSortKey; ascending: root.recSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.recSortKey = k; root.recSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 68; text: qsTr("WF+Rep"); sortKey: "wfRep"; currentKey: root.recSortKey; ascending: root.recSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.recSortKey = k; root.recSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 78; text: qsTr("Net/d"); sortKey: "profitPerDay"; currentKey: root.recSortKey; ascending: root.recSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.recSortKey = k; root.recSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 74; text: qsTr("Net/Area"); sortKey: "profitPerArea"; currentKey: root.recSortKey; ascending: root.recSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.recSortKey = k; root.recSortAsc = a } }
                             }
                             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
 
@@ -198,7 +222,7 @@ Item {
                                 Layout.fillHeight: true
                                 clip: true
                                 spacing: 0
-                                model: backend.recipeLeaderboard
+                                model: root.sortRows(backend.recipeLeaderboard, root.recSortKey, root.recSortAsc)
                                 delegate: Rectangle {
                                     required property int index
                                     required property var modelData
@@ -276,15 +300,15 @@ Item {
                                 Layout.fillWidth: true
                                 implicitHeight: 20
                                 spacing: 8
-                                Label { Layout.preferredWidth: 42; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
-                                Label { Layout.preferredWidth: 180; text: qsTr("Name"); font.pixelSize: 10; color: theme.muted }
-                                Label { Layout.fillWidth: true; text: qsTr("Category"); font.pixelSize: 10; color: theme.muted }
-                                Label { Layout.preferredWidth: 80; text: qsTr("Ask"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 80; text: qsTr("Bid"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 80; text: qsTr("Avg"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 60; text: qsTr("Spread"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 76; text: qsTr("Supply"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 76; text: qsTr("Demand"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                SortHeader { Layout.preferredWidth: 42; text: qsTr("Mat"); sortKey: "ticker"; currentKey: root.mktSortKey; ascending: root.mktSortAsc; defaultAsc: true; onToggled: function(k, a) { root.mktSortKey = k; root.mktSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 180; text: qsTr("Name"); sortKey: "name"; currentKey: root.mktSortKey; ascending: root.mktSortAsc; defaultAsc: true; onToggled: function(k, a) { root.mktSortKey = k; root.mktSortAsc = a } }
+                                SortHeader { Layout.fillWidth: true; text: qsTr("Category"); sortKey: "category"; currentKey: root.mktSortKey; ascending: root.mktSortAsc; defaultAsc: true; onToggled: function(k, a) { root.mktSortKey = k; root.mktSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 80; text: qsTr("Ask"); sortKey: "ask"; currentKey: root.mktSortKey; ascending: root.mktSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.mktSortKey = k; root.mktSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 80; text: qsTr("Bid"); sortKey: "bid"; currentKey: root.mktSortKey; ascending: root.mktSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.mktSortKey = k; root.mktSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 80; text: qsTr("Avg"); sortKey: "avg"; currentKey: root.mktSortKey; ascending: root.mktSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.mktSortKey = k; root.mktSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 60; text: qsTr("Spread"); sortKey: "spreadPct"; currentKey: root.mktSortKey; ascending: root.mktSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.mktSortKey = k; root.mktSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 76; text: qsTr("Supply"); sortKey: "supply"; currentKey: root.mktSortKey; ascending: root.mktSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.mktSortKey = k; root.mktSortAsc = a } }
+                                SortHeader { Layout.preferredWidth: 76; text: qsTr("Demand"); sortKey: "demand"; currentKey: root.mktSortKey; ascending: root.mktSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.mktSortKey = k; root.mktSortAsc = a } }
                                 Label { Layout.preferredWidth: 56; text: qsTr("Shop"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
                             }
                             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
@@ -294,7 +318,7 @@ Item {
                                 Layout.fillHeight: true
                                 clip: true
                                 spacing: 0
-                                model: backend.marketList
+                                model: root.sortRows(backend.marketList, root.mktSortKey, root.mktSortAsc)
                                 delegate: Rectangle {
                                     required property int index
                                     required property var modelData

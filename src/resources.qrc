@@ -9,6 +9,7 @@
         <file alias="TickerChip.qml">TickerChip.qml</file>
         <file alias="RecipeChips.qml">RecipeChips.qml</file>
         <file alias="KpiCard.qml">KpiCard.qml</file>
+        <file alias="SortHeader.qml">SortHeader.qml</file>
         <file alias="DashboardView.qml">DashboardView.qml</file>
         <file alias="BasePlannerView.qml">BasePlannerView.qml</file>
         <file alias="EmpireGoalsView.qml">EmpireGoalsView.qml</file>

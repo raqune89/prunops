@@ -7,8 +7,40 @@ Item {
     signal planCreated()
 
     property int selectedRow: 0
-    readonly property var selectedPlanet: {
+    property string sortKey: ""
+    property bool sortAsc: true
+
+    readonly property var sortedPlanets: {
         const list = backend.planetSearchResults || []
+        if (list.length === 0 || !root.sortKey) return list
+        const key = root.sortKey
+        const asc = root.sortAsc
+        const copy = list.slice()
+        copy.sort(function(a, b) {
+            if (key === "jumps") {
+                const ja = Number(a.jumps) < 0 ? 9999 : Number(a.jumps)
+                const jb = Number(b.jumps) < 0 ? 9999 : Number(b.jumps)
+                return asc ? (ja - jb) : (jb - ja)
+            }
+            if (key === "fertilityPct") {
+                const fa = a.fertile ? Number(a.fertilityPct) : -9999
+                const fb = b.fertile ? Number(b.fertilityPct) : -9999
+                return asc ? (fa - fb) : (fb - fa)
+            }
+            if (key === "normalEnv") {
+                const ea = a.normalEnv ? 0 : 1
+                const eb = b.normalEnv ? 0 : 1
+                return asc ? (ea - eb) : (eb - ea)
+            }
+            const sa = String(a[key] || "").toLowerCase()
+            const sb = String(b[key] || "").toLowerCase()
+            return asc ? sa.localeCompare(sb) : sb.localeCompare(sa)
+        })
+        return copy
+    }
+
+    readonly property var selectedPlanet: {
+        const list = root.sortedPlanets || []
         if (list.length === 0) return null
         return list[Math.min(root.selectedRow, list.length - 1)]
     }
@@ -104,13 +136,13 @@ Item {
                     Layout.fillWidth: true
                     implicitHeight: 20
                     spacing: 8
-                    Label { Layout.preferredWidth: 68; text: qsTr("ID"); font.pixelSize: 10; color: theme.muted }
-                    Label { Layout.preferredWidth: 120; text: qsTr("Planet"); font.pixelSize: 10; color: theme.muted }
-                    Label { Layout.preferredWidth: 44; text: qsTr("Jmp"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                    Label { Layout.preferredWidth: 56; text: qsTr("Fert %"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                    Label { Layout.preferredWidth: 60; text: qsTr("Env"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
+                    SortHeader { Layout.preferredWidth: 68; text: qsTr("ID"); sortKey: "naturalId"; currentKey: root.sortKey; ascending: root.sortAsc; defaultAsc: true; onToggled: function(k, a) { root.sortKey = k; root.sortAsc = a; root.selectedRow = 0 } }
+                    SortHeader { Layout.preferredWidth: 120; text: qsTr("Planet"); sortKey: "name"; currentKey: root.sortKey; ascending: root.sortAsc; defaultAsc: true; onToggled: function(k, a) { root.sortKey = k; root.sortAsc = a; root.selectedRow = 0 } }
+                    SortHeader { Layout.preferredWidth: 44; text: qsTr("Jmp"); sortKey: "jumps"; currentKey: root.sortKey; ascending: root.sortAsc; defaultAsc: true; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.sortKey = k; root.sortAsc = a; root.selectedRow = 0 } }
+                    SortHeader { Layout.preferredWidth: 56; text: qsTr("Fert %"); sortKey: "fertilityPct"; currentKey: root.sortKey; ascending: root.sortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.sortKey = k; root.sortAsc = a; root.selectedRow = 0 } }
+                    SortHeader { Layout.preferredWidth: 60; text: qsTr("Env"); sortKey: "normalEnv"; currentKey: root.sortKey; ascending: root.sortAsc; defaultAsc: true; horizontalAlignment: Text.AlignHCenter; onToggled: function(k, a) { root.sortKey = k; root.sortAsc = a; root.selectedRow = 0 } }
                     Label { Layout.preferredWidth: 138; text: qsTr("G / T / P"); font.pixelSize: 10; color: theme.muted }
-                    Label { Layout.preferredWidth: 128; text: qsTr("Active COGC"); font.pixelSize: 10; color: theme.muted }
+                    SortHeader { Layout.preferredWidth: 128; text: qsTr("Active COGC"); sortKey: "cogc"; currentKey: root.sortKey; ascending: root.sortAsc; defaultAsc: true; onToggled: function(k, a) { root.sortKey = k; root.sortAsc = a; root.selectedRow = 0 } }
                     Label { Layout.fillWidth: true; text: qsTr("Deposits"); font.pixelSize: 10; color: theme.muted }
                     Item { Layout.preferredWidth: 66 }
                 }
@@ -121,7 +153,7 @@ Item {
                     Layout.fillHeight: true
                     clip: true
                     spacing: 0
-                    model: backend.planetSearchResults
+                    model: root.sortedPlanets
                     delegate: Rectangle {
                         id: plRow
                         required property int index

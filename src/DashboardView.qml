@@ -6,6 +6,24 @@ Item {
     id: root
     signal openTripPlanner()
 
+    property string burnSortKey: ""
+    property bool burnSortAsc: true
+
+    function sortRows(list, key, asc) {
+        if (!list || list.length === 0 || !key) return list || []
+        const copy = list.slice()
+        copy.sort(function(a, b) {
+            const va = a[key]
+            const vb = b[key]
+            if (typeof va === "number" && typeof vb === "number")
+                return asc ? (va - vb) : (vb - va)
+            const sa = String(va || "").toLowerCase()
+            const sb = String(vb || "").toLowerCase()
+            return asc ? sa.localeCompare(sb) : sb.localeCompare(sa)
+        })
+        return copy
+    }
+
     function fmtInt(v) {
         const _lang = translator.language
         return Math.round(Number(v || 0)).toLocaleString(Qt.locale(), 'f', 0)
@@ -83,16 +101,16 @@ Item {
                         Layout.fillWidth: true
                         implicitHeight: 20
                         spacing: 6
-                        Label { Layout.preferredWidth: 42; Layout.fillWidth: false; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Role"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Stock"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Queued"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 54; text: qsTr("Use/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 48; text: qsTr("Days"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 72; text: qsTr("Status"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 64; text: qsTr("Safe Sell"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 60; text: qsTr("14d Buy"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 74; text: qsTr("Buy Cost"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                        SortHeader { Layout.preferredWidth: 42; Layout.fillWidth: false; text: qsTr("Mat"); sortKey: "ticker"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; defaultAsc: true; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Role"); sortKey: "role"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignHCenter; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Stock"); sortKey: "stock"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Queued"); sortKey: "queued"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 54; text: qsTr("Use/d"); sortKey: "dailyBurn"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 48; text: qsTr("Days"); sortKey: "daysLeft"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 72; text: qsTr("Status"); sortKey: "status"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignHCenter; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 64; text: qsTr("Safe Sell"); sortKey: "safeSell"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 60; text: qsTr("14d Buy"); sortKey: "buy14d"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 74; text: qsTr("Buy Cost"); sortKey: "restockCost"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
                         Label { Layout.preferredWidth: 28; Layout.fillWidth: false; text: qsTr("Shop"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
                     }
                     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
@@ -102,7 +120,7 @@ Item {
                         Layout.fillHeight: true
                         clip: true
                         spacing: 0
-                        model: backend.burnList
+                        model: root.sortRows(backend.burnList, root.burnSortKey, root.burnSortAsc)
                         delegate: Rectangle {
                             required property int index
                             required property var modelData
