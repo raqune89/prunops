@@ -1,0 +1,395 @@
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QRegularExpression>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "backend.h"
+#include "galaxyindex.h"
+#include "planstore.h"
+#include "simulation.h"
+#include "theme.h"
+#include "translator.h"
+
+namespace {
+
+bool write(const QString &path, const QByteArray &contents) {
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
+}
+
+QQuickItem *item(QQuickItem *from, const QString &name) {
+    for (auto *child : from->childItems()) {
+        if (child->objectName() == name)
+            return child;
+        if (auto *found = item(child, name))
+            return found;
+    }
+    return nullptr;
+}
+
+QJsonObject readCatalog(const QString &path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject();
+}
+
+QStringList placeholders(const QString &text) {
+    static const QRegularExpression placeholder("%L?(?:[1-9][0-9]?|n)");
+    QStringList found;
+    for (auto it = placeholder.globalMatch(text); it.hasNext();)
+        found << it.next().captured();
+    found.sort();
+    return found;
+}
+
+QMap<QString, bool> translatables(const QString &folder, QStringList *problems) {
+    QMap<QString, bool> found;
+    for (const QFileInfo &info : QDir(folder).entryInfoList({"*.qml", "*.js", "*.cpp", "*.h"}, QDir::Files)) {
+        QFile file(info.filePath());
+        if (!file.open(QIODevice::ReadOnly))
+            continue;
+        const QString code = QString::fromUtf8(file.readAll());
+        qsizetype i = 0;
+        auto literal = [&](QString *text) {
+            const QChar quote = code[i++];
+            for (; i < code.size() && code[i] != quote; ++i) {
+                if (code[i] == '\\' && i + 1 < code.size()) {
+                    const QChar escaped = code[++i];
+                    const int digits = escaped == 'u' ? 4 : escaped == 'x' ? 2 : 0;
+                    bool hex = false;
+                    const ushort unit = code.mid(i + 1, digits).toUShort(&hex, 16);
+                    if (digits && hex) {
+                        *text += QChar(unit);
+                        i += digits;
+                    } else {
+                        *text += escaped == 'n' ? QChar('\n') : escaped == 't' ? QChar('\t') : escaped;
+                    }
+                } else {
+                    *text += code[i];
+                }
+            }
+            ++i;
+        };
+        auto skipSpace = [&] {
+            while (i < code.size() && code[i].isSpace())
+                ++i;
+        };
+        while (i < code.size()) {
+            const QChar c = code[i];
+            if (code.mid(i, 2) == "//") {
+                i = code.indexOf('\n', i);
+                if (i < 0)
+                    break;
+            } else if (code.mid(i, 2) == "/*") {
+                i = code.indexOf("*/", i + 2);
+                if (i < 0)
+                    break;
+                i += 2;
+            } else if (c == '"' || c == '\'') {
+                QString skipped;
+                literal(&skipped);
+            } else if (c.isLetter() || c == '_') {
+                const qsizetype start = i;
+                while (i < code.size() && (code[i].isLetterOrNumber() || code[i] == '_'))
+                    ++i;
+                const QString word = code.mid(start, i - start);
+                skipSpace();
+                if ((word != "qsTr" && word != "tr") || i >= code.size() || code[i] != '(')
+                    continue;
+                ++i;
+                skipSpace();
+                if (i >= code.size() || (code[i] != '"' && code[i] != '\'')) {
+                    *problems << info.fileName() + ": not a literal: " + code.mid(start, 40);
+                    continue;
+                }
+                QString text;
+                do {
+                    literal(&text);
+                    skipSpace();
+                } while (i < code.size() && code[i] == '"');
+                int depth = 0, commas = 0;
+                while (i < code.size()) {
+                    const QChar d = code[i];
+                    if (d == '"' || d == '\'') {
+                        QString skipped;
+                        literal(&skipped);
+                        continue;
+                    }
+                    if (d == '(' || d == '[' || d == '{')
+                        ++depth;
+                    else if ((d == ')' || d == ']' || d == '}') && depth-- == 0)
+                        break;
+                    else if (d == ',' && depth == 0)
+                        ++commas;
+                    ++i;
+                }
+                found[text] = found.value(text) || commas >= 2;
+            } else {
+                ++i;
+            }
+        }
+    }
+    return found;
+}
+
+} // namespace
+
+class PrunOpsTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase() { QQuickStyle::setStyle("Material"); }
+
+    void simulationMathMatchesPrunFormulas() {
+        using namespace prun;
+        // Harmonia fertility (-0.103745) -> 96.86%
+        const double fert = SimulationEngine::fertilityEfficiency(-0.103745);
+        QVERIFY(std::abs(fert - 0.96856) < 0.001);
+        QCOMPARE(SimulationEngine::fertilityEfficiency(-1.0), 0.0);
+
+        // Pioneer satisfaction weights
+        const double baseSat = SimulationEngine::workforceSatisfaction(true, false, false);
+        QVERIFY(std::abs(baseSat - (143.0 / 180.0)) < 0.0001);
+        const double fullSat = SimulationEngine::workforceSatisfaction(true, true, true);
+        QVERIFY(std::abs(fullSat - 1.0) < 0.0001);
+
+        // Experts curve
+        QCOMPARE(SimulationEngine::expertMultiplier(0), 1.0);
+        QCOMPARE(SimulationEngine::expertMultiplier(1), 1.0306);
+        QCOMPARE(SimulationEngine::expertMultiplier(5), 1.2840);
+
+        // Harsh environment building mats
+        PlanetInfo harsh;
+        harsh.surface = false;     // gaseous -> AEF ceil(30/3) = 10
+        harsh.pressure = 0.1;      // low -> SEA = 30
+        harsh.gravity = 3.0;       // high -> BL = 1
+        harsh.temperature = -40.0; // cold -> INS = 300
+        const auto env = SimulationEngine::environmentalCosts(harsh, 30);
+        QHash<QString, double> byT;
+        for (const auto &m : env) byT[m.ticker] = m.amount;
+        QCOMPARE(byT.value("AEF"), 10.0);
+        QCOMPARE(byT.value("SEA"), 30.0);
+        QCOMPARE(byT.value("BL"), 1.0);
+        QCOMPARE(byT.value("INS"), 300.0);
+    }
+
+    void backendSimulatesHarmoniaAndPersistsPlans() {
+        QTemporaryDir dir;
+        Backend backend(dir.path(), dir.path() + "/.env", false);
+
+        // Default plans loaded: Harmonia - Current (137 Area) and Wave 1 (207 Area)
+        QCOMPARE(backend.plansList().size(), 2);
+        QCOMPARE(backend.activeSimulation().value("areaUsed").toInt(), 137);
+        QVERIFY(backend.activeSimulation().value("dailyNetProfit").toDouble() > 5000.0);
+
+        // Switch to Wave 1 and verify +70 Area and higher profit
+        backend.setSelectedPlanIndex(1);
+        QCOMPARE(backend.activeSimulation().value("areaUsed").toInt(), 207);
+        QVERIFY(backend.activeSimulation().value("dailyNetProfit").toDouble() > 10000.0);
+
+        // Adjust building count and verify persistence across reload
+        backend.adjustPlanBuildingCount("FRM", 1);
+        QCOMPARE(backend.activeSimulation().value("areaUsed").toInt(), 237);
+
+        Backend reloaded(dir.path(), dir.path() + "/.env", false);
+        reloaded.setSelectedPlanIndex(1);
+        QCOMPARE(reloaded.activeSimulation().value("areaUsed").toInt(), 237);
+    }
+
+    void planStoreImportsDotEnvReadOnly() {
+        QTemporaryDir dir;
+        const QString envFile = dir.filePath(".env");
+        QVERIFY(write(envFile, "FIO_USERNAME=Raqune\nFIO_API_KEY=\"secret-key\"\nEXCHANGE=AI1\n"));
+
+        prun::PlanStore store(dir.filePath("data"), envFile);
+        const auto settings = store.loadSettings();
+        QCOMPARE(settings.fioUsername, QString("Raqune"));
+        QCOMPARE(settings.fioApiKey, QString("secret-key"));
+        QCOMPARE(settings.exchange, QString("AI1"));
+    }
+
+    void galaxyIndexComputesBfsJumpsAndFilters() {
+        using namespace prun;
+        GalaxyIndex idx;
+        idx.setSystems({
+            {"sys-hub", "ZV-307", "Antares I", {"sys-1"}},
+            {"sys-1", "ZV-896", "Antares IV", {"sys-hub", "sys-2"}},
+            {"sys-2", "XX-001", "Far Star", {"sys-1"}}
+        });
+
+        PlanetInfo p1;
+        p1.naturalId = "ZV-896b";
+        p1.name = "Harmonia";
+        p1.systemId = "sys-1";
+        p1.fertility = -0.1;
+        p1.surface = true;
+        p1.gravity = 1.39;
+        p1.temperature = 17.3;
+        p1.pressure = 1.44;
+        p1.activeCogc = "ADVERTISING_AGRICULTURE";
+        p1.resources = {{QString(), "H2O", "LIQUID", 0.367}};
+
+        PlanetInfo p2;
+        p2.naturalId = "XX-001a";
+        p2.name = "Ice Rock";
+        p2.systemId = "sys-2";
+        p2.fertility = -1.0;
+        p2.surface = true;
+        p2.gravity = 1.0;
+        p2.temperature = -60.0; // harsh
+        p2.pressure = 1.0;
+        p2.resources = {{QString(), "FEO", "MINERAL", 0.5}};
+
+        idx.setPlanets({p1, p2});
+
+        PlanetFilter f;
+        f.exchange = "AI1";
+        f.normalEnvOnly = true;
+        f.fertileOnly = true;
+        f.resourceTicker = "H2O";
+        f.maxJumps = 1;
+        const auto res = idx.search(f);
+        QCOMPARE(res.size(), 1);
+        QCOMPARE(res.first().naturalId, QString("ZV-896b"));
+        QCOMPARE(res.first().jumpsToExchange, 1);
+    }
+
+    void themeExposesCrossPlatformApexPalette() {
+        Theme theme;
+        QCOMPARE(theme.accent(), QColor("#f7a600"));
+        QCOMPARE(theme.accentForeground(), QColor("#1a1a1a"));
+        QCOMPARE(theme.background(), QColor("#1c1f24"));
+        QCOMPARE(theme.header(), QColor("#26343e"));
+        QVERIFY(!theme.light());
+        QCOMPARE(theme.radius(), 0);
+        // Category-colored ticker chips differ by industry
+        QVERIFY(theme.tickerBg("RAT") != theme.tickerBg("GRN"));
+        QVERIFY(theme.tickerBg("H2O") != theme.tickerBg("MCG"));
+    }
+
+    void translatorFollowsTheLanguageFile() {
+        QTemporaryDir dir;
+        QVERIFY(write(dir.path() + "/language", "pt-BR\n"));
+        QVERIFY(write(dir.path() + "/pt.json", R"({"Save": "Guardar", "Open": "Abrir"})"));
+        QVERIFY(write(dir.path() + "/pt-BR.json", R"({"Save": "Salvar"})"));
+
+        Translator translator(dir.path() + "/language", dir.path());
+        QCOMPARE(translator.language(), QString("pt-BR"));
+        QCOMPARE(translator.translate("Main", "Save"), QString("Salvar"));
+        QCOMPARE(translator.translate("Main", "Open"), QString("Abrir"));
+        QVERIFY(translator.translate("Main", "Quit").isNull());
+    }
+
+    void englishCatalogListsEveryString() {
+        const QString sources = QFileInfo(QFINDTESTDATA("../src/Main.qml")).absolutePath();
+        QStringList problems;
+        const QMap<QString, bool> used = translatables(sources, &problems);
+        const QJsonObject english = readCatalog(sources + "/i18n/en.json");
+        for (auto it = used.begin(); it != used.end(); ++it) {
+            const QJsonValue value = english.value(it.key());
+            if (value.isUndefined())
+                problems << "missing from en.json: " + it.key();
+            else if (it.value() && (value.toObject().keys() != QStringList{"one", "other"}
+                                    || value.toObject().value("other").toString() != it.key()))
+                problems << "counted, so needs its one and other forms: " + it.key();
+            else if (!it.value() && value.toString() != it.key())
+                problems << "should be itself: " + it.key();
+        }
+        for (const QString &key : english.keys())
+            if (!used.contains(key))
+                problems << "in en.json but no source translates it: " + key;
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    void catalogsMatchTheEnglishOne() {
+        const QString folder = QFileInfo(QFINDTESTDATA("../src/i18n/en.json")).absolutePath();
+        const QJsonObject english = readCatalog(folder + "/en.json");
+        QStringList problems;
+        for (const QFileInfo &file : QDir(folder).entryInfoList({"*.json"}, QDir::Files)) {
+            const QString code = file.completeBaseName();
+            const QJsonObject catalog = readCatalog(file.filePath());
+            if (catalog.isEmpty())
+                problems << code + ": not a JSON object, or empty";
+            QSet<QString> categories{"other", Translator::pluralCategory(code, 1000000)};
+            for (long long n = 0; n <= 1000; ++n)
+                categories << Translator::pluralCategory(code, n);
+            for (auto it = catalog.begin(); it != catalog.end(); ++it) {
+                const QString where = code + ": " + it.key() + ": ";
+                const QJsonValue source = english.value(it.key());
+                if (source.isUndefined()) {
+                    problems << where + "not in en.json";
+                } else if (source.isString()) {
+                    if (!it.value().isString() || it.value().toString().isEmpty())
+                        problems << where + "needs a translation";
+                    else if (placeholders(it.value().toString()) != placeholders(it.key()))
+                        problems << where + "has other placeholders than the English";
+                }
+            }
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    void windowLoadsAndAnswersTheKeyboard() {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme;
+        Backend backend(dir.filePath("app"), dir.filePath(".env"), false);
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        // Switch across all 5 APEX views via keyboard
+        QTest::keyClick(window, Qt::Key_2);
+        QCOMPARE(window->property("currentView").toInt(), 1);
+        QTest::keyClick(window, Qt::Key_3);
+        QCOMPARE(window->property("currentView").toInt(), 2);
+        QTest::keyClick(window, Qt::Key_4);
+        QCOMPARE(window->property("currentView").toInt(), 3);
+        QTest::keyClick(window, Qt::Key_5);
+        QCOMPARE(window->property("currentView").toInt(), 4);
+        QTest::keyClick(window, Qt::Key_1);
+        QCOMPARE(window->property("currentView").toInt(), 0);
+
+        // Highlighted sync button caption reads on the accent
+        auto *syncBtn = item(window->contentItem(), "syncButton");
+        QVERIFY(syncBtn);
+        QCOMPARE(syncBtn->property("contentItem").value<QQuickItem *>()->property("color").value<QColor>(),
+                 theme.accentForeground());
+
+        // Help overlay opens on '?' and closes on Escape
+        auto *help = window->findChild<QObject *>("help");
+        QVERIFY(help);
+        QTest::keyClick(window, '?');
+        QTRY_VERIFY(help->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!help->property("visible").toBool());
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+};
+
+QTEST_MAIN(PrunOpsTests)
+#include "prunops_tests.moc"

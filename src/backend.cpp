@@ -1,0 +1,1251 @@
+#include "backend.h"
+
+#include <QDate>
+#include <QDateTime>
+#include <QUuid>
+#include <QtMath>
+#include <algorithm>
+
+using namespace prun;
+
+namespace {
+
+QString prettyCogc(const QString &raw) {
+    if (raw.isEmpty() || raw == QStringLiteral("NONE"))
+        return QStringLiteral("None");
+    if (raw == QStringLiteral("AUTO"))
+        return QStringLiteral("Auto (Planet)");
+    QString s = raw;
+    s.replace(QStringLiteral("ADVERTISING_"), QString());
+    s.replace(QStringLiteral("WORKFORCE_"), QStringLiteral("WF: "));
+    s.replace('_', ' ');
+    return s;
+}
+
+} // namespace
+
+Backend::Backend(const QString &dataDir, const QString &envImportPath, bool autoSync, QObject *parent)
+    : QObject(parent)
+    , m_store(dataDir, envImportPath)
+    , m_fio(m_store.dataDir() + QStringLiteral("/cache"), this) {
+
+    m_settings = m_store.loadSettings();
+    m_plans = m_store.loadPlans();
+    m_goals = m_store.loadGoals();
+    m_metrics = m_store.loadMetrics();
+    m_haul = m_store.loadHaul();
+
+    connect(&m_fio, &FioClient::syncStateChanged, this, &Backend::syncChanged);
+    connect(&m_fio, &FioClient::cacheUpdated, this, &Backend::reloadFromCache);
+    connect(&m_fio, &FioClient::planetFetched, this, [this](const QString &, const QByteArray &) {
+        reloadFromCache();
+    });
+    connect(&m_fio, &FioClient::galaxyIndexReady, this, [this](const QVector<PlanetInfo> &planets) {
+        m_galaxy.setPlanets(planets);
+        for (const auto &p : planets) {
+            if (!m_gameData.planetsById.contains(p.naturalId))
+                m_gameData.planetsById[p.naturalId] = p;
+        }
+        searchPlanets(m_lastPlanetFilter.query, m_lastPlanetFilter.resourceTicker,
+                      m_lastPlanetFilter.minConcentrationPct, m_lastPlanetFilter.fertileOnly,
+                      m_lastPlanetFilter.normalEnvOnly, m_lastPlanetFilter.cogcFilter,
+                      m_lastPlanetFilter.maxJumps);
+        recomputePlans();
+    });
+
+    reloadFromCache();
+
+    if (autoSync)
+        syncNow();
+}
+
+void Backend::seedFallbackGameDataIfEmpty() {
+    // Minimal Harmonia + starter Victualler fallback so the app renders useful
+    // numbers even before its first internet sync (and in offline tests).
+    if (m_gameData.materialsByTicker.isEmpty()) {
+        const QVector<MaterialInfo> mats = {
+            {QStringLiteral("RAT"), {}, QStringLiteral("Basic Rations"), QStringLiteral("Consumables"), 0.21, 0.1},
+            {QStringLiteral("DW"),  {}, QStringLiteral("Drinking Water"), QStringLiteral("Consumables"), 0.1, 0.1},
+            {QStringLiteral("OVE"), {}, QStringLiteral("Overalls"), QStringLiteral("Consumables"), 0.02, 0.025},
+            {QStringLiteral("COF"), {}, QStringLiteral("Caffeinated Infusion"), QStringLiteral("Consumables"), 0.1, 0.1},
+            {QStringLiteral("PWO"), {}, QStringLiteral("Power-Bar"), QStringLiteral("Consumables"), 0.05, 0.05},
+            {QStringLiteral("H2O"), {}, QStringLiteral("Water"), QStringLiteral("Liquids"), 0.2, 0.2},
+            {QStringLiteral("PG"),  {}, QStringLiteral("Polymer Granulate"), QStringLiteral("Plastics"), 0.002, 0.001},
+            {QStringLiteral("GRN"), {}, QStringLiteral("Grain"), QStringLiteral("Agricultural"), 0.9, 1.0},
+            {QStringLiteral("VEG"), {}, QStringLiteral("Vegetables"), QStringLiteral("Agricultural"), 1.1, 1.0},
+            {QStringLiteral("BEA"), {}, QStringLiteral("Beans"), QStringLiteral("Agricultural"), 0.8, 1.0},
+            {QStringLiteral("MCG"), {}, QStringLiteral("Mineral Construction Granulate"), QStringLiteral("Construction"), 0.24, 0.1},
+            {QStringLiteral("BBH"), {}, QStringLiteral("Basic Bulkhead"), QStringLiteral("Prefabs"), 0.5, 0.8},
+            {QStringLiteral("BSE"), {}, QStringLiteral("Basic Structural Elements"), QStringLiteral("Prefabs"), 0.3, 0.5},
+            {QStringLiteral("BDE"), {}, QStringLiteral("Basic Deck Elements"), QStringLiteral("Prefabs"), 0.1, 1.5},
+            {QStringLiteral("BTA"), {}, QStringLiteral("Basic Transparent Aperture"), QStringLiteral("Prefabs"), 0.3, 0.4},
+            {QStringLiteral("SF"),  {}, QStringLiteral("STL Fuel"), QStringLiteral("Fuel"), 0.06, 0.05},
+            {QStringLiteral("FF"),  {}, QStringLiteral("FTL Fuel"), QStringLiteral("Fuel"), 0.04, 0.04},
+        };
+        for (const auto &m : mats)
+            m_gameData.materialsByTicker[m.ticker] = m;
+    }
+
+    if (m_gameData.pricesByExchange[m_settings.exchange].isEmpty()) {
+        auto addP = [&](const QString &t, double ask, double bid, double avg) {
+            PriceInfo p;
+            p.ticker = t;
+            p.exchange = m_settings.exchange;
+            p.ask = ask;
+            p.bid = bid;
+            p.avg = avg;
+            m_gameData.pricesByExchange[m_settings.exchange][t] = p;
+        };
+        addP(QStringLiteral("RAT"), 239, 237, 239);
+        addP(QStringLiteral("DW"), 144, 142, 144);
+        addP(QStringLiteral("OVE"), 204, 186, 204);
+        addP(QStringLiteral("COF"), 1300, 1230, 1300);
+        addP(QStringLiteral("PWO"), 899, 598, 899);
+        addP(QStringLiteral("H2O"), 65.9, 63.9, 66.0);
+        addP(QStringLiteral("PG"), 63.9, 62.5, 63.9);
+        addP(QStringLiteral("GRN"), 470, 459, 465);
+        addP(QStringLiteral("VEG"), 571, 502, 572);
+        addP(QStringLiteral("BEA"), 517, 453, 460);
+        addP(QStringLiteral("MCG"), 47.7, 45.0, 47.0);
+        addP(QStringLiteral("BBH"), 4780, 4500, 4700);
+        addP(QStringLiteral("BSE"), 3730, 3500, 3650);
+        addP(QStringLiteral("BDE"), 3900, 3700, 3800);
+        addP(QStringLiteral("BTA"), 2080, 1950, 2000);
+        addP(QStringLiteral("SF"), 25.8, 25.5, 25.8);
+        addP(QStringLiteral("FF"), 25.0, 24.8, 25.0);
+    }
+
+    if (m_gameData.buildings.isEmpty()) {
+        BuildingInfo hb1{QStringLiteral("HB1"), QStringLiteral("habitationPioneer"), 10, {}, {0, 0, 0, 0, 0},
+                         {{QStringLiteral("BBH"), 4}, {QStringLiteral("BSE"), 2}, {QStringLiteral("BDE"), 2}, {QStringLiteral("BTA"), 1}}, {}};
+        BuildingInfo frm{QStringLiteral("FRM"), QStringLiteral("farm"), 30, QStringLiteral("AGRICULTURE"), {50, 0, 0, 0, 0},
+                         {{QStringLiteral("BBH"), 4}, {QStringLiteral("BSE"), 4}},
+                         {
+                             {QStringLiteral("FRM:4xH2O=>4xGRN"), QStringLiteral("FRM"), QStringLiteral("4xH2O=>4xGRN"), 9.0, {{QStringLiteral("H2O"), 4}}, {{QStringLiteral("GRN"), 4}}},
+                             {QStringLiteral("FRM:3xH2O=>4xVEG"), QStringLiteral("FRM"), QStringLiteral("3xH2O=>4xVEG"), 10.8, {{QStringLiteral("H2O"), 3}}, {{QStringLiteral("VEG"), 4}}},
+                             {QStringLiteral("FRM:6xH2O=>4xBEA"), QStringLiteral("FRM"), QStringLiteral("6xH2O=>4xBEA"), 9.6, {{QStringLiteral("H2O"), 6}}, {{QStringLiteral("BEA"), 4}}}
+                         }};
+        BuildingInfo fp{QStringLiteral("FP"), QStringLiteral("foodProcessor"), 12, QStringLiteral("FOOD_INDUSTRIES"), {40, 0, 0, 0, 0},
+                        {{QStringLiteral("BBH"), 3}, {QStringLiteral("BSE"), 3}, {QStringLiteral("BDE"), 3}},
+                        {
+                            {QStringLiteral("FP:1xBEA-1xGRN-1xVEG=>10xRAT"), QStringLiteral("FP"), QStringLiteral("1xBEA 1xGRN 1xVEG=>10xRAT"), 6.0,
+                             {{QStringLiteral("BEA"), 1}, {QStringLiteral("GRN"), 1}, {QStringLiteral("VEG"), 1}}, {{QStringLiteral("RAT"), 10}}},
+                            {QStringLiteral("FP:10xH2O-1xPG=>10xDW"), QStringLiteral("FP"), QStringLiteral("10xH2O 1xPG=>10xDW"), 4.8,
+                             {{QStringLiteral("H2O"), 10}, {QStringLiteral("PG"), 1}}, {{QStringLiteral("DW"), 10}}}
+                        }};
+        BuildingInfo rig{QStringLiteral("RIG"), QStringLiteral("rig"), 10, QStringLiteral("RESOURCE_EXTRACTION"), {30, 0, 0, 0, 0},
+                         {{QStringLiteral("BSE"), 12}}, {}};
+        BuildingInfo sto{QStringLiteral("STO"), QStringLiteral("storage"), 15, {}, {0, 0, 0, 0, 0},
+                         {{QStringLiteral("BBH"), 6}, {QStringLiteral("BSE"), 2}, {QStringLiteral("BDE"), 6}}, {}};
+        m_gameData.buildings[hb1.ticker] = hb1;
+        m_gameData.buildings[frm.ticker] = frm;
+        m_gameData.buildings[fp.ticker] = fp;
+        m_gameData.buildings[rig.ticker] = rig;
+        m_gameData.buildings[sto.ticker] = sto;
+    }
+
+    if (!m_gameData.planetsById.contains(QStringLiteral("ZV-896b"))) {
+        PlanetInfo harmonia;
+        harmonia.naturalId = QStringLiteral("ZV-896b");
+        harmonia.name = QStringLiteral("Harmonia");
+        harmonia.fertility = -0.103745;
+        harmonia.gravity = 1.39;
+        harmonia.temperature = 17.3;
+        harmonia.pressure = 1.44;
+        harmonia.surface = true;
+        harmonia.activeCogc = QStringLiteral("ADVERTISING_AGRICULTURE");
+        harmonia.resources = {{QString(), QStringLiteral("H2O"), QStringLiteral("LIQUID"), 0.367}};
+        m_gameData.planetsById[harmonia.naturalId] = harmonia;
+    }
+}
+
+void Backend::reloadFromCache() {
+    QVector<StarSystem> systems;
+    QVector<PlanetInfo> galaxyPlanets;
+    m_fio.loadFromCache(m_gameData, m_company, systems, galaxyPlanets);
+    seedFallbackGameDataIfEmpty();
+
+    m_galaxy.setSystems(systems);
+    if (!galaxyPlanets.isEmpty()) {
+        m_galaxy.setPlanets(galaxyPlanets);
+    } else if (m_galaxy.planetCount() == 0 && !m_gameData.planetsById.isEmpty()) {
+        QVector<PlanetInfo> cached;
+        for (auto it = m_gameData.planetsById.cbegin(); it != m_gameData.planetsById.cend(); ++it)
+            cached.push_back(it.value());
+        m_galaxy.setPlanets(cached);
+    }
+
+    // Build sorted list of all available buildings for Base Planner picker
+    QVector<BuildingInfo> blds;
+    for (auto it = m_gameData.buildings.cbegin(); it != m_gameData.buildings.cend(); ++it)
+        blds.push_back(it.value());
+    std::sort(blds.begin(), blds.end(), [](const BuildingInfo &a, const BuildingInfo &b) {
+        return a.ticker < b.ticker;
+    });
+    m_availableBuildings.clear();
+    for (const auto &b : blds) {
+        m_availableBuildings.append(QVariantMap{
+            {QStringLiteral("ticker"), b.ticker},
+            {QStringLiteral("name"), b.name},
+            {QStringLiteral("area"), b.areaCost},
+            {QStringLiteral("expertise"), b.expertise},
+            {QStringLiteral("pioneers"), b.workforce[Pioneer]},
+            {QStringLiteral("settlers"), b.workforce[Settler]}
+        });
+    }
+
+    recomputeAll();
+}
+
+void Backend::recomputeAll() {
+    recomputePlans();
+    recomputeDashboard();
+    recomputeHaul();
+    recomputeGoals();
+    recomputeMetrics();
+    recomputeExplorer();
+    searchPlanets(m_lastPlanetFilter.query, m_lastPlanetFilter.resourceTicker,
+                  m_lastPlanetFilter.minConcentrationPct, m_lastPlanetFilter.fertileOnly,
+                  m_lastPlanetFilter.normalEnvOnly, m_lastPlanetFilter.cogcFilter,
+                  m_lastPlanetFilter.maxJumps);
+    emit dataChanged();
+}
+
+QString Backend::syncStatus() const {
+    if (!m_fio.statusMessage().isEmpty())
+        return m_fio.statusMessage();
+    if (m_company.syncedAtMs > 0)
+        return QStringLiteral("Cached");
+    return QStringLiteral("Offline (press R to sync)");
+}
+
+QString Backend::companyLabel() const {
+    if (!m_company.companyName.isEmpty())
+        return QStringLiteral("%1 (%2)").arg(m_company.companyName, m_company.companyCode);
+    return QStringLiteral("Optimal Consumption Ltd. (%1)").arg(m_settings.companyCode);
+}
+
+QVariantMap Backend::settingsMap() const {
+    return {
+        {QStringLiteral("fioUsername"), m_settings.fioUsername},
+        {QStringLiteral("fioApiKey"), m_settings.fioApiKey},
+        {QStringLiteral("companyCode"), m_settings.companyCode},
+        {QStringLiteral("homePlanet"), m_settings.homePlanet},
+        {QStringLiteral("exchange"), m_settings.exchange},
+        {QStringLiteral("buyMode"), m_settings.buyMode},
+        {QStringLiteral("sellMode"), m_settings.sellMode},
+        {QStringLiteral("shipWeightCap"), m_settings.shipWeightCap},
+        {QStringLiteral("shipVolumeCap"), m_settings.shipVolumeCap},
+        {QStringLiteral("roundTripSf"), m_settings.roundTripSf},
+        {QStringLiteral("roundTripFf"), m_settings.roundTripFf}
+    };
+}
+
+QStringList Backend::cogcOptions() const {
+    QStringList out{QStringLiteral("AUTO"), QStringLiteral("NONE")};
+    for (const QString &e : expertiseCategories())
+        out << (QStringLiteral("ADVERTISING_") + e);
+    out << QStringLiteral("WORKFORCE_PIONEERS") << QStringLiteral("WORKFORCE_SETTLERS")
+        << QStringLiteral("WORKFORCE_TECHNICIANS") << QStringLiteral("WORKFORCE_ENGINEERS")
+        << QStringLiteral("WORKFORCE_SCIENTISTS");
+    return out;
+}
+
+PlanetInfo Backend::resolvePlanet(const QString &planetId) const {
+    if (m_gameData.planetsById.contains(planetId))
+        return m_gameData.planetsById.value(planetId);
+    PlanetInfo fallback;
+    fallback.naturalId = planetId;
+    fallback.name = planetId;
+    return fallback;
+}
+
+QHash<QString, double> Backend::aggregateOwnedInventory() const {
+    QHash<QString, double> inv;
+    for (const auto &st : m_company.storages) {
+        if (st.type == QStringLiteral("STL_FUEL_STORE") || st.type == QStringLiteral("FTL_FUEL_STORE"))
+            continue;
+        for (const auto &it : st.items)
+            inv[it.ticker] += it.amount;
+    }
+    return inv;
+}
+
+QHash<QString, int> Backend::liveBuildingsForPlanet(const QString &planetId) const {
+    for (const auto &s : m_company.sites) {
+        if (s.planetId.compare(planetId, Qt::CaseInsensitive) == 0)
+            return s.buildingCounts;
+    }
+    return {};
+}
+
+QVariantMap Backend::simulationToVariant(const SimulationResult &sim) const {
+    QVariantList wfList;
+    for (int t = 0; t < WorkforceCount; ++t) {
+        if (sim.workforceRequired[t] > 0 || sim.workforceCapacity[t] > 0) {
+            wfList.append(QVariantMap{
+                {QStringLiteral("tier"), t},
+                {QStringLiteral("code"), workforceShortCode(t)},
+                {QStringLiteral("name"), workforceTierName(t)},
+                {QStringLiteral("required"), sim.workforceRequired[t]},
+                {QStringLiteral("capacity"), sim.workforceCapacity[t]},
+                {QStringLiteral("satisfactionPct"), sim.workforceSatisfaction[t] * 100.0},
+                {QStringLiteral("shortage"), sim.workforceCapacity[t] < sim.workforceRequired[t]}
+            });
+        }
+    }
+
+    QVariantList bldList;
+    for (const auto &b : sim.buildings) {
+        bldList.append(QVariantMap{
+            {QStringLiteral("ticker"), b.ticker},
+            {QStringLiteral("name"), b.name},
+            {QStringLiteral("count"), b.count},
+            {QStringLiteral("area"), b.totalArea},
+            {QStringLiteral("efficiencyPct"), b.efficiency * 100.0},
+            {QStringLiteral("revenuePerDay"), b.revenuePerDay},
+            {QStringLiteral("inputCostPerDay"), b.inputCostPerDay},
+            {QStringLiteral("degradationPerDay"), b.degradationPerDay},
+            {QStringLiteral("netProfitPerDay"), b.netProfitPerDay},
+            {QStringLiteral("capEx"), b.capEx}
+        });
+    }
+
+    QVariantList ioList;
+    for (const auto &io : sim.materialIo) {
+        ioList.append(QVariantMap{
+            {QStringLiteral("ticker"), io.ticker},
+            {QStringLiteral("name"), io.name},
+            {QStringLiteral("produced"), io.producedPerDay},
+            {QStringLiteral("consumed"), io.consumedPerDay},
+            {QStringLiteral("burn"), io.workforceBurnPerDay},
+            {QStringLiteral("net"), io.netPerDay},
+            {QStringLiteral("unitPrice"), io.unitPrice},
+            {QStringLiteral("netValue"), io.netValuePerDay},
+            {QStringLiteral("weight"), io.weightPerDay},
+            {QStringLiteral("volume"), io.volumePerDay},
+            {QStringLiteral("kind"), io.netPerDay > 0.01 ? QStringLiteral("EXPORT")
+                                     : (io.netPerDay < -0.01 ? QStringLiteral("IMPORT") : QStringLiteral("BALANCED"))}
+        });
+    }
+
+    QVariantList shopList;
+    for (const auto &s : sim.shoppingList) {
+        shopList.append(QVariantMap{
+            {QStringLiteral("ticker"), s.ticker},
+            {QStringLiteral("name"), s.name},
+            {QStringLiteral("needed"), s.needed},
+            {QStringLiteral("inStock"), s.inStock},
+            {QStringLiteral("toBuy"), s.toBuy},
+            {QStringLiteral("unitAsk"), s.unitAsk},
+            {QStringLiteral("totalCost"), s.totalCost},
+            {QStringLiteral("weight"), s.weight},
+            {QStringLiteral("volume"), s.volume}
+        });
+    }
+
+    return {
+        {QStringLiteral("planId"), sim.planId},
+        {QStringLiteral("planName"), sim.planName},
+        {QStringLiteral("planetId"), sim.planetId},
+        {QStringLiteral("planetName"), sim.planetName},
+        {QStringLiteral("areaUsed"), sim.areaUsed},
+        {QStringLiteral("areaLimit"), sim.areaLimit},
+        {QStringLiteral("activeCogc"), prettyCogc(sim.activeCogc)},
+        {QStringLiteral("fertilityPct"), sim.fertilityEff * 100.0},
+        {QStringLiteral("workforce"), wfList},
+        {QStringLiteral("dailyRevenue"), sim.dailyRevenue},
+        {QStringLiteral("dailyInputCost"), sim.dailyInputCost},
+        {QStringLiteral("dailyWorkforceCost"), sim.dailyWorkforceCost},
+        {QStringLiteral("dailyDegradationCost"), sim.dailyDegradationCost},
+        {QStringLiteral("dailyProductionFees"), sim.dailyProductionFees},
+        {QStringLiteral("dailyNetProfit"), sim.dailyNetProfit},
+        {QStringLiteral("profitPerArea"), sim.profitPerArea},
+        {QStringLiteral("totalCapEx"), sim.totalCapEx},
+        {QStringLiteral("paybackDays"), sim.paybackDays},
+        {QStringLiteral("exportWeightPerDay"), sim.exportWeightPerDay},
+        {QStringLiteral("exportVolumePerDay"), sim.exportVolumePerDay},
+        {QStringLiteral("importWeightPerDay"), sim.importWeightPerDay},
+        {QStringLiteral("importVolumePerDay"), sim.importVolumePerDay},
+        {QStringLiteral("buildings"), bldList},
+        {QStringLiteral("materialIo"), ioList},
+        {QStringLiteral("shoppingList"), shopList},
+        {QStringLiteral("shoppingTotalCost"), sim.shoppingTotalCost},
+        {QStringLiteral("shoppingTotalWeight"), sim.shoppingTotalWeight},
+        {QStringLiteral("shoppingTotalVolume"), sim.shoppingTotalVolume},
+        {QStringLiteral("shoppingShipLoads"), sim.shoppingShipLoads}
+    };
+}
+
+void Backend::recomputePlans() {
+    if (m_plans.isEmpty())
+        m_plans = PlanStore::defaultPlans();
+    m_selectedPlanIndex = std::clamp(m_selectedPlanIndex, 0, static_cast<int>(m_plans.size()) - 1);
+
+    const QHash<QString, double> ownedInv = m_subtractInventory ? aggregateOwnedInventory() : QHash<QString, double>();
+
+    m_plansList.clear();
+    m_planComparison.clear();
+
+    double empireNetProfit = 0.0;
+    double empireCapEx = 0.0;
+    int empireArea = 0;
+    int empireActivePlans = 0;
+    QMap<QString, double> empireNetIo;
+
+    QVector<SimulationResult> allSims;
+    allSims.reserve(m_plans.size());
+
+    for (int i = 0; i < m_plans.size(); ++i) {
+        const BasePlan &p = m_plans[i];
+        const PlanetInfo planet = resolvePlanet(p.planetId);
+        const QHash<QString, int> baseline = m_diffAgainstLiveBase ? liveBuildingsForPlanet(p.planetId) : QHash<QString, int>();
+        const bool isNewBase = baseline.isEmpty();
+
+        const SimulationResult sim = SimulationEngine::simulate(
+            p, planet, m_gameData, m_settings.exchange, m_settings.buyMode, m_settings.sellMode,
+            baseline, ownedInv, m_settings.shipWeightCap, m_settings.shipVolumeCap, isNewBase);
+        allSims.push_back(sim);
+
+        m_plansList.append(QVariantMap{
+            {QStringLiteral("id"), p.id},
+            {QStringLiteral("name"), p.name},
+            {QStringLiteral("planetId"), p.planetId},
+            {QStringLiteral("planetName"), sim.planetName},
+            {QStringLiteral("activeInEmpire"), p.activeInEmpire},
+            {QStringLiteral("areaUsed"), sim.areaUsed},
+            {QStringLiteral("areaLimit"), sim.areaLimit},
+            {QStringLiteral("dailyNetProfit"), sim.dailyNetProfit},
+            {QStringLiteral("paybackDays"), sim.paybackDays}
+        });
+
+        if (p.activeInEmpire) {
+            empireActivePlans++;
+            empireNetProfit += sim.dailyNetProfit;
+            empireCapEx += sim.totalCapEx;
+            empireArea += sim.areaUsed;
+            for (const auto &io : sim.materialIo)
+                empireNetIo[io.ticker] += io.netPerDay;
+        }
+    }
+
+    // Active plan details
+    const BasePlan &sel = m_plans[m_selectedPlanIndex];
+    const SimulationResult &selSim = allSims[m_selectedPlanIndex];
+    m_activeSimMap = simulationToVariant(selSim);
+
+    QVariantMap expMap;
+    for (const QString &e : expertiseCategories())
+        expMap[e] = sel.experts.value(e, 0);
+
+    QVariantList luxList;
+    for (int t = 0; t < WorkforceCount; ++t) {
+        luxList.append(QVariantMap{
+            {QStringLiteral("tier"), t},
+            {QStringLiteral("code"), workforceShortCode(t)},
+            {QStringLiteral("lux1"), sel.luxuries[t][0]},
+            {QStringLiteral("lux2"), sel.luxuries[t][1]}
+        });
+    }
+
+    m_activePlanMap = {
+        {QStringLiteral("id"), sel.id},
+        {QStringLiteral("name"), sel.name},
+        {QStringLiteral("planetId"), sel.planetId},
+        {QStringLiteral("planetName"), selSim.planetName},
+        {QStringLiteral("activeInEmpire"), sel.activeInEmpire},
+        {QStringLiteral("areaLimit"), sel.areaLimit},
+        {QStringLiteral("cogcProgram"), sel.cogcProgram},
+        {QStringLiteral("corpBonusPct"), sel.corpBonusPct},
+        {QStringLiteral("notes"), sel.notes},
+        {QStringLiteral("experts"), expMap},
+        {QStringLiteral("luxuries"), luxList}
+    };
+
+    // Active plan recipe allocations list
+    m_activePlanRecipes.clear();
+    for (int i = 0; i < sel.recipes.size(); ++i) {
+        const auto &r = sel.recipes[i];
+        m_activePlanRecipes.append(QVariantMap{
+            {QStringLiteral("index"), i},
+            {QStringLiteral("buildingTicker"), r.buildingTicker},
+            {QStringLiteral("recipeId"), r.recipeId},
+            {QStringLiteral("share"), r.share}
+        });
+    }
+
+    // Comparison against first plan (baseline)
+    const SimulationResult &baseSim = allSims.first();
+    for (int i = 0; i < allSims.size(); ++i) {
+        const auto &s = allSims[i];
+        const double deltaProfit = s.dailyNetProfit - baseSim.dailyNetProfit;
+        const double deltaCapEx = s.totalCapEx - baseSim.totalCapEx;
+        const double marginalPayback = (deltaProfit > 0.0 && deltaCapEx > 0.0) ? (deltaCapEx / deltaProfit) : 0.0;
+        m_planComparison.append(QVariantMap{
+            {QStringLiteral("name"), s.planName},
+            {QStringLiteral("planetId"), s.planetId},
+            {QStringLiteral("areaUsed"), s.areaUsed},
+            {QStringLiteral("dailyNetProfit"), s.dailyNetProfit},
+            {QStringLiteral("profitPerArea"), s.profitPerArea},
+            {QStringLiteral("totalCapEx"), s.totalCapEx},
+            {QStringLiteral("paybackDays"), s.paybackDays},
+            {QStringLiteral("deltaProfit"), deltaProfit},
+            {QStringLiteral("deltaCapEx"), deltaCapEx},
+            {QStringLiteral("marginalPayback"), marginalPayback}
+        });
+    }
+
+    // Empire rollup
+    QVariantList empireIoList;
+    for (auto it = empireNetIo.cbegin(); it != empireNetIo.cend(); ++it) {
+        if (std::abs(it.value()) < 0.01)
+            continue;
+        const double price = m_gameData.priceFor(it.key(), m_settings.exchange,
+                                                 it.value() >= 0.0 ? m_settings.sellMode : m_settings.buyMode);
+        empireIoList.append(QVariantMap{
+            {QStringLiteral("ticker"), it.key()},
+            {QStringLiteral("netPerDay"), it.value()},
+            {QStringLiteral("valuePerDay"), it.value() * price},
+            {QStringLiteral("kind"), it.value() >= 0.0 ? QStringLiteral("EXPORT") : QStringLiteral("IMPORT")}
+        });
+    }
+    std::sort(empireIoList.begin(), empireIoList.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value(QStringLiteral("valuePerDay")).toDouble()
+             > b.toMap().value(QStringLiteral("valuePerDay")).toDouble();
+    });
+
+    m_empireSummary = {
+        {QStringLiteral("activePlans"), empireActivePlans},
+        {QStringLiteral("totalArea"), empireArea},
+        {QStringLiteral("dailyNetProfit"), empireNetProfit},
+        {QStringLiteral("totalCapEx"), empireCapEx},
+        {QStringLiteral("paybackDays"), empireNetProfit > 0.0 ? (empireCapEx / empireNetProfit) : 0.0},
+        {QStringLiteral("materialIo"), empireIoList}
+    };
+
+    emit plansChanged();
+}
+
+void Backend::recomputeDashboard() {
+    // 1. Live Burn & Restock table
+    m_burnList.clear();
+    // Map base stock per ticker for Home planet if burn CSV didn't populate stock
+    QHash<QString, double> baseStock;
+    for (const auto &st : m_company.storages) {
+        if (st.type == QStringLiteral("STORE")) {
+            for (const auto &it : st.items)
+                baseStock[it.ticker] += it.amount;
+        }
+    }
+
+    for (const auto &b : m_company.burnRows) {
+        const double stock = b.stock > 0.0 ? b.stock : baseStock.value(b.ticker, 0.0);
+        const double days = b.dailyConsumption > 0.0 ? (stock / b.dailyConsumption) : 999.0;
+        const QString status = days < 7.0 ? QStringLiteral("RESTOCK!")
+                             : (days < 14.0 ? QStringLiteral("WATCH") : QStringLiteral("OK"));
+        const int buy14d = std::max(0, static_cast<int>(qCeil(14.0 * b.dailyConsumption - stock)));
+        const double ask = m_gameData.priceFor(b.ticker, m_settings.exchange, QStringLiteral("Ask"));
+        m_burnList.append(QVariantMap{
+            {QStringLiteral("planet"), b.planetName},
+            {QStringLiteral("ticker"), b.ticker},
+            {QStringLiteral("stock"), stock},
+            {QStringLiteral("dailyBurn"), b.dailyConsumption},
+            {QStringLiteral("daysLeft"), days},
+            {QStringLiteral("status"), status},
+            {QStringLiteral("buy14d"), buy14d},
+            {QStringLiteral("ask"), ask},
+            {QStringLiteral("restockCost"), buy14d * ask}
+        });
+    }
+
+    // 2. Fleet & Base Fuel table
+    m_fleetList.clear();
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    for (const auto &sh : m_company.ships) {
+        const int jumps = static_cast<int>(std::floor(sh.ftlFuel / 68.0));
+        QString locText = sh.location;
+        if (sh.inFlight) {
+            const qint64 minsLeft = std::max<qint64>(0, (sh.arrivalMs - nowMs) / 60000);
+            locText = QStringLiteral("In flight -> %1 (%2h %3m)").arg(sh.destination).arg(minsLeft / 60).arg(minsLeft % 60);
+        }
+        m_fleetList.append(QVariantMap{
+            {QStringLiteral("name"), sh.registration},
+            {QStringLiteral("sf"), sh.stlFuel},
+            {QStringLiteral("ff"), sh.ftlFuel},
+            {QStringLiteral("jumps"), jumps},
+            {QStringLiteral("status"), sh.ftlFuel < 150.0 ? QStringLiteral("REFUEL") : QStringLiteral("READY")},
+            {QStringLiteral("location"), locText},
+            {QStringLiteral("inFlight"), sh.inFlight}
+        });
+    }
+    // Add home base fuel reserve row if present
+    if (baseStock.contains(QStringLiteral("SF")) || baseStock.contains(QStringLiteral("FF"))) {
+        const double sf = baseStock.value(QStringLiteral("SF"), 0.0);
+        const double ff = baseStock.value(QStringLiteral("FF"), 0.0);
+        m_fleetList.append(QVariantMap{
+            {QStringLiteral("name"), m_settings.homePlanet},
+            {QStringLiteral("sf"), sf},
+            {QStringLiteral("ff"), ff},
+            {QStringLiteral("jumps"), static_cast<int>(std::floor(ff / 68.0))},
+            {QStringLiteral("status"), ff < 100.0 ? QStringLiteral("LOW") : QStringLiteral("READY")},
+            {QStringLiteral("location"), QStringLiteral("Base Fuel Reserve")},
+            {QStringLiteral("inFlight"), false}
+        });
+    }
+
+    // 3. Production Lines summary
+    m_productionList.clear();
+    for (const auto &pl : m_company.productionLines) {
+        m_productionList.append(QVariantMap{
+            {QStringLiteral("planetId"), pl.planetId},
+            {QStringLiteral("type"), pl.type},
+            {QStringLiteral("capacity"), pl.capacity},
+            {QStringLiteral("efficiencyPct"), pl.efficiency * 100.0},
+            {QStringLiteral("active"), pl.activeOrders},
+            {QStringLiteral("queued"), pl.queuedOrders},
+            {QStringLiteral("idle"), pl.activeOrders == 0}
+        });
+    }
+
+    // 4. Executive KPIs
+    const double spendableAic = m_company.balances.value(QStringLiteral("AIC"),
+                                                         m_metrics.isEmpty() ? 0.0 : m_metrics.last().spendableAic);
+    double invValue = 0.0;
+    for (const auto &st : m_company.storages) {
+        for (const auto &it : st.items)
+            invValue += it.amount * m_gameData.priceFor(it.ticker, m_settings.exchange, QStringLiteral("Bid"));
+    }
+    const double empireCashflow = m_empireSummary.value(QStringLiteral("dailyNetProfit")).toDouble();
+    const double liquidation = spendableAic + invValue + m_empireSummary.value(QStringLiteral("totalCapEx")).toDouble();
+
+    int goalsDone = 0;
+    for (const auto &g : m_goals) {
+        if (g.status == QStringLiteral("Done"))
+            goalsDone++;
+    }
+
+    const double shopCost = m_activeSimMap.value(QStringLiteral("shoppingTotalCost")).toDouble();
+    const double waveFundedPct = shopCost > 0.0 ? std::min(100.0, (spendableAic / shopCost) * 100.0) : 100.0;
+
+    m_kpis = {
+        {QStringLiteral("spendableAic"), spendableAic},
+        {QStringLiteral("liquidationValue"), liquidation > 0.0 ? liquidation : (m_metrics.isEmpty() ? 0.0 : m_metrics.last().liquidationValue)},
+        {QStringLiteral("dailyCashflow"), empireCashflow},
+        {QStringLiteral("goalsDone"), goalsDone},
+        {QStringLiteral("goalsTotal"), static_cast<int>(m_goals.size())},
+        {QStringLiteral("waveFundedPct"), waveFundedPct},
+        {QStringLiteral("inventoryValue"), invValue}
+    };
+}
+
+void Backend::recomputeHaul() {
+    m_haulItems.clear();
+    double totalVal = 0.0;
+    double totalW = 0.0;
+    double totalV = 0.0;
+
+    for (int i = 0; i < m_haul.size(); ++i) {
+        const auto &h = m_haul[i];
+        const double price = m_gameData.priceFor(h.ticker, m_settings.exchange, m_settings.sellMode);
+        const auto mIt = m_gameData.materialsByTicker.constFind(h.ticker);
+        const double w = h.qty * (mIt != m_gameData.materialsByTicker.constEnd() ? mIt->weight : 0.0);
+        const double v = h.qty * (mIt != m_gameData.materialsByTicker.constEnd() ? mIt->volume : 0.0);
+        const double val = h.qty * price;
+        totalVal += val;
+        totalW += w;
+        totalV += v;
+        m_haulItems.append(QVariantMap{
+            {QStringLiteral("index"), i},
+            {QStringLiteral("ticker"), h.ticker},
+            {QStringLiteral("qty"), h.qty},
+            {QStringLiteral("price"), price},
+            {QStringLiteral("value"), val},
+            {QStringLiteral("weight"), w},
+            {QStringLiteral("volume"), v}
+        });
+    }
+
+    const double fuelCost = m_settings.roundTripSf * m_gameData.priceFor(QStringLiteral("SF"), m_settings.exchange, QStringLiteral("Ask"))
+                          + m_settings.roundTripFf * m_gameData.priceFor(QStringLiteral("FF"), m_settings.exchange, QStringLiteral("Ask"));
+    const double holdPct = std::max(
+        m_settings.shipWeightCap > 0.0 ? (totalW / m_settings.shipWeightCap) * 100.0 : 0.0,
+        m_settings.shipVolumeCap > 0.0 ? (totalV / m_settings.shipVolumeCap) * 100.0 : 0.0);
+
+    m_haulSummary = {
+        {QStringLiteral("totalValue"), totalVal},
+        {QStringLiteral("totalWeight"), totalW},
+        {QStringLiteral("totalVolume"), totalV},
+        {QStringLiteral("holdPct"), holdPct},
+        {QStringLiteral("fuelCost"), fuelCost},
+        {QStringLiteral("fuelPct"), totalVal > 0.0 ? (fuelCost / totalVal) * 100.0 : 0.0}
+    };
+    emit haulChanged();
+}
+
+void Backend::recomputeGoals() {
+    m_goalsList.clear();
+    const double cash = m_kpis.value(QStringLiteral("spendableAic")).toDouble();
+    const double cashflow = m_kpis.value(QStringLiteral("dailyCashflow")).toDouble();
+    const int liveArea = [&]() {
+        int a = 25;
+        const auto live = liveBuildingsForPlanet(m_settings.homePlanet);
+        for (auto it = live.cbegin(); it != live.cend(); ++it) {
+            if (m_gameData.buildings.contains(it.key()))
+                a += m_gameData.buildings.value(it.key()).areaCost * it.value();
+        }
+        return live.isEmpty() ? m_empireSummary.value(QStringLiteral("totalArea")).toInt() : a;
+    }();
+
+    for (int i = 0; i < m_goals.size(); ++i) {
+        const auto &g = m_goals[i];
+        double cur = g.current;
+        if (g.autoLink) {
+            if (g.type == QStringLiteral("AIC")) cur = cash;
+            else if (g.type == QStringLiteral("AIC/d")) cur = cashflow;
+            else if (g.type == QStringLiteral("Area")) cur = liveArea;
+        }
+        const double pct = g.target > 0.0 ? std::min(100.0, (cur / g.target) * 100.0) : 0.0;
+        QString eta = QStringLiteral("—");
+        if (g.status == QStringLiteral("Done")) {
+            eta = QStringLiteral("Done");
+        } else if (g.type == QStringLiteral("AIC")) {
+            if (cur >= g.target) eta = QStringLiteral("Ready!");
+            else if (cashflow > 0.0) eta = QStringLiteral("%1 d").arg(static_cast<int>(qCeil((g.target - cur) / cashflow)));
+        }
+
+        m_goalsList.append(QVariantMap{
+            {QStringLiteral("index"), i},
+            {QStringLiteral("id"), g.id},
+            {QStringLiteral("phase"), g.phase},
+            {QStringLiteral("title"), g.title},
+            {QStringLiteral("type"), g.type},
+            {QStringLiteral("target"), g.target},
+            {QStringLiteral("current"), cur},
+            {QStringLiteral("pct"), pct},
+            {QStringLiteral("eta"), eta},
+            {QStringLiteral("status"), g.status},
+            {QStringLiteral("notes"), g.notes}
+        });
+    }
+    emit goalsChanged();
+}
+
+void Backend::recomputeMetrics() {
+    m_metricsList.clear();
+    double prevLiq = 0.0;
+    for (int i = 0; i < m_metrics.size(); ++i) {
+        const auto &m = m_metrics[i];
+        const double delta = (i == 0) ? 0.0 : (m.liquidationValue - prevLiq);
+        prevLiq = m.liquidationValue;
+        m_metricsList.append(QVariantMap{
+            {QStringLiteral("index"), i},
+            {QStringLiteral("date"), m.date},
+            {QStringLiteral("spendableAic"), m.spendableAic},
+            {QStringLiteral("liquidationValue"), m.liquidationValue},
+            {QStringLiteral("dailyCashflow"), m.dailyCashflow},
+            {QStringLiteral("areaUsed"), m.areaUsed},
+            {QStringLiteral("pioneers"), m.pioneers},
+            {QStringLiteral("satisfactionPct"), m.satisfactionPct},
+            {QStringLiteral("activeCogc"), m.activeCogc},
+            {QStringLiteral("delta"), delta},
+            {QStringLiteral("notes"), m.notes}
+        });
+    }
+    emit metricsChanged();
+}
+
+void Backend::recomputeExplorer() {
+    const QString q = m_explorerQuery.trimmed().toLower();
+    const QString bf = m_explorerBuildingFilter.trimmed().toUpper();
+    const double eff = std::max(0.01, m_explorerEffPct / 100.0);
+
+    // 1. Recipe Profit Leaderboard
+    QVariantList recs;
+    for (auto it = m_gameData.buildings.cbegin(); it != m_gameData.buildings.cend(); ++it) {
+        const BuildingInfo &b = it.value();
+        if (!bf.isEmpty() && b.ticker != bf)
+            continue;
+        for (const auto &r : b.recipes) {
+            if (r.durationHours <= 0.0)
+                continue;
+            QString outTicker = r.outputs.isEmpty() ? QString() : r.outputs.first().ticker;
+            if (!q.isEmpty()) {
+                const bool m1 = r.name.toLower().contains(q);
+                const bool m2 = b.ticker.toLower().contains(q);
+                const bool m3 = outTicker.toLower().contains(q);
+                if (!m1 && !m2 && !m3)
+                    continue;
+            }
+            const double batchesPerDay = (24.0 / r.durationHours) * eff;
+            double rev = 0.0;
+            for (const auto &o : r.outputs)
+                rev += o.amount * batchesPerDay * m_gameData.priceFor(o.ticker, m_settings.exchange, m_settings.sellMode);
+            double cost = 0.0;
+            for (const auto &in : r.inputs)
+                cost += in.amount * batchesPerDay * m_gameData.priceFor(in.ticker, m_settings.exchange, m_settings.buyMode);
+            const double gross = rev - cost;
+            const double perArea = b.areaCost > 0 ? (gross / b.areaCost) : 0.0;
+
+            recs.append(QVariantMap{
+                {QStringLiteral("building"), b.ticker},
+                {QStringLiteral("recipe"), r.name},
+                {QStringLiteral("output"), outTicker},
+                {QStringLiteral("hours"), r.durationHours},
+                {QStringLiteral("batchesPerDay"), batchesPerDay},
+                {QStringLiteral("revPerDay"), rev},
+                {QStringLiteral("costPerDay"), cost},
+                {QStringLiteral("profitPerDay"), gross},
+                {QStringLiteral("profitPerArea"), perArea},
+                {QStringLiteral("area"), b.areaCost}
+            });
+        }
+    }
+    std::sort(recs.begin(), recs.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value(QStringLiteral("profitPerArea")).toDouble()
+             > b.toMap().value(QStringLiteral("profitPerArea")).toDouble();
+    });
+    if (recs.size() > 150)
+        recs = recs.mid(0, 150);
+    m_recipeLeaderboard = recs;
+
+    // 2. CX Market List
+    QVariantList mkts;
+    const auto &exPrices = m_gameData.pricesByExchange.value(m_settings.exchange);
+    for (auto it = exPrices.cbegin(); it != exPrices.cend(); ++it) {
+        const PriceInfo &p = it.value();
+        const auto mIt = m_gameData.materialsByTicker.constFind(p.ticker);
+        const QString name = mIt != m_gameData.materialsByTicker.constEnd() ? mIt->name : p.ticker;
+        const QString cat = mIt != m_gameData.materialsByTicker.constEnd() ? mIt->category : QString();
+        if (!q.isEmpty() && !p.ticker.toLower().contains(q) && !name.toLower().contains(q) && !cat.toLower().contains(q))
+            continue;
+        const double spreadPct = (p.ask > 0.0 && p.bid > 0.0) ? ((p.ask - p.bid) / p.ask) * 100.0 : 0.0;
+        mkts.append(QVariantMap{
+            {QStringLiteral("ticker"), p.ticker},
+            {QStringLiteral("name"), name},
+            {QStringLiteral("category"), cat},
+            {QStringLiteral("ask"), p.ask},
+            {QStringLiteral("bid"), p.bid},
+            {QStringLiteral("avg"), p.avg},
+            {QStringLiteral("spreadPct"), spreadPct},
+            {QStringLiteral("supply"), p.supply},
+            {QStringLiteral("demand"), p.demand}
+        });
+    }
+    std::sort(mkts.begin(), mkts.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value(QStringLiteral("ticker")).toString()
+             < b.toMap().value(QStringLiteral("ticker")).toString();
+    });
+    if (mkts.size() > 200)
+        mkts = mkts.mid(0, 200);
+    m_marketList = mkts;
+
+    emit explorerChanged();
+}
+
+// --- Setters & Invokables ---
+
+void Backend::setExchange(const QString &ex) {
+    if (m_settings.exchange == ex || ex.isEmpty())
+        return;
+    m_settings.exchange = ex;
+    m_store.saveSettings(m_settings);
+    emit settingsChanged();
+    recomputeAll();
+}
+
+void Backend::setBuyMode(const QString &mode) {
+    if (m_settings.buyMode == mode || mode.isEmpty())
+        return;
+    m_settings.buyMode = mode;
+    m_store.saveSettings(m_settings);
+    emit settingsChanged();
+    recomputeAll();
+}
+
+void Backend::setSellMode(const QString &mode) {
+    if (m_settings.sellMode == mode || mode.isEmpty())
+        return;
+    m_settings.sellMode = mode;
+    m_store.saveSettings(m_settings);
+    emit settingsChanged();
+    recomputeAll();
+}
+
+void Backend::setSelectedPlanIndex(int idx) {
+    const int clamped = std::clamp(idx, 0, static_cast<int>(m_plans.size()) - 1);
+    if (clamped == m_selectedPlanIndex)
+        return;
+    m_selectedPlanIndex = clamped;
+    recomputePlans();
+    recomputeDashboard();
+    emit dataChanged();
+}
+
+void Backend::setSubtractInventory(bool v) {
+    if (m_subtractInventory == v)
+        return;
+    m_subtractInventory = v;
+    recomputePlans();
+    recomputeDashboard();
+    emit dataChanged();
+}
+
+void Backend::setDiffAgainstLiveBase(bool v) {
+    if (m_diffAgainstLiveBase == v)
+        return;
+    m_diffAgainstLiveBase = v;
+    recomputePlans();
+    recomputeDashboard();
+    emit dataChanged();
+}
+
+void Backend::syncNow() {
+    QStringList planPlanets;
+    for (const auto &p : m_plans)
+        planPlanets << p.planetId;
+    m_fio.syncAll(m_settings, planPlanets);
+}
+
+void Backend::syncGalaxy() {
+    m_fio.syncGalaxyIndex();
+}
+
+void Backend::saveSettings(const QString &username, const QString &apiKey, const QString &companyCode,
+                           const QString &homePlanet, const QString &exchange,
+                           const QString &buyMode, const QString &sellMode,
+                           double shipWeightCap, double shipVolumeCap,
+                           double roundTripSf, double roundTripFf) {
+    m_settings.fioUsername = username.trimmed();
+    m_settings.fioApiKey = apiKey.trimmed();
+    m_settings.companyCode = companyCode.trimmed().toUpper();
+    m_settings.homePlanet = homePlanet.trimmed();
+    m_settings.exchange = exchange.trimmed().toUpper();
+    m_settings.buyMode = buyMode;
+    m_settings.sellMode = sellMode;
+    m_settings.shipWeightCap = std::max(1.0, shipWeightCap);
+    m_settings.shipVolumeCap = std::max(1.0, shipVolumeCap);
+    m_settings.roundTripSf = std::max(0.0, roundTripSf);
+    m_settings.roundTripFf = std::max(0.0, roundTripFf);
+    m_store.saveSettings(m_settings);
+    emit settingsChanged();
+    recomputeAll();
+}
+
+void Backend::addHaulItem(const QString &ticker, double qty) {
+    const QString t = ticker.trimmed().toUpper();
+    if (t.isEmpty() || qty <= 0.0)
+        return;
+    m_haul.push_back({t, qty});
+    m_store.saveHaul(m_haul);
+    recomputeHaul();
+}
+
+void Backend::updateHaulItem(int index, double qty) {
+    if (index < 0 || index >= m_haul.size())
+        return;
+    m_haul[index].qty = std::max(0.0, qty);
+    m_store.saveHaul(m_haul);
+    recomputeHaul();
+}
+
+void Backend::removeHaulItem(int index) {
+    if (index < 0 || index >= m_haul.size())
+        return;
+    m_haul.removeAt(index);
+    m_store.saveHaul(m_haul);
+    recomputeHaul();
+}
+
+void Backend::createPlan(const QString &name, const QString &planetId) {
+    BasePlan p;
+    p.id = QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
+    p.name = name.trimmed().isEmpty() ? QStringLiteral("New Plan (%1)").arg(planetId) : name.trimmed();
+    p.planetId = planetId.trimmed().isEmpty() ? m_settings.homePlanet : planetId.trimmed();
+    p.activeInEmpire = false;
+    p.areaLimit = 500;
+    p.cogcProgram = QStringLiteral("AUTO");
+    p.buildings[QStringLiteral("HB1")] = 1;
+    m_plans.push_back(p);
+    m_selectedPlanIndex = m_plans.size() - 1;
+    m_store.savePlans(m_plans);
+    if (!m_gameData.planetsById.contains(p.planetId))
+        m_fio.fetchPlanet(p.planetId);
+    recomputeAll();
+}
+
+void Backend::cloneSelectedPlan() {
+    if (m_plans.isEmpty())
+        return;
+    BasePlan copy = m_plans[m_selectedPlanIndex];
+    copy.id = QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
+    copy.name += QStringLiteral(" (Copy)");
+    copy.activeInEmpire = false;
+    m_plans.push_back(copy);
+    m_selectedPlanIndex = m_plans.size() - 1;
+    m_store.savePlans(m_plans);
+    recomputeAll();
+}
+
+void Backend::importLiveBaseAsPlan(const QString &planetId) {
+    const QString targetPid = planetId.isEmpty() ? m_settings.homePlanet : planetId;
+    const auto live = liveBuildingsForPlanet(targetPid);
+    if (live.isEmpty())
+        return;
+    BasePlan p;
+    p.id = QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
+    p.name = QStringLiteral("%1 - Live Import").arg(resolvePlanet(targetPid).name);
+    p.planetId = targetPid;
+    p.activeInEmpire = false;
+    for (auto it = live.cbegin(); it != live.cend(); ++it) {
+        if (it.key() != QStringLiteral("CM") && it.value() > 0)
+            p.buildings[it.key()] = it.value();
+    }
+    m_plans.push_back(p);
+    m_selectedPlanIndex = m_plans.size() - 1;
+    m_store.savePlans(m_plans);
+    recomputeAll();
+}
+
+void Backend::deleteSelectedPlan() {
+    if (m_plans.size() <= 1)
+        return;
+    m_plans.removeAt(m_selectedPlanIndex);
+    m_selectedPlanIndex = std::clamp(m_selectedPlanIndex, 0, static_cast<int>(m_plans.size()) - 1);
+    m_store.savePlans(m_plans);
+    recomputeAll();
+}
+
+void Backend::setPlanMeta(const QString &name, const QString &planetId, int areaLimit,
+                          bool activeInEmpire, const QString &cogcProgram, double corpBonusPct,
+                          const QString &notes) {
+    if (m_plans.isEmpty())
+        return;
+    auto &p = m_plans[m_selectedPlanIndex];
+    if (!name.trimmed().isEmpty())
+        p.name = name.trimmed();
+    const QString pid = planetId.trimmed();
+    if (!pid.isEmpty() && pid != p.planetId) {
+        p.planetId = pid;
+        if (!m_gameData.planetsById.contains(pid))
+            m_fio.fetchPlanet(pid);
+    }
+    p.areaLimit = std::max(50, areaLimit);
+    p.activeInEmpire = activeInEmpire;
+    p.cogcProgram = cogcProgram;
+    p.corpBonusPct = corpBonusPct;
+    p.notes = notes;
+    m_store.savePlans(m_plans);
+    recomputeAll();
+}
+
+void Backend::setPlanBuildingCount(const QString &ticker, int count) {
+    if (m_plans.isEmpty() || ticker.isEmpty())
+        return;
+    auto &p = m_plans[m_selectedPlanIndex];
+    if (count <= 0)
+        p.buildings.remove(ticker);
+    else
+        p.buildings[ticker] = count;
+    m_store.savePlans(m_plans);
+    recomputeAll();
+}
+
+void Backend::adjustPlanBuildingCount(const QString &ticker, int delta) {
+    if (m_plans.isEmpty() || ticker.isEmpty())
+        return;
+    const int cur = m_plans[m_selectedPlanIndex].buildings.value(ticker, 0);
+    setPlanBuildingCount(ticker, std::max(0, cur + delta));
+}
+
+void Backend::setPlanExpert(const QString &expertise, int level) {
+    if (m_plans.isEmpty() || expertise.isEmpty())
+        return;
+    m_plans[m_selectedPlanIndex].experts[expertise] = std::clamp(level, 0, 5);
+    m_store.savePlans(m_plans);
+    recomputeAll();
+}
+
+void Backend::setPlanLuxury(int tier, int slot, bool enabled) {
+    if (m_plans.isEmpty() || tier < 0 || tier >= WorkforceCount || slot < 0 || slot > 1)
+        return;
+    m_plans[m_selectedPlanIndex].luxuries[tier][slot] = enabled;
+    m_store.savePlans(m_plans);
+    recomputeAll();
+}
+
+void Backend::addPlanRecipe(const QString &buildingTicker, const QString &recipeId, double share) {
+    if (m_plans.isEmpty() || buildingTicker.isEmpty() || recipeId.isEmpty())
+        return;
+    m_plans[m_selectedPlanIndex].recipes.push_back({buildingTicker, recipeId, std::max(0.1, share)});
+    m_store.savePlans(m_plans);
+    recomputeAll();
+}
+
+void Backend::removePlanRecipe(int index) {
+    if (m_plans.isEmpty())
+        return;
+    auto &recs = m_plans[m_selectedPlanIndex].recipes;
+    if (index < 0 || index >= recs.size())
+        return;
+    recs.removeAt(index);
+    m_store.savePlans(m_plans);
+    recomputeAll();
+}
+
+void Backend::updatePlanRecipeShare(int index, double share) {
+    if (m_plans.isEmpty())
+        return;
+    auto &recs = m_plans[m_selectedPlanIndex].recipes;
+    if (index < 0 || index >= recs.size())
+        return;
+    recs[index].share = std::max(0.1, share);
+    m_store.savePlans(m_plans);
+    recomputeAll();
+}
+
+QVariantList Backend::recipesForBuilding(const QString &buildingTicker) const {
+    QVariantList out;
+    if (!m_gameData.buildings.contains(buildingTicker) || m_plans.isEmpty())
+        return out;
+    const PlanetInfo planet = resolvePlanet(m_plans[m_selectedPlanIndex].planetId);
+    const auto recs = SimulationEngine::recipesForBuildingOnPlanet(m_gameData.buildings.value(buildingTicker), planet);
+    for (const auto &r : recs) {
+        out.append(QVariantMap{
+            {QStringLiteral("id"), r.id},
+            {QStringLiteral("name"), r.name},
+            {QStringLiteral("hours"), r.durationHours}
+        });
+    }
+    return out;
+}
+
+void Backend::addGoal(const QString &phase, const QString &title, const QString &type,
+                      double target, double current, bool autoLink, const QString &notes) {
+    if (title.trimmed().isEmpty())
+        return;
+    GoalItem g;
+    g.id = QStringLiteral("G%1").arg(m_goals.size() + 1);
+    g.phase = phase.trimmed().isEmpty() ? QStringLiteral("Phase 1") : phase.trimmed();
+    g.title = title.trimmed();
+    g.type = type.isEmpty() ? QStringLiteral("Milestone") : type;
+    g.target = target;
+    g.current = current;
+    g.autoLink = autoLink;
+    g.status = QStringLiteral("In Progress");
+    g.notes = notes.trimmed();
+    m_goals.push_back(g);
+    m_store.saveGoals(m_goals);
+    recomputeGoals();
+    recomputeDashboard();
+    emit dataChanged();
+}
+
+void Backend::cycleGoalStatus(int index) {
+    if (index < 0 || index >= m_goals.size())
+        return;
+    QString &s = m_goals[index].status;
+    if (s == QStringLiteral("Not Started")) s = QStringLiteral("In Progress");
+    else if (s == QStringLiteral("In Progress")) s = QStringLiteral("Done");
+    else s = QStringLiteral("Not Started");
+    m_store.saveGoals(m_goals);
+    recomputeGoals();
+    recomputeDashboard();
+    emit dataChanged();
+}
+
+void Backend::deleteGoal(int index) {
+    if (index < 0 || index >= m_goals.size())
+        return;
+    m_goals.removeAt(index);
+    m_store.saveGoals(m_goals);
+    recomputeGoals();
+    recomputeDashboard();
+    emit dataChanged();
+}
+
+void Backend::logTodaySnapshot(const QString &notes) {
+    DailyMetric m;
+    m.date = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd"));
+    m.spendableAic = m_kpis.value(QStringLiteral("spendableAic")).toDouble();
+    m.liquidationValue = m_kpis.value(QStringLiteral("liquidationValue")).toDouble();
+    m.dailyCashflow = m_kpis.value(QStringLiteral("dailyCashflow")).toDouble();
+    m.areaUsed = m_empireSummary.value(QStringLiteral("totalArea")).toInt();
+    // Pioneers from active sim if present
+    const QVariantList wf = m_activeSimMap.value(QStringLiteral("workforce")).toList();
+    for (const QVariant &v : wf) {
+        const auto map = v.toMap();
+        if (map.value(QStringLiteral("tier")).toInt() == Pioneer) {
+            m.pioneers = map.value(QStringLiteral("required")).toInt();
+            m.satisfactionPct = map.value(QStringLiteral("satisfactionPct")).toDouble();
+        }
+    }
+    m.activeCogc = m_activeSimMap.value(QStringLiteral("activeCogc")).toString();
+    m.notes = notes.trimmed().isEmpty() ? QStringLiteral("Auto-logged snapshot") : notes.trimmed();
+
+    // Update existing row for today or append
+    bool replaced = false;
+    for (auto &row : m_metrics) {
+        if (row.date == m.date) {
+            row = m;
+            replaced = true;
+            break;
+        }
+    }
+    if (!replaced)
+        m_metrics.push_back(m);
+    m_store.saveMetrics(m_metrics);
+    recomputeMetrics();
+}
+
+void Backend::deleteMetric(int index) {
+    if (index < 0 || index >= m_metrics.size())
+        return;
+    m_metrics.removeAt(index);
+    m_store.saveMetrics(m_metrics);
+    recomputeMetrics();
+}
+
+void Backend::searchPlanets(const QString &query, const QString &resourceTicker,
+                            double minConcPct, bool fertileOnly, bool normalEnvOnly,
+                            const QString &cogcFilter, int maxJumps) {
+    m_lastPlanetFilter.query = query;
+    m_lastPlanetFilter.exchange = m_settings.exchange;
+    m_lastPlanetFilter.resourceTicker = resourceTicker;
+    m_lastPlanetFilter.minConcentrationPct = minConcPct;
+    m_lastPlanetFilter.fertileOnly = fertileOnly;
+    m_lastPlanetFilter.normalEnvOnly = normalEnvOnly;
+    m_lastPlanetFilter.cogcFilter = cogcFilter;
+    m_lastPlanetFilter.maxJumps = maxJumps;
+
+    const auto hits = m_galaxy.search(m_lastPlanetFilter);
+    m_planetResults.clear();
+    for (const auto &p : hits) {
+        QStringList resSummary;
+        for (const auto &r : p.resources) {
+            resSummary << QStringLiteral("%1 %2%").arg(r.ticker.isEmpty() ? r.resourceType.left(3) : r.ticker)
+                                                  .arg(r.factor * 100.0, 0, 'f', 1);
+        }
+        m_planetResults.append(QVariantMap{
+            {QStringLiteral("naturalId"), p.naturalId},
+            {QStringLiteral("name"), p.name},
+            {QStringLiteral("jumps"), p.jumpsToExchange},
+            {QStringLiteral("fertilityPct"), SimulationEngine::fertilityEfficiency(p.fertility) * 100.0},
+            {QStringLiteral("fertile"), p.fertility > -1.0},
+            {QStringLiteral("normalEnv"), GalaxyIndex::isNormalEnvironment(p)},
+            {QStringLiteral("gravity"), p.gravity},
+            {QStringLiteral("temperature"), p.temperature},
+            {QStringLiteral("pressure"), p.pressure},
+            {QStringLiteral("surface"), p.surface ? QStringLiteral("Rocky") : QStringLiteral("Gaseous")},
+            {QStringLiteral("cogc"), prettyCogc(p.activeCogc)},
+            {QStringLiteral("resources"), resSummary.join(QStringLiteral(" · "))}
+        });
+    }
+    emit galaxyChanged();
+}
+
+void Backend::filterExplorer(const QString &query, const QString &buildingFilter, double customEfficiencyPct) {
+    m_explorerQuery = query;
+    m_explorerBuildingFilter = buildingFilter;
+    m_explorerEffPct = customEfficiencyPct;
+    recomputeExplorer();
+}

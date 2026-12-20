@@ -1,0 +1,416 @@
+#include "planstore.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QStandardPaths>
+
+namespace prun {
+
+namespace {
+
+QString defaultDataDirectory() {
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    return base.isEmpty() ? (QDir::homePath() + QStringLiteral("/.local/share/prunops")) : base;
+}
+
+QString defaultDotEnvPath() {
+    return QDir::homePath() + QStringLiteral("/Work/Games/PU/.env");
+}
+
+QJsonDocument readJsonFile(const QString &path, bool *ok = nullptr) {
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) {
+        if (ok) *ok = false;
+        return {};
+    }
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &err);
+    if (ok) *ok = (err.error == QJsonParseError::NoError);
+    return doc;
+}
+
+} // namespace
+
+PlanStore::PlanStore(const QString &dataDir, const QString &envImportPath)
+    : m_dataDir(dataDir.isEmpty() ? defaultDataDirectory() : dataDir)
+    , m_envImportPath(envImportPath.isEmpty() ? defaultDotEnvPath() : envImportPath) {
+    QDir().mkpath(m_dataDir);
+}
+
+bool PlanStore::writeJsonAtomic(const QString &path, const QByteArray &bytes) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
+    file.setDirectWriteFallback(false);
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    if (file.write(bytes) != bytes.size()) {
+        file.cancelWriting();
+        return false;
+    }
+    return file.commit();
+}
+
+QHash<QString, QString> PlanStore::parseDotEnv(const QString &path) {
+    QHash<QString, QString> env;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return env;
+    while (!f.atEnd()) {
+        const QString line = QString::fromUtf8(f.readLine()).trimmed();
+        if (line.isEmpty() || line.startsWith('#'))
+            continue;
+        const qsizetype eq = line.indexOf('=');
+        if (eq <= 0)
+            continue;
+        const QString key = line.left(eq).trimmed();
+        QString val = line.mid(eq + 1).trimmed();
+        if (val.size() >= 2 && ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith('\'') && val.endsWith('\''))))
+            val = val.mid(1, val.size() - 2);
+        env[key] = val;
+    }
+    return env;
+}
+
+AppSettings PlanStore::loadSettings() const {
+    AppSettings s;
+    const QString path = m_dataDir + QStringLiteral("/settings.json");
+    bool ok = false;
+    const QJsonDocument doc = readJsonFile(path, &ok);
+    if (ok && doc.isObject()) {
+        const QJsonObject o = doc.object();
+        s.fioUsername = o.value(QStringLiteral("fioUsername")).toString();
+        s.fioApiKey = o.value(QStringLiteral("fioApiKey")).toString();
+        s.companyCode = o.value(QStringLiteral("companyCode")).toString(s.companyCode);
+        s.homePlanet = o.value(QStringLiteral("homePlanet")).toString(s.homePlanet);
+        s.exchange = o.value(QStringLiteral("exchange")).toString(s.exchange);
+        s.buyMode = o.value(QStringLiteral("buyMode")).toString(s.buyMode);
+        s.sellMode = o.value(QStringLiteral("sellMode")).toString(s.sellMode);
+        s.shipWeightCap = o.value(QStringLiteral("shipWeightCap")).toDouble(s.shipWeightCap);
+        s.shipVolumeCap = o.value(QStringLiteral("shipVolumeCap")).toDouble(s.shipVolumeCap);
+        s.roundTripSf = o.value(QStringLiteral("roundTripSf")).toDouble(s.roundTripSf);
+        s.roundTripFf = o.value(QStringLiteral("roundTripFf")).toDouble(s.roundTripFf);
+        return s;
+    }
+
+    // First run: import credentials read-only from Games/PU/.env if present.
+    const auto env = parseDotEnv(m_envImportPath);
+    if (!env.isEmpty()) {
+        s.fioUsername = env.value(QStringLiteral("FIO_USERNAME"));
+        s.fioApiKey = env.value(QStringLiteral("FIO_API_KEY"));
+        s.companyCode = env.value(QStringLiteral("COMPANY_CODE"), s.companyCode);
+        s.homePlanet = env.value(QStringLiteral("HOME_PLANET"), s.homePlanet);
+        s.exchange = env.value(QStringLiteral("EXCHANGE"), s.exchange);
+        saveSettings(s);
+    }
+    return s;
+}
+
+bool PlanStore::saveSettings(const AppSettings &s) const {
+    QJsonObject o;
+    o[QStringLiteral("fioUsername")] = s.fioUsername;
+    o[QStringLiteral("fioApiKey")] = s.fioApiKey;
+    o[QStringLiteral("companyCode")] = s.companyCode;
+    o[QStringLiteral("homePlanet")] = s.homePlanet;
+    o[QStringLiteral("exchange")] = s.exchange;
+    o[QStringLiteral("buyMode")] = s.buyMode;
+    o[QStringLiteral("sellMode")] = s.sellMode;
+    o[QStringLiteral("shipWeightCap")] = s.shipWeightCap;
+    o[QStringLiteral("shipVolumeCap")] = s.shipVolumeCap;
+    o[QStringLiteral("roundTripSf")] = s.roundTripSf;
+    o[QStringLiteral("roundTripFf")] = s.roundTripFf;
+    return writeJsonAtomic(m_dataDir + QStringLiteral("/settings.json"), QJsonDocument(o).toJson(QJsonDocument::Indented));
+}
+
+QVector<BasePlan> PlanStore::defaultPlans() {
+    BasePlan current;
+    current.id = QStringLiteral("harmonia-current");
+    current.name = QStringLiteral("Harmonia - Current");
+    current.planetId = QStringLiteral("ZV-896b");
+    current.activeInEmpire = true;
+    current.areaLimit = 500;
+    current.cogcProgram = QStringLiteral("AUTO");
+    current.buildings = {
+        {QStringLiteral("HB1"), 2},
+        {QStringLiteral("FRM"), 2},
+        {QStringLiteral("FP"), 1},
+        {QStringLiteral("RIG"), 2}
+    };
+    current.recipes = {
+        {QStringLiteral("FRM"), QStringLiteral("FRM:4xH2O=>4xGRN"), 1.0},
+        {QStringLiteral("FRM"), QStringLiteral("FRM:3xH2O=>4xVEG"), 1.0},
+        {QStringLiteral("FP"),  QStringLiteral("FP:1xBEA-1xGRN-1xVEG=>10xRAT"), 0.5},
+        {QStringLiteral("FP"),  QStringLiteral("FP:10xH2O-1xPG=>10xDW"), 0.5},
+        {QStringLiteral("RIG"), QStringLiteral("RIG:H2O"), 1.0}
+    };
+    current.notes = QStringLiteral("Starter Harmonia base (137/500 Area, 100% Pioneer sat).");
+
+    BasePlan wave1 = current;
+    wave1.id = QStringLiteral("harmonia-wave1");
+    wave1.name = QStringLiteral("Harmonia - Wave 1");
+    wave1.activeInEmpire = false;
+    wave1.buildings[QStringLiteral("HB1")] = 3;
+    wave1.buildings[QStringLiteral("FRM")] = 4;
+    wave1.notes = QStringLiteral("Wave 1 expansion (+1 HB1, +2 FRM -> 207/500 Area).");
+
+    return {current, wave1};
+}
+
+QVector<BasePlan> PlanStore::loadPlans() const {
+    const QString path = m_dataDir + QStringLiteral("/plans.json");
+    bool ok = false;
+    const QJsonDocument doc = readJsonFile(path, &ok);
+    if (!ok || !doc.isArray()) {
+        const auto seeded = defaultPlans();
+        savePlans(seeded);
+        return seeded;
+    }
+
+    QVector<BasePlan> out;
+    for (const QJsonValue &v : doc.array()) {
+        const QJsonObject o = v.toObject();
+        BasePlan p;
+        p.id = o.value(QStringLiteral("id")).toString();
+        p.name = o.value(QStringLiteral("name")).toString();
+        p.planetId = o.value(QStringLiteral("planetId")).toString(QStringLiteral("ZV-896b"));
+        p.activeInEmpire = o.value(QStringLiteral("activeInEmpire")).toBool(true);
+        p.areaLimit = o.value(QStringLiteral("areaLimit")).toInt(500);
+        p.cogcProgram = o.value(QStringLiteral("cogcProgram")).toString(QStringLiteral("AUTO"));
+        p.corpBonusPct = o.value(QStringLiteral("corpBonusPct")).toDouble(0.0);
+        p.notes = o.value(QStringLiteral("notes")).toString();
+
+        const QJsonObject exp = o.value(QStringLiteral("experts")).toObject();
+        for (auto it = exp.begin(); it != exp.end(); ++it)
+            p.experts[it.key()] = it.value().toInt();
+
+        const QJsonArray luxArr = o.value(QStringLiteral("luxuries")).toArray();
+        for (int t = 0; t < WorkforceCount && t < luxArr.size(); ++t) {
+            const QJsonArray pair = luxArr[t].toArray();
+            if (pair.size() >= 2) {
+                p.luxuries[t][0] = pair[0].toBool(true);
+                p.luxuries[t][1] = pair[1].toBool(true);
+            }
+        }
+
+        const QJsonObject blds = o.value(QStringLiteral("buildings")).toObject();
+        for (auto it = blds.begin(); it != blds.end(); ++it) {
+            if (it.value().toInt() > 0)
+                p.buildings[it.key()] = it.value().toInt();
+        }
+
+        for (const QJsonValue &rv : o.value(QStringLiteral("recipes")).toArray()) {
+            const QJsonObject ro = rv.toObject();
+            RecipeAllocation a;
+            a.buildingTicker = ro.value(QStringLiteral("buildingTicker")).toString();
+            a.recipeId = ro.value(QStringLiteral("recipeId")).toString();
+            a.share = ro.value(QStringLiteral("share")).toDouble(1.0);
+            if (!a.buildingTicker.isEmpty() && !a.recipeId.isEmpty())
+                p.recipes.push_back(a);
+        }
+        if (!p.id.isEmpty())
+            out.push_back(p);
+    }
+    return out.isEmpty() ? defaultPlans() : out;
+}
+
+bool PlanStore::savePlans(const QVector<BasePlan> &plans) const {
+    QJsonArray arr;
+    for (const auto &p : plans) {
+        QJsonObject o;
+        o[QStringLiteral("id")] = p.id;
+        o[QStringLiteral("name")] = p.name;
+        o[QStringLiteral("planetId")] = p.planetId;
+        o[QStringLiteral("activeInEmpire")] = p.activeInEmpire;
+        o[QStringLiteral("areaLimit")] = p.areaLimit;
+        o[QStringLiteral("cogcProgram")] = p.cogcProgram;
+        o[QStringLiteral("corpBonusPct")] = p.corpBonusPct;
+        o[QStringLiteral("notes")] = p.notes;
+
+        QJsonObject exp;
+        for (auto it = p.experts.cbegin(); it != p.experts.cend(); ++it)
+            exp[it.key()] = it.value();
+        o[QStringLiteral("experts")] = exp;
+
+        QJsonArray luxArr;
+        for (int t = 0; t < WorkforceCount; ++t)
+            luxArr.append(QJsonArray{p.luxuries[t][0], p.luxuries[t][1]});
+        o[QStringLiteral("luxuries")] = luxArr;
+
+        QJsonObject blds;
+        for (auto it = p.buildings.cbegin(); it != p.buildings.cend(); ++it) {
+            if (it.value() > 0)
+                blds[it.key()] = it.value();
+        }
+        o[QStringLiteral("buildings")] = blds;
+
+        QJsonArray recs;
+        for (const auto &r : p.recipes) {
+            recs.append(QJsonObject{
+                {QStringLiteral("buildingTicker"), r.buildingTicker},
+                {QStringLiteral("recipeId"), r.recipeId},
+                {QStringLiteral("share"), r.share}
+            });
+        }
+        o[QStringLiteral("recipes")] = recs;
+        arr.append(o);
+    }
+    return writeJsonAtomic(m_dataDir + QStringLiteral("/plans.json"), QJsonDocument(arr).toJson(QJsonDocument::Indented));
+}
+
+QVector<GoalItem> PlanStore::defaultGoals() {
+    return {
+        {QStringLiteral("G1"), QStringLiteral("Phase 1"), QStringLiteral("Build Wave 1 (+1 HB1, +2 FRM)"), QStringLiteral("Area"), 207, 137, true, QStringLiteral("In Progress"), QStringLiteral("Harmonia expansion")},
+        {QStringLiteral("G2"), QStringLiteral("Phase 1"), QStringLiteral("Save for Wave 2 (+1 HB1, +2 FRM)"), QStringLiteral("AIC"), 118000, 56867, true, QStringLiteral("In Progress"), QStringLiteral("Auto-linked to spendable AIC")},
+        {QStringLiteral("G3"), QStringLiteral("Phase 1"), QStringLiteral("Hit 30k AIC/day Cashflow"), QStringLiteral("AIC/d"), 30000, 12736, true, QStringLiteral("Not Started"), QStringLiteral("Tracked from active plans")},
+        {QStringLiteral("G4"), QStringLiteral("Phase 1"), QStringLiteral("Fill Harmonia to 450/500 Area"), QStringLiteral("Area"), 450, 137, true, QStringLiteral("Not Started"), QStringLiteral("Keep HB1 ratios tight")},
+        {QStringLiteral("G5"), QStringLiteral("Phase 1"), QStringLiteral("Activate 1st Agri Expert"), QStringLiteral("Expert"), 1, 0, false, QStringLiteral("In Progress"), QStringLiteral("Check EXP ZV-896b")},
+        {QStringLiteral("G6"), QStringLiteral("Phase 2"), QStringLiteral("Base #2 War Chest (250k AIC)"), QStringLiteral("AIC"), 250000, 56867, true, QStringLiteral("Not Started"), QStringLiteral("Liquid AIC target")},
+        {QStringLiteral("G7"), QStringLiteral("Phase 2"), QStringLiteral("Join Corp / Decide Free vs PRO"), QStringLiteral("Milestone"), 1, 0, false, QStringLiteral("Not Started"), QStringLiteral("Revisit in 2-4 weeks")},
+        {QStringLiteral("G8"), QStringLiteral("Phase 3"), QStringLiteral("Settle Base #2 (2nd Permit)"), QStringLiteral("Bases"), 2, 1, false, QStringLiteral("Not Started"), QStringLiteral("Scout with Planet Finder")}
+    };
+}
+
+QVector<GoalItem> PlanStore::loadGoals() const {
+    const QString path = m_dataDir + QStringLiteral("/goals.json");
+    bool ok = false;
+    const QJsonDocument doc = readJsonFile(path, &ok);
+    if (!ok || !doc.isArray()) {
+        const auto seeded = defaultGoals();
+        saveGoals(seeded);
+        return seeded;
+    }
+    QVector<GoalItem> out;
+    for (const QJsonValue &v : doc.array()) {
+        const QJsonObject o = v.toObject();
+        GoalItem g;
+        g.id = o.value(QStringLiteral("id")).toString();
+        g.phase = o.value(QStringLiteral("phase")).toString();
+        g.title = o.value(QStringLiteral("title")).toString();
+        g.type = o.value(QStringLiteral("type")).toString();
+        g.target = o.value(QStringLiteral("target")).toDouble();
+        g.current = o.value(QStringLiteral("current")).toDouble();
+        g.autoLink = o.value(QStringLiteral("autoLink")).toBool();
+        g.status = o.value(QStringLiteral("status")).toString(QStringLiteral("Not Started"));
+        g.notes = o.value(QStringLiteral("notes")).toString();
+        if (!g.title.isEmpty())
+            out.push_back(g);
+    }
+    return out;
+}
+
+bool PlanStore::saveGoals(const QVector<GoalItem> &goals) const {
+    QJsonArray arr;
+    for (const auto &g : goals) {
+        arr.append(QJsonObject{
+            {QStringLiteral("id"), g.id},
+            {QStringLiteral("phase"), g.phase},
+            {QStringLiteral("title"), g.title},
+            {QStringLiteral("type"), g.type},
+            {QStringLiteral("target"), g.target},
+            {QStringLiteral("current"), g.current},
+            {QStringLiteral("autoLink"), g.autoLink},
+            {QStringLiteral("status"), g.status},
+            {QStringLiteral("notes"), g.notes}
+        });
+    }
+    return writeJsonAtomic(m_dataDir + QStringLiteral("/goals.json"), QJsonDocument(arr).toJson(QJsonDocument::Indented));
+}
+
+QVector<DailyMetric> PlanStore::defaultMetrics() {
+    return {
+        {QStringLiteral("2026-12-20"), 56882.0, 806544.0, 12736.0, 137, 200, 100.0, QStringLiteral("Agriculture"), QStringLiteral("100% sat live; Wave 1 in transit")}
+    };
+}
+
+QVector<DailyMetric> PlanStore::loadMetrics() const {
+    const QString path = m_dataDir + QStringLiteral("/metrics.json");
+    bool ok = false;
+    const QJsonDocument doc = readJsonFile(path, &ok);
+    if (!ok || !doc.isArray()) {
+        const auto seeded = defaultMetrics();
+        saveMetrics(seeded);
+        return seeded;
+    }
+    QVector<DailyMetric> out;
+    for (const QJsonValue &v : doc.array()) {
+        const QJsonObject o = v.toObject();
+        DailyMetric m;
+        m.date = o.value(QStringLiteral("date")).toString();
+        m.spendableAic = o.value(QStringLiteral("spendableAic")).toDouble();
+        m.liquidationValue = o.value(QStringLiteral("liquidationValue")).toDouble();
+        m.dailyCashflow = o.value(QStringLiteral("dailyCashflow")).toDouble();
+        m.areaUsed = o.value(QStringLiteral("areaUsed")).toInt();
+        m.pioneers = o.value(QStringLiteral("pioneers")).toInt();
+        m.satisfactionPct = o.value(QStringLiteral("satisfactionPct")).toDouble(100.0);
+        m.activeCogc = o.value(QStringLiteral("activeCogc")).toString();
+        m.notes = o.value(QStringLiteral("notes")).toString();
+        if (!m.date.isEmpty())
+            out.push_back(m);
+    }
+    return out;
+}
+
+bool PlanStore::saveMetrics(const QVector<DailyMetric> &metrics) const {
+    QJsonArray arr;
+    for (const auto &m : metrics) {
+        arr.append(QJsonObject{
+            {QStringLiteral("date"), m.date},
+            {QStringLiteral("spendableAic"), m.spendableAic},
+            {QStringLiteral("liquidationValue"), m.liquidationValue},
+            {QStringLiteral("dailyCashflow"), m.dailyCashflow},
+            {QStringLiteral("areaUsed"), m.areaUsed},
+            {QStringLiteral("pioneers"), m.pioneers},
+            {QStringLiteral("satisfactionPct"), m.satisfactionPct},
+            {QStringLiteral("activeCogc"), m.activeCogc},
+            {QStringLiteral("notes"), m.notes}
+        });
+    }
+    return writeJsonAtomic(m_dataDir + QStringLiteral("/metrics.json"), QJsonDocument(arr).toJson(QJsonDocument::Indented));
+}
+
+QVector<HaulItem> PlanStore::defaultHaul() {
+    return {
+        {QStringLiteral("RAT"), 200},
+        {QStringLiteral("VEG"), 100},
+        {QStringLiteral("GRN"), 100},
+        {QStringLiteral("DW"), 100}
+    };
+}
+
+QVector<HaulItem> PlanStore::loadHaul() const {
+    const QString path = m_dataDir + QStringLiteral("/haul.json");
+    bool ok = false;
+    const QJsonDocument doc = readJsonFile(path, &ok);
+    if (!ok || !doc.isArray()) {
+        const auto seeded = defaultHaul();
+        saveHaul(seeded);
+        return seeded;
+    }
+    QVector<HaulItem> out;
+    for (const QJsonValue &v : doc.array()) {
+        const QJsonObject o = v.toObject();
+        HaulItem h;
+        h.ticker = o.value(QStringLiteral("ticker")).toString();
+        h.qty = o.value(QStringLiteral("qty")).toDouble();
+        if (!h.ticker.isEmpty())
+            out.push_back(h);
+    }
+    return out;
+}
+
+bool PlanStore::saveHaul(const QVector<HaulItem> &haul) const {
+    QJsonArray arr;
+    for (const auto &h : haul) {
+        arr.append(QJsonObject{
+            {QStringLiteral("ticker"), h.ticker},
+            {QStringLiteral("qty"), h.qty}
+        });
+    }
+    return writeJsonAtomic(m_dataDir + QStringLiteral("/haul.json"), QJsonDocument(arr).toJson(QJsonDocument::Indented));
+}
+
+} // namespace prun

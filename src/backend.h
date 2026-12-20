@@ -1,0 +1,241 @@
+#pragma once
+
+#include "fioclient.h"
+#include "galaxyindex.h"
+#include "models.h"
+#include "planstore.h"
+#include "simulation.h"
+
+#include <QObject>
+#include <QString>
+#include <QStringList>
+#include <QVariantList>
+#include <QVariantMap>
+
+class Backend : public QObject {
+    Q_OBJECT
+
+    // Sync & global settings
+    Q_PROPERTY(bool syncing READ syncing NOTIFY syncChanged)
+    Q_PROPERTY(bool syncingGalaxy READ syncingGalaxy NOTIFY syncChanged)
+    Q_PROPERTY(QString syncStatus READ syncStatus NOTIFY syncChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY syncChanged)
+    Q_PROPERTY(QString companyLabel READ companyLabel NOTIFY dataChanged)
+    Q_PROPERTY(QString exchange READ exchange WRITE setExchange NOTIFY settingsChanged)
+    Q_PROPERTY(QString buyMode READ buyMode WRITE setBuyMode NOTIFY settingsChanged)
+    Q_PROPERTY(QString sellMode READ sellMode WRITE setSellMode NOTIFY settingsChanged)
+    Q_PROPERTY(QString fioUsername READ fioUsername NOTIFY settingsChanged)
+    Q_PROPERTY(bool hasApiKey READ hasApiKey NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantMap settingsMap READ settingsMap NOTIFY settingsChanged)
+
+    // Dashboard (View 1)
+    Q_PROPERTY(QVariantMap kpis READ kpis NOTIFY dataChanged)
+    Q_PROPERTY(QVariantList burnList READ burnList NOTIFY dataChanged)
+    Q_PROPERTY(QVariantList fleetList READ fleetList NOTIFY dataChanged)
+    Q_PROPERTY(QVariantList productionList READ productionList NOTIFY dataChanged)
+    Q_PROPERTY(QVariantList haulItems READ haulItems NOTIFY haulChanged)
+    Q_PROPERTY(QVariantMap haulSummary READ haulSummary NOTIFY haulChanged)
+
+    // Base Planner (View 2)
+    Q_PROPERTY(QVariantList plansList READ plansList NOTIFY plansChanged)
+    Q_PROPERTY(int selectedPlanIndex READ selectedPlanIndex WRITE setSelectedPlanIndex NOTIFY plansChanged)
+    Q_PROPERTY(QVariantMap activePlan READ activePlan NOTIFY plansChanged)
+    Q_PROPERTY(QVariantMap activeSimulation READ activeSimulation NOTIFY plansChanged)
+    Q_PROPERTY(QVariantList planComparison READ planComparison NOTIFY plansChanged)
+    Q_PROPERTY(QVariantList availableBuildings READ availableBuildings NOTIFY dataChanged)
+    Q_PROPERTY(QVariantList activePlanRecipes READ activePlanRecipes NOTIFY plansChanged)
+    Q_PROPERTY(QStringList cogcOptions READ cogcOptions CONSTANT)
+    Q_PROPERTY(QStringList expertiseList READ expertiseList CONSTANT)
+    Q_PROPERTY(bool subtractInventory READ subtractInventory WRITE setSubtractInventory NOTIFY plansChanged)
+    Q_PROPERTY(bool diffAgainstLiveBase READ diffAgainstLiveBase WRITE setDiffAgainstLiveBase NOTIFY plansChanged)
+
+    // Empire & Goals (View 3)
+    Q_PROPERTY(QVariantMap empireSummary READ empireSummary NOTIFY plansChanged)
+    Q_PROPERTY(QVariantList goalsList READ goalsList NOTIFY goalsChanged)
+    Q_PROPERTY(QVariantList metricsList READ metricsList NOTIFY metricsChanged)
+
+    // Galaxy Planet Finder (View 4)
+    Q_PROPERTY(int galaxyPlanetCount READ galaxyPlanetCount NOTIFY galaxyChanged)
+    Q_PROPERTY(QVariantList planetSearchResults READ planetSearchResults NOTIFY galaxyChanged)
+
+    // Market & Recipes Explorer (View 5)
+    Q_PROPERTY(QVariantList recipeLeaderboard READ recipeLeaderboard NOTIFY explorerChanged)
+    Q_PROPERTY(QVariantList marketList READ marketList NOTIFY explorerChanged)
+
+public:
+    explicit Backend(const QString &dataDir = {}, const QString &envImportPath = {}, bool autoSync = false,
+                     QObject *parent = nullptr);
+
+    // Getters for Q_PROPERTY
+    bool syncing() const { return m_fio.isSyncing(); }
+    bool syncingGalaxy() const { return m_fio.isSyncingGalaxy(); }
+    QString syncStatus() const;
+    QString lastError() const { return m_fio.lastError(); }
+    QString companyLabel() const;
+    QString exchange() const { return m_settings.exchange; }
+    QString buyMode() const { return m_settings.buyMode; }
+    QString sellMode() const { return m_settings.sellMode; }
+    QString fioUsername() const { return m_settings.fioUsername; }
+    bool hasApiKey() const { return !m_settings.fioApiKey.isEmpty(); }
+    QVariantMap settingsMap() const;
+
+    QVariantMap kpis() const { return m_kpis; }
+    QVariantList burnList() const { return m_burnList; }
+    QVariantList fleetList() const { return m_fleetList; }
+    QVariantList productionList() const { return m_productionList; }
+    QVariantList haulItems() const { return m_haulItems; }
+    QVariantMap haulSummary() const { return m_haulSummary; }
+
+    QVariantList plansList() const { return m_plansList; }
+    int selectedPlanIndex() const { return m_selectedPlanIndex; }
+    QVariantMap activePlan() const { return m_activePlanMap; }
+    QVariantMap activeSimulation() const { return m_activeSimMap; }
+    QVariantList planComparison() const { return m_planComparison; }
+    QVariantList availableBuildings() const { return m_availableBuildings; }
+    QVariantList activePlanRecipes() const { return m_activePlanRecipes; }
+    QStringList cogcOptions() const;
+    QStringList expertiseList() const { return prun::expertiseCategories(); }
+    bool subtractInventory() const { return m_subtractInventory; }
+    bool diffAgainstLiveBase() const { return m_diffAgainstLiveBase; }
+
+    QVariantMap empireSummary() const { return m_empireSummary; }
+    QVariantList goalsList() const { return m_goalsList; }
+    QVariantList metricsList() const { return m_metricsList; }
+
+    int galaxyPlanetCount() const { return m_galaxy.planetCount(); }
+    QVariantList planetSearchResults() const { return m_planetResults; }
+
+    QVariantList recipeLeaderboard() const { return m_recipeLeaderboard; }
+    QVariantList marketList() const { return m_marketList; }
+
+    // Setters
+    void setExchange(const QString &ex);
+    void setBuyMode(const QString &mode);
+    void setSellMode(const QString &mode);
+    void setSelectedPlanIndex(int idx);
+    void setSubtractInventory(bool v);
+    void setDiffAgainstLiveBase(bool v);
+
+    // Sync & Settings actions
+    Q_INVOKABLE void syncNow();
+    Q_INVOKABLE void syncGalaxy();
+    Q_INVOKABLE void saveSettings(const QString &username, const QString &apiKey, const QString &companyCode,
+                                  const QString &homePlanet, const QString &exchange,
+                                  const QString &buyMode, const QString &sellMode,
+                                  double shipWeightCap, double shipVolumeCap,
+                                  double roundTripSf, double roundTripFf);
+
+    // Haul Calculator actions
+    Q_INVOKABLE void addHaulItem(const QString &ticker, double qty);
+    Q_INVOKABLE void updateHaulItem(int index, double qty);
+    Q_INVOKABLE void removeHaulItem(int index);
+
+    // Base Planner actions
+    Q_INVOKABLE void createPlan(const QString &name, const QString &planetId);
+    Q_INVOKABLE void cloneSelectedPlan();
+    Q_INVOKABLE void importLiveBaseAsPlan(const QString &planetId = {});
+    Q_INVOKABLE void deleteSelectedPlan();
+    Q_INVOKABLE void setPlanMeta(const QString &name, const QString &planetId, int areaLimit,
+                                 bool activeInEmpire, const QString &cogcProgram, double corpBonusPct,
+                                 const QString &notes);
+    Q_INVOKABLE void setPlanBuildingCount(const QString &ticker, int count);
+    Q_INVOKABLE void adjustPlanBuildingCount(const QString &ticker, int delta);
+    Q_INVOKABLE void setPlanExpert(const QString &expertise, int level);
+    Q_INVOKABLE void setPlanLuxury(int tier, int slot, bool enabled);
+    Q_INVOKABLE void addPlanRecipe(const QString &buildingTicker, const QString &recipeId, double share = 1.0);
+    Q_INVOKABLE void removePlanRecipe(int index);
+    Q_INVOKABLE void updatePlanRecipeShare(int index, double share);
+    Q_INVOKABLE QVariantList recipesForBuilding(const QString &buildingTicker) const;
+
+    // Goals & Daily Metrics actions
+    Q_INVOKABLE void addGoal(const QString &phase, const QString &title, const QString &type,
+                             double target, double current, bool autoLink, const QString &notes);
+    Q_INVOKABLE void cycleGoalStatus(int index);
+    Q_INVOKABLE void deleteGoal(int index);
+    Q_INVOKABLE void logTodaySnapshot(const QString &notes = {});
+    Q_INVOKABLE void deleteMetric(int index);
+
+    // Galaxy Planet Finder actions
+    Q_INVOKABLE void searchPlanets(const QString &query, const QString &resourceTicker,
+                                   double minConcPct, bool fertileOnly, bool normalEnvOnly,
+                                   const QString &cogcFilter, int maxJumps);
+
+    // Market & Recipes Explorer actions
+    Q_INVOKABLE void filterExplorer(const QString &query, const QString &buildingFilter,
+                                    double customEfficiencyPct = 100.0);
+
+    // Direct access for CLI & tests
+    const prun::GameData &gameData() const { return m_gameData; }
+    const prun::CompanySnapshot &company() const { return m_company; }
+    const QVector<prun::BasePlan> &plans() const { return m_plans; }
+
+signals:
+    void syncChanged();
+    void settingsChanged();
+    void dataChanged();
+    void haulChanged();
+    void plansChanged();
+    void goalsChanged();
+    void metricsChanged();
+    void galaxyChanged();
+    void explorerChanged();
+
+private:
+    void seedFallbackGameDataIfEmpty();
+    void reloadFromCache();
+    void recomputeAll();
+    void recomputeDashboard();
+    void recomputeHaul();
+    void recomputePlans();
+    void recomputeGoals();
+    void recomputeMetrics();
+    void recomputeExplorer();
+
+    prun::PlanetInfo resolvePlanet(const QString &planetId) const;
+    QHash<QString, double> aggregateOwnedInventory() const;
+    QHash<QString, int> liveBuildingsForPlanet(const QString &planetId) const;
+    QVariantMap simulationToVariant(const prun::SimulationResult &sim) const;
+
+    prun::PlanStore m_store;
+    prun::FioClient m_fio;
+    prun::AppSettings m_settings;
+    prun::GameData m_gameData;
+    prun::CompanySnapshot m_company;
+    prun::GalaxyIndex m_galaxy;
+
+    QVector<prun::BasePlan> m_plans;
+    QVector<prun::GoalItem> m_goals;
+    QVector<prun::DailyMetric> m_metrics;
+    QVector<prun::HaulItem> m_haul;
+    int m_selectedPlanIndex = 0;
+    bool m_subtractInventory = true;
+    bool m_diffAgainstLiveBase = true;
+
+    // Cached QML-ready properties
+    QVariantMap m_kpis;
+    QVariantList m_burnList;
+    QVariantList m_fleetList;
+    QVariantList m_productionList;
+    QVariantList m_haulItems;
+    QVariantMap m_haulSummary;
+
+    QVariantList m_plansList;
+    QVariantMap m_activePlanMap;
+    QVariantMap m_activeSimMap;
+    QVariantList m_planComparison;
+    QVariantList m_availableBuildings;
+    QVariantList m_activePlanRecipes;
+    QVariantMap m_empireSummary;
+
+    QVariantList m_goalsList;
+    QVariantList m_metricsList;
+
+    prun::PlanetFilter m_lastPlanetFilter;
+    QVariantList m_planetResults;
+
+    QString m_explorerQuery;
+    QString m_explorerBuildingFilter;
+    double m_explorerEffPct = 100.0;
+    QVariantList m_recipeLeaderboard;
+    QVariantList m_marketList;
+};

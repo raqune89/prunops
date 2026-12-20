@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=PrUn Ops
+Comment=Prosperous Universe base planner and operations center
+Comment[da]=Prosperous Universe baseplanlægger og driftscenter
+Exec=prunops %f
+Icon=prunops
+Terminal=false
+Categories=Game;Utility;
+StartupWMClass=prunops

@@ -1,0 +1,20 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="ApexTile.qml">ApexTile.qml</file>
+        <file alias="ApexButton.qml">ApexButton.qml</file>
+        <file alias="ApexInput.qml">ApexInput.qml</file>
+        <file alias="ApexSelect.qml">ApexSelect.qml</file>
+        <file alias="TickerChip.qml">TickerChip.qml</file>
+        <file alias="KpiCard.qml">KpiCard.qml</file>
+        <file alias="DashboardView.qml">DashboardView.qml</file>
+        <file alias="BasePlannerView.qml">BasePlannerView.qml</file>
+        <file alias="EmpireGoalsView.qml">EmpireGoalsView.qml</file>
+        <file alias="PlanetFinderView.qml">PlanetFinderView.qml</file>
+        <file alias="MarketRecipesView.qml">MarketRecipesView.qml</file>
+        <file alias="AppDialogs.qml">AppDialogs.qml</file>
+        <file alias="prunops.svg">../share/prunops.svg</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/da.json">i18n/da.json</file>
+    </qresource>
+</RCC>
