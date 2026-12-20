@@ -392,8 +392,11 @@ void FioClient::parseProductionJson(const QByteArray &bytes, CompanySnapshot &co
         pl.type = o.value(QStringLiteral("Type")).toString();
         pl.capacity = o.value(QStringLiteral("Capacity")).toInt();
         pl.efficiency = o.value(QStringLiteral("Efficiency")).toDouble(1.0);
-        for (const QJsonValue &ov : o.value(QStringLiteral("Orders")).toArray()) {
+        const QJsonArray orders = o.value(QStringLiteral("Orders")).toArray();
+        double totalDurationMs = 0.0;
+        for (const QJsonValue &ov : orders) {
             const QJsonObject oo = ov.toObject();
+            totalDurationMs += std::max(0.0, oo.value(QStringLiteral("DurationMs")).toDouble());
             if (oo.value(QStringLiteral("StartedEpochMs")).toDouble() > 0.0) {
                 pl.activeOrders++;
             } else {
@@ -404,6 +407,28 @@ void FioClient::parseProductionJson(const QByteArray &bytes, CompanySnapshot &co
                     const double amt = io.value(QStringLiteral("MaterialAmount")).toDouble();
                     if (!t.isEmpty() && amt > 0.0)
                         pl.queuedInputs[t] += amt;
+                }
+            }
+        }
+        // Compute live daily production input/output rates directly from real FIO orders
+        // (duration-weighted across the line's orders scaled to 24h * capacity, matching XIT BURN)
+        if (totalDurationMs > 0.0 && pl.capacity > 0) {
+            const double scale = (86400000.0 * static_cast<double>(pl.capacity)) / totalDurationMs;
+            for (const QJsonValue &ov : orders) {
+                const QJsonObject oo = ov.toObject();
+                for (const QJsonValue &iv : oo.value(QStringLiteral("Inputs")).toArray()) {
+                    const QJsonObject io = iv.toObject();
+                    const QString t = io.value(QStringLiteral("MaterialTicker")).toString();
+                    const double amt = io.value(QStringLiteral("MaterialAmount")).toDouble();
+                    if (!t.isEmpty() && amt > 0.0)
+                        pl.dailyInputs[t] += amt * scale;
+                }
+                for (const QJsonValue &outv : oo.value(QStringLiteral("Outputs")).toArray()) {
+                    const QJsonObject outo = outv.toObject();
+                    const QString t = outo.value(QStringLiteral("MaterialTicker")).toString();
+                    const double amt = outo.value(QStringLiteral("MaterialAmount")).toDouble();
+                    if (!t.isEmpty() && amt > 0.0)
+                        pl.dailyOutputs[t] += amt * scale;
                 }
             }
         }

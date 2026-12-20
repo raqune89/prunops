@@ -178,6 +178,8 @@ struct ProductionLineInfo {
     int activeOrders = 0;
     int queuedOrders = 0;
     QHash<QString, double> queuedInputs; // ticker -> total amount needed by unstarted queued orders
+    QHash<QString, double> dailyInputs;  // ticker -> live daily input consumption across line orders
+    QHash<QString, double> dailyOutputs; // ticker -> live daily output production across line orders
 };
 
 struct ShipInfo {

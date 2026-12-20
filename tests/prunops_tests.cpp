@@ -264,11 +264,13 @@ private slots:
                 "Orders": [
                     {
                         "StartedEpochMs": 1700000000000,
+                        "DurationMs": 20000000,
                         "Inputs": [{"MaterialTicker": "GRN", "MaterialAmount": 10}],
                         "Outputs": [{"MaterialTicker": "RAT", "MaterialAmount": 10}]
                     },
                     {
                         "StartedEpochMs": null,
+                        "DurationMs": 20000000,
                         "Inputs": [
                             {"MaterialTicker": "GRN", "MaterialAmount": 2},
                             {"MaterialTicker": "VEG", "MaterialAmount": 2}
@@ -277,8 +279,24 @@ private slots:
                     },
                     {
                         "StartedEpochMs": 0,
+                        "DurationMs": 8000000,
                         "Inputs": [{"MaterialTicker": "H2O", "MaterialAmount": 10}],
-                        "Outputs": [{"MaterialTicker": "DW", "MaterialAmount": 10}]
+                        "Outputs": [{"MaterialTicker": "DW", "MaterialAmount": 7}]
+                    }
+                ]
+            },
+            {
+                "PlanetNaturalId": "ZV-896b",
+                "PlanetName": "Harmonia",
+                "Type": "farm",
+                "Capacity": 2,
+                "Efficiency": 1.21,
+                "Orders": [
+                    {
+                        "StartedEpochMs": 1700000000000,
+                        "DurationMs": 20000000,
+                        "Inputs": [{"MaterialTicker": "H2O", "MaterialAmount": 4}],
+                        "Outputs": [{"MaterialTicker": "GRN", "MaterialAmount": 20}]
                     }
                 ]
             }
@@ -286,15 +304,17 @@ private slots:
         CompanySnapshot snap;
         FioClient::parseProductionJson(prodJson, snap);
         const auto &lines = snap.productionLines;
-        QCOMPARE(lines.size(), 1);
+        QCOMPARE(lines.size(), 2);
         QCOMPARE(lines.first().activeOrders, 1);
         QCOMPARE(lines.first().queuedOrders, 2);
         // Active order's 10 GRN is already consumed on start; only queued orders count
         QCOMPARE(lines.first().queuedInputs.value("GRN"), 2.0);
         QCOMPARE(lines.first().queuedInputs.value("VEG"), 2.0);
         QCOMPARE(lines.first().queuedInputs.value("H2O"), 10.0);
+        QVERIFY(lines.first().dailyInputs.value("H2O") > 0.0);
+        QVERIFY(lines.at(1).dailyOutputs.value("GRN") > lines.first().dailyInputs.value("GRN"));
 
-        // Verify Backend computes queued + safeSell + packSurplusIntoHaul
+        // Verify Backend computes queued + safeSell + packSurplusIntoHaul using LIVE production
         QTemporaryDir dir;
         const QString cacheDir = dir.filePath("cache");
         QDir().mkpath(cacheDir);
@@ -305,7 +325,7 @@ private slots:
                 "AddressableId": "site-1",
                 "Name": "ZV-896b",
                 "StorageItems": [
-                    {"MaterialTicker": "GRN", "MaterialAmount": 100},
+                    {"MaterialTicker": "GRN", "MaterialAmount": 200},
                     {"MaterialTicker": "VEG", "MaterialAmount": 1},
                     {"MaterialTicker": "SF",  "MaterialAmount": 500}
                 ]
@@ -316,12 +336,15 @@ private slots:
         ])"));
 
         Backend backend(dir.path(), dir.path() + "/.env", false);
-        QVariantMap grnRow, vegRow;
+        QVariantMap grnRow, vegRow, pgRow;
         for (const QVariant &v : backend.burnList()) {
             const auto m = v.toMap();
             if (m.value("ticker").toString() == "GRN") grnRow = m;
             if (m.value("ticker").toString() == "VEG") vegRow = m;
+            if (m.value("ticker").toString() == "PG") pgRow = m;
         }
+        // PG is NOT in live production orders -> must NOT appear in live burn!
+        QVERIFY(pgRow.isEmpty());
         QVERIFY(!grnRow.isEmpty());
         QVERIFY(!vegRow.isEmpty());
         QCOMPARE(grnRow.value("queued").toDouble(), 2.0);

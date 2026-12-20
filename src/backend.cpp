@@ -582,25 +582,36 @@ void Backend::recomputeDashboard() {
         }
     }
 
-    // Aggregate queued order input needs from live FIO /production
+    // Aggregate queued order input needs AND live daily production rates from FIO /production
     QHash<QString, double> queuedNeeds;
+    QHash<QString, double> prodConsPerDay;
+    QHash<QString, double> prodOutPerDay;
+    bool hasLiveProdRates = false;
     for (const auto &pl : m_company.productionLines) {
         for (auto it = pl.queuedInputs.cbegin(); it != pl.queuedInputs.cend(); ++it)
             queuedNeeds[it.key()] += it.value();
+        for (auto it = pl.dailyInputs.cbegin(); it != pl.dailyInputs.cend(); ++it) {
+            prodConsPerDay[it.key()] += it.value();
+            hasLiveProdRates = true;
+        }
+        for (auto it = pl.dailyOutputs.cbegin(); it != pl.dailyOutputs.cend(); ++it) {
+            prodOutPerDay[it.key()] += it.value();
+            hasLiveProdRates = true;
+        }
     }
 
-    // Aggregate daily production input consumption & local production from active plans
-    QHash<QString, double> prodConsPerDay;
-    QHash<QString, double> prodOutPerDay;
-    for (const auto &plan : m_plans) {
-        if (!plan.activeInEmpire)
-            continue;
-        const PlanetInfo planet = resolvePlanet(plan.planetId);
-        const SimulationResult sim = SimulationEngine::simulate(
-            plan, planet, m_gameData, m_settings.exchange, m_settings.buyMode, m_settings.sellMode);
-        for (const auto &io : sim.materialIo) {
-            if (io.consumedPerDay > 0.0) prodConsPerDay[io.ticker] += io.consumedPerDay;
-            if (io.producedPerDay > 0.0) prodOutPerDay[io.ticker] += io.producedPerDay;
+    // Fall back to active plan production rates ONLY if no live FIO /production data is synced yet
+    if (!hasLiveProdRates) {
+        for (const auto &plan : m_plans) {
+            if (!plan.activeInEmpire)
+                continue;
+            const PlanetInfo planet = resolvePlanet(plan.planetId);
+            const SimulationResult sim = SimulationEngine::simulate(
+                plan, planet, m_gameData, m_settings.exchange, m_settings.buyMode, m_settings.sellMode);
+            for (const auto &io : sim.materialIo) {
+                if (io.consumedPerDay > 0.0) prodConsPerDay[io.ticker] += io.consumedPerDay;
+                if (io.producedPerDay > 0.0) prodOutPerDay[io.ticker] += io.producedPerDay;
+            }
         }
     }
 
@@ -673,11 +684,11 @@ void Backend::recomputeDashboard() {
         const double neededFloor = std::max(e.queued, buyTargetDays);
         e.buy14d = std::max(0, static_cast<int>(qCeil(neededFloor - e.stock)));
 
-        // Safe to Sell: only export locally-produced (or non-imported) surpluses above reserve floor
-        // Reserve = 14d workforce burn + max(queued order inputs, 5d production consumption)
+        // Safe to Sell: only export locally-produced net surpluses above reserve floor
+        // Never mark a net-deficit material (e.g. H2O when farms burn more than rigs produce) as safe to sell
         const double reserveFloor = (14.0 * e.wfBurn) + std::max(e.queued, 5.0 * e.prodUse);
-        const bool pureImport = (localOut <= 0.01) && (e.wfBurn > 0.0 || e.prodUse > 0.0);
-        e.safeSell = pureImport ? 0 : std::max(0, static_cast<int>(std::floor(e.stock - reserveFloor)));
+        const bool isNetDeficit = netDeficit > 0.01;
+        e.safeSell = isNetDeficit ? 0 : std::max(0, static_cast<int>(std::floor(e.stock - reserveFloor)));
         e.ask = m_gameData.priceFor(t, m_settings.exchange, QStringLiteral("Ask"));
         entries.push_back(e);
     }
