@@ -696,7 +696,7 @@ void Backend::recomputeDashboard() {
 
     int goalsDone = 0;
     for (const auto &g : m_goals) {
-        if (g.status == QStringLiteral("Done"))
+        if (g.archived || g.status == QStringLiteral("Done"))
             goalsDone++;
     }
 
@@ -760,8 +760,10 @@ void Backend::recomputeHaul() {
 
 void Backend::recomputeGoals() {
     m_goalsList.clear();
+    m_completedGoalsList.clear();
     const double cash = m_kpis.value(QStringLiteral("spendableAic")).toDouble();
     const double cashflow = m_kpis.value(QStringLiteral("dailyCashflow")).toDouble();
+    const int liveBases = std::max<int>(1, m_company.sites.size());
     const int liveArea = [&]() {
         int a = 25;
         const auto live = liveBuildingsForPlanet(m_settings.homePlanet);
@@ -772,6 +774,13 @@ void Backend::recomputeGoals() {
         return live.isEmpty() ? m_empireSummary.value(QStringLiteral("totalArea")).toInt() : a;
     }();
 
+    // Fresh live check keys from AdvisorEngine: if a checkKey is no longer flagged,
+    // that live operational issue has been resolved in-game!
+    const auto liveIssues = AdvisorEngine::suggestGoals(m_company, m_plans, m_gameData, m_settings, {}, 50);
+    QSet<QString> stillOpenKeys;
+    for (const auto &s : liveIssues)
+        stillOpenKeys.insert(s.key);
+
     for (int i = 0; i < m_goals.size(); ++i) {
         const auto &g = m_goals[i];
         double cur = g.current;
@@ -779,17 +788,34 @@ void Backend::recomputeGoals() {
             if (g.type == QStringLiteral("AIC")) cur = cash;
             else if (g.type == QStringLiteral("AIC/d")) cur = cashflow;
             else if (g.type == QStringLiteral("Area")) cur = liveArea;
+            else if (g.type == QStringLiteral("Bases")) cur = liveBases;
         }
-        const double pct = g.target > 0.0 ? std::min(100.0, (cur / g.target) * 100.0) : 0.0;
+
+        // Check if an advisor-tracked operational condition resolved on sync
+        bool conditionResolved = false;
+        if (!g.archived && !g.checkKey.isEmpty() && !g.autoLink && !stillOpenKeys.contains(g.checkKey)) {
+            if (g.checkKey.startsWith(QStringLiteral("burn:")) || g.checkKey.startsWith(QStringLiteral("fuel:"))
+                || g.checkKey.startsWith(QStringLiteral("idle:")) || g.checkKey.startsWith(QStringLiteral("lowq:"))
+                || g.checkKey.startsWith(QStringLiteral("repair:")) || g.checkKey.startsWith(QStringLiteral("hab:"))) {
+                conditionResolved = true;
+                cur = g.target > 0.0 ? g.target : 1.0;
+            }
+        }
+
+        const double pct = g.target > 0.0 ? std::min(100.0, (cur / g.target) * 100.0) : (conditionResolved ? 100.0 : 0.0);
+        const bool readyToAck = !g.archived && (conditionResolved || pct >= 100.0 || g.status == QStringLiteral("Done"));
+        const QString displayStatus = g.archived ? QStringLiteral("Completed")
+                                    : (readyToAck ? QStringLiteral("Ready ✓") : g.status);
+
         QString eta = QStringLiteral("—");
-        if (g.status == QStringLiteral("Done")) {
-            eta = QStringLiteral("Done");
+        if (g.archived || readyToAck) {
+            eta = QStringLiteral("Ready!");
         } else if (g.type == QStringLiteral("AIC")) {
             if (cur >= g.target) eta = QStringLiteral("Ready!");
             else if (cashflow > 0.0) eta = QStringLiteral("%1 d").arg(static_cast<int>(qCeil((g.target - cur) / cashflow)));
         }
 
-        m_goalsList.append(QVariantMap{
+        const QVariantMap row{
             {QStringLiteral("index"), i},
             {QStringLiteral("id"), g.id},
             {QStringLiteral("phase"), g.phase},
@@ -801,15 +827,24 @@ void Backend::recomputeGoals() {
             {QStringLiteral("autoLink"), g.autoLink},
             {QStringLiteral("pct"), pct},
             {QStringLiteral("eta"), eta},
-            {QStringLiteral("status"), g.status},
+            {QStringLiteral("status"), displayStatus},
+            {QStringLiteral("rawStatus"), g.status},
+            {QStringLiteral("readyToAck"), readyToAck},
+            {QStringLiteral("archived"), g.archived},
+            {QStringLiteral("completedDate"), g.completedDate},
             {QStringLiteral("notes"), g.notes}
-        });
+        };
+
+        if (g.archived)
+            m_completedGoalsList.append(row);
+        else
+            m_goalsList.append(row);
     }
     refreshGoalSuggestions();
 }
 
 void Backend::refreshGoalSuggestions() {
-    m_rawSuggestions = AdvisorEngine::suggestGoals(m_company, m_plans, m_gameData, m_settings, m_goals);
+    m_rawSuggestions = AdvisorEngine::suggestGoals(m_company, m_plans, m_gameData, m_settings, m_goals, 10);
     m_suggestedGoals.clear();
     for (int i = 0; i < m_rawSuggestions.size(); ++i) {
         const auto &s = m_rawSuggestions[i];
@@ -1385,6 +1420,34 @@ void Backend::cycleGoalStatus(int index) {
     emit dataChanged();
 }
 
+void Backend::acknowledgeGoal(int index) {
+    if (index < 0 || index >= m_goals.size())
+        return;
+    auto &g = m_goals[index];
+    g.status = QStringLiteral("Done");
+    g.archived = true;
+    g.completedDate = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd"));
+    if (g.target > 0.0 && g.current < g.target)
+        g.current = g.target;
+    m_store.saveGoals(m_goals);
+    recomputeGoals();
+    recomputeDashboard();
+    emit dataChanged();
+}
+
+void Backend::restoreGoal(int index) {
+    if (index < 0 || index >= m_goals.size())
+        return;
+    auto &g = m_goals[index];
+    g.archived = false;
+    g.completedDate.clear();
+    g.status = QStringLiteral("In Progress");
+    m_store.saveGoals(m_goals);
+    recomputeGoals();
+    recomputeDashboard();
+    emit dataChanged();
+}
+
 void Backend::deleteGoal(int index) {
     if (index < 0 || index >= m_goals.size())
         return;
@@ -1395,18 +1458,42 @@ void Backend::deleteGoal(int index) {
     emit dataChanged();
 }
 
-void Backend::acceptSuggestedGoal(int index) {
-    if (index < 0 || index >= m_rawSuggestions.size())
-        return;
-    const auto s = m_rawSuggestions[index];
-    addGoal(s.phase, s.title, s.type, s.target, s.current, s.autoLink, s.rationale);
+void Backend::clearActiveGoals() {
+    QVector<GoalItem> kept;
+    for (const auto &g : m_goals) {
+        if (g.archived)
+            kept.push_back(g);
+    }
+    m_goals = kept;
+    m_store.saveGoals(m_goals);
+    recomputeGoals();
+    recomputeDashboard();
+    emit dataChanged();
 }
 
-void Backend::acceptAllSuggestedGoals() {
-    const auto copy = m_rawSuggestions;
-    for (const auto &s : copy) {
+void Backend::autoAssessGoals(bool replaceActive) {
+    if (replaceActive) {
+        QVector<GoalItem> archivedOnly;
+        for (const auto &g : m_goals) {
+            if (g.archived)
+                archivedOnly.push_back(g);
+        }
+        m_goals = archivedOnly;
+    }
+
+    int activeCount = 0;
+    for (const auto &g : m_goals) {
+        if (!g.archived) activeCount++;
+    }
+    const int slotsAvailable = std::max(0, 10 - activeCount);
+    if (slotsAvailable == 0)
+        return;
+
+    const auto generated = AdvisorEngine::suggestGoals(m_company, m_plans, m_gameData, m_settings, m_goals, slotsAvailable);
+    int nextNum = m_goals.size() + 1;
+    for (const auto &s : generated) {
         GoalItem g;
-        g.id = QStringLiteral("G%1").arg(m_goals.size() + 1);
+        g.id = QStringLiteral("G%1").arg(nextNum++);
         g.phase = s.phase;
         g.title = s.title;
         g.type = s.type;
@@ -1415,12 +1502,39 @@ void Backend::acceptAllSuggestedGoals() {
         g.autoLink = s.autoLink;
         g.status = s.severity == QStringLiteral("URGENT") ? QStringLiteral("In Progress") : QStringLiteral("Not Started");
         g.notes = s.rationale;
+        g.checkKey = s.key;
         m_goals.push_back(g);
     }
     m_store.saveGoals(m_goals);
     recomputeGoals();
     recomputeDashboard();
     emit dataChanged();
+}
+
+void Backend::acceptSuggestedGoal(int index) {
+    if (index < 0 || index >= m_rawSuggestions.size())
+        return;
+    const auto s = m_rawSuggestions[index];
+    GoalItem g;
+    g.id = QStringLiteral("G%1").arg(m_goals.size() + 1);
+    g.phase = s.phase;
+    g.title = s.title;
+    g.type = s.type;
+    g.target = s.target;
+    g.current = s.current;
+    g.autoLink = s.autoLink;
+    g.status = s.severity == QStringLiteral("URGENT") ? QStringLiteral("In Progress") : QStringLiteral("Not Started");
+    g.notes = s.rationale;
+    g.checkKey = s.key;
+    m_goals.push_back(g);
+    m_store.saveGoals(m_goals);
+    recomputeGoals();
+    recomputeDashboard();
+    emit dataChanged();
+}
+
+void Backend::acceptAllSuggestedGoals() {
+    autoAssessGoals(false);
 }
 
 void Backend::logTodaySnapshot(const QString &notes) {

@@ -7,6 +7,8 @@ Item {
     signal requestEditGoal(var goalData)
     signal requestOpenAdvisor()
 
+    property int goalsTab: 0 // 0 = Active, 1 = Completed
+
     function fmtInt(v) {
         const _lang = translator.language
         return Math.round(Number(v || 0)).toLocaleString(Qt.locale(), 'f', 0)
@@ -144,125 +146,295 @@ Item {
                 }
             }
 
-            // Goals & Expansion Roadmap Tile
-            ApexTile {
+            // Goals & Expansion Roadmap Tile (with Active / Completed sub-tabs + AUTO-ASSESS)
+            Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                cmd: "GOALS"
-                title: qsTr("Goals & Expansion Roadmap")
-                metaText: qsTr("%1 / %2 done").arg(backend.kpis.goalsDone || 0).arg(backend.kpis.goalsTotal || 0)
-                metaColor: theme.accent
+                color: theme.surface
+                border.width: 1
+                border.color: theme.border
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 6
-                    spacing: 4
+                    spacing: 0
 
-                    // Inline Add Goal + Suggest Goals bar
-                    RowLayout {
+                    // Slate-blue APEX header
+                    Rectangle {
                         Layout.fillWidth: true
-                        spacing: 4
-                        ApexInput { id: gPhase; Layout.preferredWidth: 74; placeholderText: qsTr("Phase") }
-                        ApexInput { id: gTitle; Layout.fillWidth: true; placeholderText: qsTr("New milestone title...") }
-                        ApexSelect { id: gType; Layout.preferredWidth: 84; model: ["AIC", "AIC/d", "Area", "Bases", "Expert", "Milestone"] }
-                        ApexInput { id: gTarget; Layout.preferredWidth: 78; placeholderText: qsTr("Target"); inputMethodHints: Qt.ImhFormattedNumbersOnly }
-                        ApexButton {
-                            primary: true
-                            text: qsTr("+ GOAL")
-                            onClicked: {
-                                if (gTitle.text.trim() !== "") {
-                                    const t = gType.currentText
-                                    const auto = (t === "AIC" || t === "AIC/d" || t === "Area")
-                                    backend.addGoal(gPhase.text || "Phase 1", gTitle.text, t, parseFloat(gTarget.text) || 1, 0, auto, "")
-                                    gTitle.text = ""
-                                    gTarget.text = ""
+                        implicitHeight: 23
+                        color: theme.header
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 7
+                            anchors.rightMargin: 7
+                            spacing: 6
+                            Label { text: qsTr("GOALS & EXPANSION ROADMAP"); font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.4; color: "#e2e8ed" }
+                            Label { text: "GOALS"; font.pixelSize: 9; color: "#7f96a6" }
+                            Item { Layout.fillWidth: true }
+                            Label {
+                                text: qsTr("%1 active · %2 completed").arg(backend.goalsList.length).arg(backend.completedGoalsList.length)
+                                font.pixelSize: 10; color: theme.accent
+                            }
+                        }
+                    }
+
+                    // APEX Sub-tab bar (Active | Completed) + AUTO-ASSESS trigger
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 26
+                        color: theme.subHeader
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            spacing: 12
+
+                            Repeater {
+                                model: [
+                                    { idx: 0, label: qsTr("Active (%1)").arg(backend.goalsList.length) },
+                                    { idx: 1, label: qsTr("Completed (%1)").arg(backend.completedGoalsList.length) }
+                                ]
+                                delegate: Item {
+                                    id: gTab
+                                    required property var modelData
+                                    readonly property bool active: root.goalsTab === modelData.idx
+                                    implicitHeight: 26
+                                    implicitWidth: gTabLbl.implicitWidth + 4
+
+                                    Label {
+                                        id: gTabLbl
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        font.pixelSize: 10; font.bold: gTab.active
+                                        color: gTab.active ? "#ececec" : theme.muted
+                                    }
+                                    Rectangle {
+                                        visible: gTab.active
+                                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                                        height: 2; color: theme.accent
+                                    }
+                                    MouseArea { anchors.fill: parent; onClicked: root.goalsTab = modelData.idx }
                                 }
                             }
-                        }
-                        ApexButton {
-                            text: qsTr("SUGGEST (%1)").arg(backend.suggestedGoals.length)
-                            onClicked: {
-                                backend.refreshGoalSuggestions()
-                                root.requestOpenAdvisor()
+
+                            Item { Layout.fillWidth: true }
+
+                            ApexButton {
+                                primary: true
+                                text: qsTr("AUTO-ASSESS (≤10)")
+                                onClicked: {
+                                    backend.autoAssessGoals(true)
+                                    root.goalsTab = 0
+                                }
+                            }
+                            ApexButton {
+                                text: qsTr("SUGGEST (%1)").arg(backend.suggestedGoals.length)
+                                onClicked: {
+                                    backend.refreshGoalSuggestions()
+                                    root.requestOpenAdvisor()
+                                }
+                            }
+                            ApexButton {
+                                visible: root.goalsTab === 0 && backend.goalsList.length > 0
+                                danger: true
+                                text: qsTr("CLEAR")
+                                onClicked: backend.clearActiveGoals()
                             }
                         }
                     }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        implicitHeight: 20
-                        spacing: 6
-                        Label { Layout.preferredWidth: 28; text: qsTr("ID"); font.pixelSize: 10; color: theme.muted }
-                        Label { Layout.preferredWidth: 52; text: qsTr("Phase"); font.pixelSize: 10; color: theme.muted }
-                        Label { Layout.preferredWidth: 260; text: qsTr("Milestone"); font.pixelSize: 10; color: theme.muted }
-                        Label { Layout.fillWidth: true; text: qsTr("Notes"); font.pixelSize: 10; color: theme.muted }
-                        Label { Layout.preferredWidth: 108; text: qsTr("Progress"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.preferredWidth: 44; text: qsTr("ETA"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.preferredWidth: 74; text: qsTr("Status"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
-                        Label { Layout.preferredWidth: 88; text: qsTr("Actions"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                    }
                     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
 
-                    ListView {
+                    StackLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        clip: true
-                        spacing: 0
-                        model: backend.goalsList
-                        delegate: Rectangle {
-                            required property int index
-                            required property var modelData
-                            width: ListView.view.width
-                            height: 28
-                            color: index % 2 === 1 ? theme.rowAlt : "transparent"
+                        currentIndex: root.goalsTab
 
-                            Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
-
-                            RowLayout {
+                        // SUB-TAB 0: Active Goals
+                        Item {
+                            ColumnLayout {
                                 anchors.fill: parent
-                                spacing: 6
-                                Label { Layout.preferredWidth: 28; text: modelData.id; font.pixelSize: 10; font.bold: true; color: theme.cyan }
-                                Label { Layout.preferredWidth: 52; text: modelData.phase; font.pixelSize: 10; color: theme.muted }
-                                Label { Layout.preferredWidth: 260; text: modelData.title; font.pixelSize: 11; elide: Text.ElideRight }
-                                Label { Layout.fillWidth: true; text: modelData.notes; font.pixelSize: 10; color: theme.muted; elide: Text.ElideRight }
+                                anchors.margins: 6
+                                spacing: 4
 
                                 RowLayout {
-                                    Layout.fillWidth: false
-                                    Layout.preferredWidth: 108; Layout.minimumWidth: 108; Layout.maximumWidth: 108
+                                    Layout.fillWidth: true
                                     spacing: 4
-                                    Rectangle {
-                                        Layout.fillWidth: true; implicitHeight: 8; color: "#191b1e"; border.width: 1; border.color: "#44494f"
-                                        Rectangle {
-                                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.margins: 1
-                                            width: Math.max(0, Math.min(1, Number(modelData.pct || 0) / 100.0)) * (parent.width - 2)
-                                            color: Number(modelData.pct || 0) >= 100 ? theme.green : theme.accent
+                                    ApexInput { id: gPhase; Layout.preferredWidth: 70; placeholderText: qsTr("Phase") }
+                                    ApexInput { id: gTitle; Layout.fillWidth: true; placeholderText: qsTr("Add custom milestone...") }
+                                    ApexSelect { id: gType; Layout.preferredWidth: 82; model: ["AIC", "AIC/d", "Area", "Bases", "Expert", "Milestone"] }
+                                    ApexInput { id: gTarget; Layout.preferredWidth: 74; placeholderText: qsTr("Target"); inputMethodHints: Qt.ImhFormattedNumbersOnly }
+                                    ApexButton {
+                                        text: qsTr("+ ADD")
+                                        onClicked: {
+                                            if (gTitle.text.trim() !== "") {
+                                                const t = gType.currentText
+                                                const auto = (t === "AIC" || t === "AIC/d" || t === "Area" || t === "Bases")
+                                                backend.addGoal(gPhase.text || "Phase 1", gTitle.text, t, parseFloat(gTarget.text) || 1, 0, auto, "")
+                                                gTitle.text = ""
+                                                gTarget.text = ""
+                                            }
                                         }
                                     }
-                                    Label { Layout.preferredWidth: 34; text: root.fmtDec(modelData.pct, 0) + "%"; font.pixelSize: 10; horizontalAlignment: Text.AlignRight }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 20
+                                    spacing: 6
+                                    Label { Layout.preferredWidth: 28; text: qsTr("ID"); font.pixelSize: 10; color: theme.muted }
+                                    Label { Layout.preferredWidth: 50; text: qsTr("Phase"); font.pixelSize: 10; color: theme.muted }
+                                    Label { Layout.preferredWidth: 255; text: qsTr("Milestone"); font.pixelSize: 10; color: theme.muted }
+                                    Label { Layout.fillWidth: true; text: qsTr("Notes"); font.pixelSize: 10; color: theme.muted }
+                                    Label { Layout.preferredWidth: 102; text: qsTr("Progress"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                    Label { Layout.preferredWidth: 44; text: qsTr("ETA"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                    Label { Layout.preferredWidth: 72; text: qsTr("Status"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
+                                    Label { Layout.preferredWidth: 124; text: qsTr("Actions"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                }
+                                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
+
+                                ListView {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    clip: true
+                                    spacing: 0
+                                    model: backend.goalsList
+                                    delegate: Rectangle {
+                                        required property int index
+                                        required property var modelData
+                                        width: ListView.view.width
+                                        height: 28
+                                        color: modelData.readyToAck ? "#1d3020" : (index % 2 === 1 ? theme.rowAlt : "transparent")
+
+                                        Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            spacing: 6
+                                            Label { Layout.preferredWidth: 28; text: modelData.id; font.pixelSize: 10; font.bold: true; color: theme.cyan }
+                                            Label { Layout.preferredWidth: 50; text: modelData.phase; font.pixelSize: 10; color: theme.muted }
+                                            Label { Layout.preferredWidth: 255; text: modelData.title; font.pixelSize: 11; elide: Text.ElideRight; color: modelData.readyToAck ? theme.green : theme.foreground }
+                                            Label { Layout.fillWidth: true; text: modelData.notes; font.pixelSize: 10; color: theme.muted; elide: Text.ElideRight }
+
+                                            RowLayout {
+                                                Layout.fillWidth: false
+                                                Layout.preferredWidth: 102; Layout.minimumWidth: 102; Layout.maximumWidth: 102
+                                                spacing: 4
+                                                Rectangle {
+                                                    Layout.fillWidth: true; implicitHeight: 8; color: "#191b1e"; border.width: 1; border.color: "#44494f"
+                                                    Rectangle {
+                                                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.margins: 1
+                                                        width: Math.max(0, Math.min(1, Number(modelData.pct || 0) / 100.0)) * (parent.width - 2)
+                                                        color: Number(modelData.pct || 0) >= 100 ? theme.green : theme.accent
+                                                    }
+                                                }
+                                                Label { Layout.preferredWidth: 32; text: root.fmtDec(modelData.pct, 0) + "%"; font.pixelSize: 10; horizontalAlignment: Text.AlignRight }
+                                            }
+
+                                            Label {
+                                                Layout.preferredWidth: 44
+                                                text: modelData.eta
+                                                font.pixelSize: 10; horizontalAlignment: Text.AlignRight
+                                                color: modelData.eta === "Ready!" ? theme.green : theme.muted
+                                            }
+
+                                            ApexButton {
+                                                Layout.preferredWidth: 72
+                                                text: modelData.status
+                                                onClicked: backend.cycleGoalStatus(modelData.index)
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: false
+                                                Layout.preferredWidth: 124; Layout.minimumWidth: 124; Layout.maximumWidth: 124
+                                                spacing: 2
+                                                ApexButton {
+                                                    Layout.preferredWidth: 44
+                                                    primary: Boolean(modelData.readyToAck)
+                                                    text: qsTr("✓ ACK")
+                                                    onClicked: backend.acknowledgeGoal(modelData.index)
+                                                }
+                                                ApexButton {
+                                                    compact: true
+                                                    visible: !modelData.autoLink
+                                                    text: "+"
+                                                    onClicked: backend.adjustGoalCurrent(modelData.index, 1)
+                                                }
+                                                Item { Layout.fillWidth: true; visible: Boolean(modelData.autoLink) }
+                                                ApexButton { Layout.preferredWidth: 34; text: qsTr("EDIT"); onClicked: root.requestEditGoal(modelData) }
+                                                ApexButton { compact: true; danger: true; text: "×"; onClicked: backend.deleteGoal(modelData.index) }
+                                            }
+                                        }
+                                    }
                                 }
 
                                 Label {
-                                    Layout.preferredWidth: 44
-                                    text: modelData.eta
-                                    font.pixelSize: 10; horizontalAlignment: Text.AlignRight
-                                    color: modelData.eta === "Ready!" || modelData.eta === "Done" ? theme.green : theme.muted
+                                    Layout.fillWidth: true
+                                    visible: backend.goalsList.length === 0
+                                    text: qsTr("No active goals. Click 'AUTO-ASSESS (≤10)' above to analyze your live game state and generate prioritized goals.")
+                                    color: theme.muted; font.pixelSize: 11; wrapMode: Text.Wrap
                                 }
+                            }
+                        }
 
-                                ApexButton {
-                                    Layout.preferredWidth: 74
-                                    text: modelData.status
-                                    primary: modelData.status === "Done"
-                                    onClicked: backend.cycleGoalStatus(modelData.index)
-                                }
+                        // SUB-TAB 1: Completed Goals Archive
+                        Item {
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 6
+                                spacing: 4
 
                                 RowLayout {
-                                    Layout.fillWidth: false
-                                    Layout.preferredWidth: 88; Layout.minimumWidth: 88; Layout.maximumWidth: 88
-                                    spacing: 2
-                                    ApexButton { compact: true; visible: !modelData.autoLink; text: "+"; onClicked: backend.adjustGoalCurrent(modelData.index, 1) }
-                                    Item { Layout.fillWidth: true; visible: Boolean(modelData.autoLink) }
-                                    ApexButton { Layout.preferredWidth: 42; text: qsTr("EDIT"); onClicked: root.requestEditGoal(modelData) }
-                                    ApexButton { compact: true; danger: true; text: "×"; onClicked: backend.deleteGoal(modelData.index) }
+                                    Layout.fillWidth: true
+                                    implicitHeight: 20
+                                    spacing: 8
+                                    Label { Layout.preferredWidth: 78; text: qsTr("Completed"); font.pixelSize: 10; color: theme.muted }
+                                    Label { Layout.preferredWidth: 50; text: qsTr("Phase"); font.pixelSize: 10; color: theme.muted }
+                                    Label { Layout.preferredWidth: 280; text: qsTr("Milestone"); font.pixelSize: 10; color: theme.muted }
+                                    Label { Layout.fillWidth: true; text: qsTr("Notes"); font.pixelSize: 10; color: theme.muted }
+                                    Label { Layout.preferredWidth: 88; text: qsTr("Actions"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                }
+                                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
+
+                                ListView {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    clip: true
+                                    spacing: 0
+                                    model: backend.completedGoalsList
+                                    delegate: Rectangle {
+                                        required property int index
+                                        required property var modelData
+                                        width: ListView.view.width
+                                        height: 26
+                                        color: index % 2 === 1 ? theme.rowAlt : "transparent"
+
+                                        Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            spacing: 8
+                                            Label { Layout.preferredWidth: 78; text: modelData.completedDate || "—"; font.pixelSize: 11; color: theme.green }
+                                            Label { Layout.preferredWidth: 50; text: modelData.phase; font.pixelSize: 10; color: theme.muted }
+                                            Label { Layout.preferredWidth: 280; text: modelData.title; font.pixelSize: 11; elide: Text.ElideRight }
+                                            Label { Layout.fillWidth: true; text: modelData.notes; font.pixelSize: 10; color: theme.muted; elide: Text.ElideRight }
+                                            RowLayout {
+                                                Layout.fillWidth: false
+                                                Layout.preferredWidth: 88; Layout.minimumWidth: 88; Layout.maximumWidth: 88
+                                                spacing: 3
+                                                ApexButton { Layout.fillWidth: true; text: qsTr("RESTORE"); onClicked: backend.restoreGoal(modelData.index) }
+                                                ApexButton { compact: true; danger: true; text: "×"; onClicked: backend.deleteGoal(modelData.index) }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    visible: backend.completedGoalsList.length === 0
+                                    text: qsTr("No completed goals yet. Click '✓ ACK' on any finished goal in Active to archive it here.")
+                                    color: theme.muted; font.pixelSize: 11; wrapMode: Text.Wrap
                                 }
                             }
                         }

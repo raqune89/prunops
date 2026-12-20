@@ -27,7 +27,7 @@ bool isCliInvocation(int argc, char *argv[]) {
         if (arg == QStringLiteral("--help") || arg == QStringLiteral("-h")
             || arg == QStringLiteral("--version") || arg == QStringLiteral("-v")
             || arg == QStringLiteral("--status") || arg == QStringLiteral("--sim")
-            || arg == QStringLiteral("--advise"))
+            || arg == QStringLiteral("--advise") || arg == QStringLiteral("--assess"))
             return true;
     }
     return false;
@@ -49,8 +49,9 @@ int runCli(int argc, char *argv[]) {
             << "  prunops                 Launch the APEX desktop GUI\n"
             << "  prunops --status        Print cached company KPIs and active plans\n"
             << "  prunops --sim           Print simulation summary for all saved base plans\n"
-            << "  prunops --advise        Analyze live game-state and suggest prioritized goals\n"
-            << "  prunops --json          Output --status, --sim, or --advise as JSON\n"
+            << "  prunops --advise        Preview prioritized goals without modifying saved goals\n"
+            << "  prunops --assess        Replace active goals with up to 10 system-assessed goals\n"
+            << "  prunops --json          Output --status, --sim, --advise, or --assess as JSON\n"
             << "  prunops --version       Print version\n";
         return 0;
     }
@@ -61,6 +62,26 @@ int runCli(int argc, char *argv[]) {
 
     const bool asJson = args.contains(QStringLiteral("--json"));
     Backend backend({}, {}, false);
+
+    if (args.contains(QStringLiteral("--assess"))) {
+        backend.autoAssessGoals(true);
+        if (asJson) {
+            QJsonObject root;
+            root[QStringLiteral("company")] = backend.companyLabel();
+            root[QStringLiteral("goals")] = QJsonArray::fromVariantList(backend.goalsList());
+            out << QJsonDocument(root).toJson(QJsonDocument::Indented);
+            return 0;
+        }
+        out << "PrUn Ops Auto-Assessment — generated " << backend.goalsList().size()
+            << " goals for " << backend.companyLabel() << ":\n";
+        for (const QVariant &v : backend.goalsList()) {
+            const QVariantMap m = v.toMap();
+            out << "  " << m.value("id").toString() << " [" << m.value("phase").toString() << "] "
+                << m.value("title").toString() << " (" << qRound(m.value("pct").toDouble()) << "%)\n"
+                << "       " << m.value("notes").toString() << "\n";
+        }
+        return 0;
+    }
 
     if (args.contains(QStringLiteral("--advise"))) {
         backend.refreshGoalSuggestions();

@@ -282,9 +282,12 @@ struct GoalItem {
     QString type; // "Area", "AIC", "AIC/d", "Expert", "Milestone", "Bases"
     double target = 0.0;
     double current = 0.0;
-    bool autoLink = false; // auto-link current from live cash / cashflow / area
-    QString status = QStringLiteral("Not Started"); // Not Started, In Progress, Done
+    bool autoLink = false; // auto-link current from live cash / cashflow / area / bases
+    QString status = QStringLiteral("Not Started"); // Not Started, In Progress, Ready, Done
     QString notes;
+    QString checkKey;      // optional Advisor key for live FIO condition verification on sync
+    bool archived = false; // true once user acknowledges completion -> shown in Completed tab
+    QString completedDate; // YYYY-MM-DD when acknowledged
 };
 
 struct DailyMetric {

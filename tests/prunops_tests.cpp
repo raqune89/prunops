@@ -223,17 +223,31 @@ private slots:
 
         QTemporaryDir dir;
         Backend backend(dir.path(), dir.path() + "/.env", false);
-        backend.refreshGoalSuggestions();
-        QVERIFY(!backend.suggestedGoals().isEmpty());
+        // Goals are NEVER auto-generated until requested by the user
+        QCOMPARE(backend.goalsList().size(), 0);
 
-        // Accept first suggestion and verify it gets added and edited cleanly
-        const int before = backend.goalsList().size();
-        backend.acceptSuggestedGoal(0);
-        QCOMPARE(backend.goalsList().size(), before + 1);
-        backend.updateGoal(before, "Phase 2", "Updated Goal", "Expert", 3, 1, false, "In Progress", "Edited");
-        QCOMPARE(backend.goalsList().at(before).toMap().value("title").toString(), QString("Updated Goal"));
-        backend.adjustGoalCurrent(before, 1);
-        QCOMPARE(backend.goalsList().at(before).toMap().value("current").toDouble(), 2.0);
+        // User requests AUTO-ASSESS -> generates up to 10 goals
+        backend.autoAssessGoals(true);
+        QVERIFY(backend.goalsList().size() > 0);
+        QVERIFY(backend.goalsList().size() <= 10);
+
+        // Edit and step manual goal
+        backend.updateGoal(0, "Phase 2", "Updated Goal", "Expert", 3, 1, false, "In Progress", "Edited");
+        QCOMPARE(backend.goalsList().at(0).toMap().value("title").toString(), QString("Updated Goal"));
+        backend.adjustGoalCurrent(0, 1);
+        QCOMPARE(backend.goalsList().at(0).toMap().value("current").toDouble(), 2.0);
+
+        // Acknowledge completion -> moves to Completed archive with date, then restore
+        const int activeBefore = backend.goalsList().size();
+        backend.acknowledgeGoal(0);
+        QCOMPARE(backend.goalsList().size(), activeBefore - 1);
+        QCOMPARE(backend.completedGoalsList().size(), 1);
+        QVERIFY(!backend.completedGoalsList().at(0).toMap().value("completedDate").toString().isEmpty());
+
+        const int origIdx = backend.completedGoalsList().at(0).toMap().value("index").toInt();
+        backend.restoreGoal(origIdx);
+        QCOMPARE(backend.completedGoalsList().size(), 0);
+        QCOMPARE(backend.goalsList().size(), activeBefore);
     }
 
     void galaxyIndexComputesBfsJumpsAndFilters() {

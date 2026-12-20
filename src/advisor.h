@@ -20,7 +20,7 @@ struct SuggestedGoal {
 };
 
 // Inspects any player's live FIO company snapshot, active plans, and market
-// prices to generate prioritized, mathematically verified goal suggestions.
+// prices to generate up to maxGoals prioritized, mathematically verified goals.
 class AdvisorEngine {
 public:
     static QString detectExchangeFromBalances(const QHash<QString, double> &balances,
@@ -31,7 +31,8 @@ public:
         const QVector<BasePlan> &plans,
         const GameData &gameData,
         const AppSettings &settings,
-        const QVector<GoalItem> &existingGoals = {});
+        const QVector<GoalItem> &existingGoals = {},
+        int maxGoals = 10);
 };
 
 } // namespace prun

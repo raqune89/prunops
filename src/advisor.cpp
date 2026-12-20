@@ -27,7 +27,8 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
     const QVector<BasePlan> &plans,
     const GameData &gameData,
     const AppSettings &settings,
-    const QVector<GoalItem> &existingGoals) {
+    const QVector<GoalItem> &existingGoals,
+    int maxGoals) {
 
     QVector<SuggestedGoal> out;
     QSet<QString> existingTitles;
@@ -45,13 +46,13 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
     };
 
     const QString &ex = settings.exchange;
-    const double cash = company.balances.value(
-        ex.startsWith(QStringLiteral("AI")) ? QStringLiteral("AIC")
-        : ex.startsWith(QStringLiteral("CI")) ? QStringLiteral("CIS")
-        : ex.startsWith(QStringLiteral("NC")) ? QStringLiteral("NCC")
-                                              : QStringLiteral("ICA"), 0.0);
+    const QString cur = ex.startsWith(QStringLiteral("AI")) ? QStringLiteral("AIC")
+                      : ex.startsWith(QStringLiteral("CI")) ? QStringLiteral("CIS")
+                      : ex.startsWith(QStringLiteral("NC")) ? QStringLiteral("NCC")
+                                                            : QStringLiteral("ICA");
+    const double cash = company.balances.value(cur, 0.0);
 
-    // 1. URGENT: Low consumable runway (< 7 days)
+    // Aggregate base storage for burn/fuel/surplus checks
     QHash<QString, double> baseStock;
     for (const auto &st : company.storages) {
         if (st.type == QStringLiteral("STORE")) {
@@ -59,28 +60,47 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
                 baseStock[it.ticker] += it.amount;
         }
     }
+
+    // 1. URGENT: Low consumable runway (< 7 days) + WATCH buffer top-up (< 14 days)
+    QStringList watchTickers;
+    double watchTotalCost = 0.0;
     for (const auto &b : company.burnRows) {
         if (b.dailyConsumption <= 0.0)
             continue;
         const double stock = b.stock > 0.0 ? b.stock : baseStock.value(b.ticker, 0.0);
         const double days = stock / b.dailyConsumption;
+        const int buy14 = std::max(1, static_cast<int>(qCeil(14.0 * b.dailyConsumption - stock)));
+        const double cost = buy14 * gameData.priceFor(b.ticker, ex, QStringLiteral("Ask"));
         if (days < 7.0) {
-            const int buy14 = std::max(1, static_cast<int>(qCeil(14.0 * b.dailyConsumption - stock)));
-            const double cost = buy14 * gameData.priceFor(b.ticker, ex, QStringLiteral("Ask"));
             push({
                 QStringLiteral("burn:%1:%2").arg(b.planetId, b.ticker),
                 QStringLiteral("URGENT"),
                 QStringLiteral("Phase 0"),
                 QStringLiteral("Restock %1 on %2 (buy %3)").arg(b.ticker, b.planetName).arg(buy14),
                 QStringLiteral("Milestone"),
-                1, 0, false,
-                QStringLiteral("Only %1d remaining (~%2 %3 at %4). Prevent workforce starvation.")
-                    .arg(days, 0, 'f', 1).arg(qRound(cost)).arg(ex).arg(ex)
+                1.0, 0.0, false,
+                QStringLiteral("Only %1d left (~%2 %3 at %4). Prevent workforce starvation.")
+                    .arg(days, 0, 'f', 1).arg(qRound(cost)).arg(cur, ex)
             });
+        } else if (days < 14.0) {
+            watchTickers << QStringLiteral("%1 (%2d)").arg(b.ticker).arg(days, 0, 'f', 1);
+            watchTotalCost += cost;
         }
     }
+    if (!watchTickers.isEmpty()) {
+        push({
+            QStringLiteral("burn:watch"),
+            QStringLiteral("PROFIT"),
+            QStringLiteral("Phase 0"),
+            QStringLiteral("Top up consumables to 14d buffer (%1)").arg(watchTickers.join(QStringLiteral(", "))),
+            QStringLiteral("Milestone"),
+            1.0, 0.0, false,
+            QStringLiteral("Keep 14+ days of consumables on hand (~%1 %2 at %3) to avoid emergency CX Ask buys.")
+                .arg(qRound(watchTotalCost)).arg(cur, ex)
+        });
+    }
 
-    // 2. URGENT: Idle production lines
+    // 2. URGENT: Idle production lines (or low queue depth <= 1 queued)
     for (const auto &pl : company.productionLines) {
         if (pl.activeOrders == 0 && pl.capacity > 0) {
             push({
@@ -89,14 +109,23 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
                 QStringLiteral("Phase 0"),
                 QStringLiteral("Queue orders on %1 (%2 idle)").arg(pl.planetId, pl.type),
                 QStringLiteral("Milestone"),
-                1, 0, false,
-                QStringLiteral("Production line has 0 active orders (%1 queued). Idle buildings still degrade daily.")
-                    .arg(pl.queuedOrders)
+                1.0, 0.0, false,
+                QStringLiteral("0 active orders (%1 queued). Idle buildings still degrade daily.").arg(pl.queuedOrders)
+            });
+        } else if (pl.queuedOrders <= 1 && pl.capacity > 0) {
+            push({
+                QStringLiteral("lowq:%1:%2").arg(pl.planetId, pl.type),
+                QStringLiteral("URGENT"),
+                QStringLiteral("Phase 0"),
+                QStringLiteral("Top up %1 queue on %2 (%3 queued)").arg(pl.type, pl.planetId).arg(pl.queuedOrders),
+                QStringLiteral("Milestone"),
+                1.0, 0.0, false,
+                QStringLiteral("Only %1 order(s) queued — top up before production stalls overnight.").arg(pl.queuedOrders)
             });
         }
     }
 
-    // 3. URGENT: Buildings below 85% condition (repair window)
+    // 3. URGENT: Buildings below 85% condition
     for (const auto &site : company.sites) {
         int needRepair = 0;
         double lowest = 1.0;
@@ -113,14 +142,14 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
                 QStringLiteral("Phase 0"),
                 QStringLiteral("Repair %1 building(s) on %2").arg(needRepair).arg(site.planetName),
                 QStringLiteral("Milestone"),
-                1, 0, false,
-                QStringLiteral("Lowest condition is %1%. Repairing around 80–85% keeps efficiency high and repair cost optimal.")
+                1.0, 0.0, false,
+                QStringLiteral("Lowest condition is %1%. Repairing at 80–85% preserves efficiency and keeps repair costs low.")
                     .arg(qRound(lowest * 100.0))
             });
         }
     }
 
-    // 4. URGENT: Ships with low FTL fuel (< 150 FF)
+    // 4. URGENT: Low ship FTL fuel or low base fuel reserve
     for (const auto &sh : company.ships) {
         if (sh.ftlFuel > 0.0 && sh.ftlFuel < 150.0) {
             push({
@@ -129,16 +158,27 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
                 QStringLiteral("Phase 0"),
                 QStringLiteral("Refuel %1 (%2 FF left)").arg(sh.registration).arg(qRound(sh.ftlFuel)),
                 QStringLiteral("Milestone"),
-                1, 0, false,
-                QStringLiteral("Low FTL fuel (< 150 FF). Top up before launching inter-system flights.")
+                1.0, 0.0, false,
+                QStringLiteral("Below 150 FF — top up FTL fuel before next inter-system haul.")
             });
         }
+    }
+    if (baseStock.contains(QStringLiteral("FF")) && baseStock.value(QStringLiteral("FF")) < 100.0) {
+        push({
+            QStringLiteral("fuel:base"),
+            QStringLiteral("URGENT"),
+            QStringLiteral("Phase 0"),
+            QStringLiteral("Restock base FF fuel reserve (%1 FF on base)").arg(qRound(baseStock.value(QStringLiteral("FF")))),
+            QStringLiteral("Milestone"),
+            1.0, 0.0, false,
+            QStringLiteral("Keep 150+ FF reserve on your home base so ships never get stranded after a haul.")
+        });
     }
 
     // 5. Simulate active plans for PROFIT & GROWTH insights
     double totalEmpireProfit = 0.0;
-    int maxBaseArea = 0;
     bool hasSettlersOrHigher = false;
+    QSet<QString> seenExpertCategories;
 
     for (const auto &plan : plans) {
         if (!plan.activeInEmpire)
@@ -147,13 +187,12 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
         const SimulationResult baseSim = SimulationEngine::simulate(
             plan, planet, gameData, ex, settings.buyMode, settings.sellMode);
         totalEmpireProfit += baseSim.dailyNetProfit;
-        maxBaseArea = std::max(maxBaseArea, baseSim.areaUsed);
         for (int t = Settler; t < WorkforceCount; ++t) {
             if (baseSim.workforceRequired[t] > 0)
                 hasSettlersOrHigher = true;
         }
 
-        // 5a. Housing shortage check
+        // 5a. Housing shortage
         for (int t = 0; t < WorkforceCount; ++t) {
             if (baseSim.workforceRequired[t] > baseSim.workforceCapacity[t]) {
                 push({
@@ -164,13 +203,13 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
                         .arg(workforceShortCode(t), baseSim.planetName)
                         .arg(baseSim.workforceCapacity[t]).arg(baseSim.workforceRequired[t]),
                     QStringLiteral("Milestone"),
-                    1, 0, false,
+                    1.0, 0.0, false,
                     QStringLiteral("Under-housed workforce linearly reduces production efficiency across your base.")
                 });
             }
         }
 
-        // 5b. Profitability test for currently disabled luxuries
+        // 5b. Profitable disabled luxuries
         for (int t = 0; t < WorkforceCount; ++t) {
             if (baseSim.workforceRequired[t] <= 0)
                 continue;
@@ -190,22 +229,57 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
                         QStringLiteral("Enable %1 luxury %2 on %3 (+%4/d)")
                             .arg(workforceShortCode(t)).arg(slot + 1).arg(baseSim.planetName).arg(qRound(gain)),
                         QStringLiteral("Milestone"),
-                        1, 0, false,
-                        QStringLiteral("Live simulation shows enabling this luxury boosts net profit by +%1/day after consumable cost.")
-                            .arg(qRound(gain))
+                        1.0, 0.0, false,
+                        QStringLiteral("Live simulation shows enabling this luxury increases net profit by +%1 %2/day.")
+                            .arg(qRound(gain)).arg(cur)
                     });
                 }
             }
         }
 
-        // 5c. Unused base area -> suggest highest-ROI expansion wave matching planet COGC
+        // 5c. Recommend activating first Expert in the base's dominant industry
+        QHash<QString, int> expArea;
+        for (auto it = plan.buildings.cbegin(); it != plan.buildings.cend(); ++it) {
+            if (gameData.buildings.contains(it.key())) {
+                const auto &bi = gameData.buildings.value(it.key());
+                if (!bi.expertise.isEmpty())
+                    expArea[bi.expertise] += bi.areaCost * it.value();
+            }
+        }
+        QString topExp;
+        int topExpArea = 0;
+        for (auto it = expArea.cbegin(); it != expArea.cend(); ++it) {
+            if (it.value() > topExpArea) {
+                topExpArea = it.value();
+                topExp = it.key();
+            }
+        }
+        if (!topExp.isEmpty() && plan.experts.value(topExp, 0) == 0 && !seenExpertCategories.contains(topExp)) {
+            seenExpertCategories.insert(topExp);
+            QString niceExp = topExp;
+            niceExp.replace('_', ' ');
+            push({
+                QStringLiteral("expert:%1:%2").arg(plan.id, topExp),
+                QStringLiteral("PROFIT"),
+                QStringLiteral("Phase 1"),
+                QStringLiteral("Assign 1st %1 Expert on %2").arg(niceExp, baseSim.planetName),
+                QStringLiteral("Expert"),
+                1.0, 0.0, false,
+                QStringLiteral("Free +3.06% permanent efficiency boost on your largest industry on %1 (check EXP %2 in APEX).")
+                    .arg(baseSim.planetName, baseSim.planetId)
+            });
+        }
+
+        // 5d. Unused base area -> evaluate candidate expansions & pick best marginal ROI
         const int freeArea = baseSim.areaLimit - baseSim.areaUsed;
-        if (freeArea >= 60) {
-            // Evaluate adding +1 of each building currently on this base (plus HB1 if needed)
-            QString bestBld;
-            double bestGain = 0.0;
-            double bestPayback = 9999.0;
-            double bestCost = 0.0;
+        if (freeArea >= 50) {
+            struct ExpansionOpt {
+                QString bld;
+                double gain = 0.0;
+                double cost = 0.0;
+                double payback = 9999.0;
+            };
+            QVector<ExpansionOpt> opts;
             for (auto it = plan.buildings.cbegin(); it != plan.buildings.cend(); ++it) {
                 if (!gameData.buildings.contains(it.key()))
                     continue;
@@ -218,37 +292,49 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
 
                 BasePlan trial = plan;
                 trial.buildings[it.key()] += 1;
-                // Auto-add housing if needed for this trial
                 for (int t = 0; t < WorkforceCount; ++t) {
                     const int newReq = baseSim.workforceRequired[t] + bi.workforce[t];
-                    if (newReq > baseSim.workforceCapacity[t]) {
-                        const QString hb = QStringLiteral("HB%1").arg(t + 1);
-                        trial.buildings[hb] += 1;
-                    }
+                    if (newReq > baseSim.workforceCapacity[t])
+                        trial.buildings[QStringLiteral("HB%1").arg(t + 1)] += 1;
                 }
                 const SimulationResult trialSim = SimulationEngine::simulate(
                     trial, planet, gameData, ex, settings.buyMode, settings.sellMode);
                 const double gain = trialSim.dailyNetProfit - baseSim.dailyNetProfit;
                 const double cost = trialSim.totalCapEx - baseSim.totalCapEx;
                 const double pb = (gain > 0.0 && cost > 0.0) ? (cost / gain) : 9999.0;
-                if (gain > 500.0 && pb < bestPayback) {
-                    bestPayback = pb;
-                    bestGain = gain;
-                    bestCost = cost;
-                    bestBld = it.key();
-                }
+                if (gain > 400.0 && pb < 120.0)
+                    opts.push_back({it.key(), gain, cost, pb});
             }
-            if (!bestBld.isEmpty()) {
+            std::sort(opts.begin(), opts.end(), [](const ExpansionOpt &a, const ExpansionOpt &b) {
+                return a.payback < b.payback;
+            });
+
+            if (!opts.isEmpty()) {
+                const auto &best = opts.first();
                 push({
-                    QStringLiteral("expand:%1:%2").arg(plan.id, bestBld),
+                    QStringLiteral("expand:%1:%2").arg(plan.id, best.bld),
                     QStringLiteral("PROFIT"),
                     QStringLiteral("Phase 1"),
                     QStringLiteral("Expand %1 with +%2 (+%3/d, %4d ROI)")
-                        .arg(baseSim.planetName, bestBld).arg(qRound(bestGain)).arg(bestPayback, 0, 'f', 1),
+                        .arg(baseSim.planetName, best.bld).arg(qRound(best.gain)).arg(best.payback, 0, 'f', 1),
                     QStringLiteral("AIC"),
-                    static_cast<double>(qRound(bestCost)), cash, true,
-                    QStringLiteral("Best marginal ROI expansion on %1 using %2 free Area. Estimated CapEx: %3.")
-                        .arg(baseSim.planetName).arg(freeArea).arg(qRound(bestCost))
+                    static_cast<double>(qRound(best.cost)), cash, true,
+                    QStringLiteral("Highest marginal ROI expansion on %1 (%2 free Area). Estimated CapEx: %3 %4.")
+                        .arg(baseSim.planetName).arg(freeArea).arg(qRound(best.cost)).arg(cur)
+                });
+            }
+            if (opts.size() >= 2) {
+                const auto &alt = opts[1];
+                push({
+                    QStringLiteral("expand2:%1:%2").arg(plan.id, alt.bld),
+                    QStringLiteral("PROFIT"),
+                    QStringLiteral("Phase 1"),
+                    QStringLiteral("Secondary expansion: +%1 on %2 (+%3/d, %4d ROI)")
+                        .arg(alt.bld, baseSim.planetName).arg(qRound(alt.gain)).arg(alt.payback, 0, 'f', 1),
+                    QStringLiteral("AIC"),
+                    static_cast<double>(qRound(alt.cost)), cash, true,
+                    QStringLiteral("Alternative profitable expansion to diversify %1 output. Estimated CapEx: %2 %3.")
+                        .arg(baseSim.planetName).arg(qRound(alt.cost)).arg(cur)
                 });
             }
 
@@ -260,14 +346,27 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
                     QStringLiteral("Fill %1 to 450/%2 Area").arg(baseSim.planetName).arg(baseSim.areaLimit),
                     QStringLiteral("Area"),
                     450.0, static_cast<double>(baseSim.areaUsed), true,
-                    QStringLiteral("Currently using %1/%2 Area. Filling your starter plot multiplies daily cashflow without needing another base permit.")
+                    QStringLiteral("Currently using %1/%2 Area. Filling your plot multiplies cashflow before buying another permit.")
                         .arg(baseSim.areaUsed).arg(baseSim.areaLimit)
                 });
             }
         }
     }
 
-    // 6. Cashflow & Base #2 / Tier-up milestones
+    // 6. Cash cushion check if low liquid cash (< 25k)
+    if (cash > 0.0 && cash < 25000.0) {
+        push({
+            QStringLiteral("cash:cushion"),
+            QStringLiteral("PROFIT"),
+            QStringLiteral("Phase 0"),
+            QStringLiteral("Build 25k %1 operating cash cushion").arg(cur),
+            QStringLiteral("AIC"),
+            25000.0, cash, true,
+            QStringLiteral("Keep at least 25,000 %1 liquid for fuel, consumables, and emergency inputs.").arg(cur)
+        });
+    }
+
+    // 7. Cashflow & Base #2 / Tier-up / Corp milestones
     if (totalEmpireProfit > 0.0) {
         const double nextTarget = totalEmpireProfit < 15000.0 ? 20000.0
                                 : (totalEmpireProfit < 30000.0 ? 35000.0
@@ -276,11 +375,10 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
             QStringLiteral("cashflow:%1").arg(qRound(nextTarget)),
             QStringLiteral("GROWTH"),
             QStringLiteral("Phase 1"),
-            QStringLiteral("Reach %1k/day Empire Net Profit").arg(qRound(nextTarget / 1000.0)),
+            QStringLiteral("Reach %1k %2/day Empire Net Profit").arg(qRound(nextTarget / 1000.0)).arg(cur),
             QStringLiteral("AIC/d"),
             nextTarget, totalEmpireProfit, true,
-            QStringLiteral("Current active empire net profit is %1/day. Compounding cashflow funds faster expansion.")
-                .arg(qRound(totalEmpireProfit))
+            QStringLiteral("Active empire net profit is %1 %2/day. Compounding profit accelerates Base #2.").arg(qRound(totalEmpireProfit)).arg(cur)
         });
     }
 
@@ -290,10 +388,10 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
             QStringLiteral("warchest:base2"),
             QStringLiteral("GROWTH"),
             QStringLiteral("Phase 2"),
-            QStringLiteral("Build Base #2 War Chest (250k)"),
+            QStringLiteral("Build Base #2 War Chest (250k %1)").arg(cur),
             QStringLiteral("AIC"),
-            250000, cash, true,
-            QStringLiteral("Liquid reserve to purchase HQ upgrade materials + construction mats for your 2nd base.")
+            250000.0, cash, true,
+            QStringLiteral("Liquid reserve for HQ upgrade materials + construction prefabs for Base #2.")
         });
         push({
             QStringLiteral("settle:base2"),
@@ -301,32 +399,47 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
             QStringLiteral("Phase 3"),
             QStringLiteral("Scout & Settle Base #2 (use 04. FINDER)"),
             QStringLiteral("Bases"),
-            2, 1, false,
-            QStringLiteral("Use 04. FINDER to pick a normal-environment planet near %1 with complementary COGC & resources.").arg(ex)
+            2.0, 1.0, false,
+            QStringLiteral("Filter 04. FINDER for a Normal Env planet near %1 with complementary COGC & deposits.").arg(ex)
         });
     }
 
-    if (!hasSettlersOrHigher && totalEmpireProfit >= 20000.0) {
+    if (!hasSettlersOrHigher) {
         push({
             QStringLiteral("tier:settlers"),
             QStringLiteral("GROWTH"),
             QStringLiteral("Phase 3"),
-            QStringLiteral("Upgrade to Settler Tier (HB2 + Settler Industry)"),
+            QStringLiteral("Plan Settler Tier Transition (HB2 + Settler Industry)"),
             QStringLiteral("Milestone"),
-            1, 0, false,
-            QStringLiteral("With >20k/day net profit, Settler-tier production unlocks higher-margin, lower-competition markets.")
+            1.0, 0.0, false,
+            QStringLiteral("Use 05. MARKET (Tier: SET) and 02. PLAN to prototype a higher-margin Settler production line.")
         });
     }
 
-    // Sort: URGENT -> PROFIT -> GROWTH
+    if (company.tier.compare(QStringLiteral("TRIAL"), Qt::CaseInsensitive) == 0
+        || company.tier.compare(QStringLiteral("BASIC"), Qt::CaseInsensitive) == 0) {
+        push({
+            QStringLiteral("acct:corp"),
+            QStringLiteral("GROWTH"),
+            QStringLiteral("Phase 2"),
+            QStringLiteral("Evaluate Corporation / PRO Upgrade"),
+            QStringLiteral("Milestone"),
+            1.0, 0.0, false,
+            QStringLiteral("Currently on %1 tier. Revisit joining a Corp or upgrading to PRO once Base #1 is full.").arg(company.tier)
+        });
+    }
+
+    // Prioritize: URGENT -> PROFIT -> GROWTH, then cap cleanly at maxGoals
     auto rank = [](const QString &sev) {
         if (sev == QStringLiteral("URGENT")) return 0;
         if (sev == QStringLiteral("PROFIT")) return 1;
         return 2;
     };
-    std::sort(out.begin(), out.end(), [&](const SuggestedGoal &a, const SuggestedGoal &b) {
+    std::stable_sort(out.begin(), out.end(), [&](const SuggestedGoal &a, const SuggestedGoal &b) {
         return rank(a.severity) < rank(b.severity);
     });
+    if (maxGoals > 0 && out.size() > maxGoals)
+        out.resize(maxGoals);
     return out;
 }
 

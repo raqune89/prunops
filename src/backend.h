@@ -55,6 +55,7 @@ class Backend : public QObject {
     // Empire & Goals (View 3)
     Q_PROPERTY(QVariantMap empireSummary READ empireSummary NOTIFY plansChanged)
     Q_PROPERTY(QVariantList goalsList READ goalsList NOTIFY goalsChanged)
+    Q_PROPERTY(QVariantList completedGoalsList READ completedGoalsList NOTIFY goalsChanged)
     Q_PROPERTY(QVariantList suggestedGoals READ suggestedGoals NOTIFY goalsChanged)
     Q_PROPERTY(QVariantList metricsList READ metricsList NOTIFY metricsChanged)
 
@@ -106,6 +107,7 @@ public:
 
     QVariantMap empireSummary() const { return m_empireSummary; }
     QVariantList goalsList() const { return m_goalsList; }
+    QVariantList completedGoalsList() const { return m_completedGoalsList; }
     QVariantList suggestedGoals() const { return m_suggestedGoals; }
     QVariantList metricsList() const { return m_metricsList; }
 
@@ -163,7 +165,11 @@ public:
                                 const QString &notes);
     Q_INVOKABLE void adjustGoalCurrent(int index, double delta);
     Q_INVOKABLE void cycleGoalStatus(int index);
+    Q_INVOKABLE void acknowledgeGoal(int index);
+    Q_INVOKABLE void restoreGoal(int index);
     Q_INVOKABLE void deleteGoal(int index);
+    Q_INVOKABLE void clearActiveGoals();
+    Q_INVOKABLE void autoAssessGoals(bool replaceActive = true);
     Q_INVOKABLE void refreshGoalSuggestions();
     Q_INVOKABLE void acceptSuggestedGoal(int index);
     Q_INVOKABLE void acceptAllSuggestedGoals();
@@ -245,6 +251,7 @@ private:
     QVariantMap m_empireSummary;
 
     QVariantList m_goalsList;
+    QVariantList m_completedGoalsList;
     QVector<prun::SuggestedGoal> m_rawSuggestions;
     QVariantList m_suggestedGoals;
     QVariantList m_metricsList;

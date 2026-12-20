@@ -264,21 +264,16 @@ bool PlanStore::savePlans(const QVector<BasePlan> &plans) const {
 }
 
 QVector<GoalItem> PlanStore::defaultGoals() {
-    return {
-        {QStringLiteral("G1"), QStringLiteral("Phase 0"), QStringLiteral("Connect FIO & Sync Live Data (Press R)"), QStringLiteral("Milestone"), 1, 0, false, QStringLiteral("In Progress"), QStringLiteral("Open SET to enter your FIO username & read-only API key")},
-        {QStringLiteral("G2"), QStringLiteral("Phase 1"), QStringLiteral("Run Goal Advisor (Click SUGGEST GOALS)"), QStringLiteral("Milestone"), 1, 0, false, QStringLiteral("Not Started"), QStringLiteral("Generates personalized goals from your live bases & burn rates")}
-    };
+    // Goals are only created when the user explicitly adds them or clicks AUTO-ASSESS.
+    return {};
 }
 
 QVector<GoalItem> PlanStore::loadGoals() const {
     const QString path = m_dataDir + QStringLiteral("/goals.json");
     bool ok = false;
     const QJsonDocument doc = readJsonFile(path, &ok);
-    if (!ok || !doc.isArray()) {
-        const auto seeded = defaultGoals();
-        saveGoals(seeded);
-        return seeded;
-    }
+    if (!ok || !doc.isArray())
+        return defaultGoals();
     QVector<GoalItem> out;
     for (const QJsonValue &v : doc.array()) {
         const QJsonObject o = v.toObject();
@@ -292,6 +287,9 @@ QVector<GoalItem> PlanStore::loadGoals() const {
         g.autoLink = o.value(QStringLiteral("autoLink")).toBool();
         g.status = o.value(QStringLiteral("status")).toString(QStringLiteral("Not Started"));
         g.notes = o.value(QStringLiteral("notes")).toString();
+        g.checkKey = o.value(QStringLiteral("checkKey")).toString();
+        g.archived = o.value(QStringLiteral("archived")).toBool(false);
+        g.completedDate = o.value(QStringLiteral("completedDate")).toString();
         if (!g.title.isEmpty())
             out.push_back(g);
     }
@@ -310,7 +308,10 @@ bool PlanStore::saveGoals(const QVector<GoalItem> &goals) const {
             {QStringLiteral("current"), g.current},
             {QStringLiteral("autoLink"), g.autoLink},
             {QStringLiteral("status"), g.status},
-            {QStringLiteral("notes"), g.notes}
+            {QStringLiteral("notes"), g.notes},
+            {QStringLiteral("checkKey"), g.checkKey},
+            {QStringLiteral("archived"), g.archived},
+            {QStringLiteral("completedDate"), g.completedDate}
         });
     }
     return writeJsonAtomic(m_dataDir + QStringLiteral("/goals.json"), QJsonDocument(arr).toJson(QJsonDocument::Indented));
