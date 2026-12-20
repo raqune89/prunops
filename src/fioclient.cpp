@@ -420,6 +420,7 @@ void FioClient::parseShipsAndFlightsJson(const QByteArray &shipsBytes, const QBy
     else if (sdoc.isArray())
         arr = sdoc.array();
 
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     for (const QJsonValue &sv : arr) {
         const QJsonObject so = sv.toObject();
         ShipInfo sh;
@@ -429,9 +430,12 @@ void FioClient::parseShipsAndFlightsJson(const QByteArray &shipsBytes, const QBy
         sh.location = so.value(QStringLiteral("Location")).toString();
         if (flightByShip.contains(sh.shipId)) {
             const QJsonObject fo = flightByShip.value(sh.shipId);
-            sh.inFlight = true;
-            sh.destination = fo.value(QStringLiteral("Destination")).toString();
-            sh.arrivalMs = static_cast<qint64>(fo.value(QStringLiteral("ArrivalTimeEpochMs")).toDouble());
+            const qint64 arrMs = static_cast<qint64>(fo.value(QStringLiteral("ArrivalTimeEpochMs")).toDouble());
+            if (arrMs > nowMs) {
+                sh.inFlight = true;
+                sh.destination = fo.value(QStringLiteral("Destination")).toString();
+                sh.arrivalMs = arrMs;
+            }
         }
         // Attach fuel from matching storages if already parsed
         for (const auto &st : company.storages) {
@@ -570,9 +574,13 @@ void FioClient::startRequest(const QString &endpoint, const QString &cacheFile, 
         const auto guard = std::unique_ptr<QEventLoopLocker>(locker);
         reply->deleteLater();
         if (reply->error() == QNetworkReply::NoError) {
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             const QByteArray body = reply->readAll();
-            if (!body.trimmed().isEmpty())
+            if (status == 204) {
+                PlanStore::writeJsonAtomic(cachePath(cacheFile), cacheFile.endsWith(QStringLiteral(".json")) ? QByteArray("[]") : QByteArray());
+            } else if (!body.trimmed().isEmpty()) {
                 PlanStore::writeJsonAtomic(cachePath(cacheFile), body);
+            }
         } else {
             m_lastError = reply->errorString();
         }
