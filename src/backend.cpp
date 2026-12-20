@@ -805,7 +805,10 @@ void Backend::recomputeGoals() {
         const double pct = g.target > 0.0 ? std::min(100.0, (cur / g.target) * 100.0) : (conditionResolved ? 100.0 : 0.0);
         const bool readyToAck = !g.archived && (conditionResolved || pct >= 100.0 || g.status == QStringLiteral("Done"));
         const QString displayStatus = g.archived ? QStringLiteral("Completed")
-                                    : (readyToAck ? QStringLiteral("Ready ✓") : g.status);
+                                    : (readyToAck ? QStringLiteral("Ready ✓")
+                                    : ((pct > 0.0 && g.status == QStringLiteral("Not Started"))
+                                           ? QStringLiteral("In Progress")
+                                           : g.status));
 
         QString eta = QStringLiteral("—");
         if (g.archived || readyToAck) {
