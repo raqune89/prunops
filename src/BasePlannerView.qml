@@ -148,6 +148,23 @@ Item {
                         width: parent.width
                         spacing: 4
 
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            ApexInput {
+                                id: planNameField
+                                Layout.fillWidth: true
+                                text: backend.activePlan.name || ""
+                                placeholderText: qsTr("Plan name...")
+                                onAccepted: backend.renameSelectedPlan(text)
+                            }
+                            ApexButton {
+                                compact: true
+                                text: qsTr("RENAME")
+                                onClicked: backend.renameSelectedPlan(planNameField.text)
+                            }
+                        }
+
                         Label {
                             Layout.fillWidth: true
                             text: (backend.activeSimulation.planetName || "") + " · "

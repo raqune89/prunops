@@ -338,6 +338,7 @@ struct AppSettings {
     double shipVolumeCap = 500.0;
     double roundTripSf = 252.0;
     double roundTripFf = 136.0;
+    QHash<QString, QString> shipAliases; // ship registration -> custom display name
 };
 
 struct BuildingSimBreakdown {

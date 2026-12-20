@@ -731,7 +731,17 @@ void Backend::recomputeDashboard() {
     // 2. Fleet & Base Fuel table
     m_fleetList.clear();
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    QHash<QString, QString> shipDisplayByReg;
     for (const auto &sh : m_company.ships) {
+        const QString reg = sh.registration.toUpper();
+        const QString alias = m_settings.shipAliases.value(reg).trimmed();
+        const QString gameName = sh.name.trimmed();
+        const QString customName = !alias.isEmpty() ? alias : gameName;
+        const QString displayName = customName.isEmpty() ? sh.registration : customName;
+        shipDisplayByReg[reg] = customName.isEmpty()
+                                    ? sh.registration
+                                    : QStringLiteral("%1 (%2)").arg(customName, sh.registration);
+
         const int jumps = static_cast<int>(std::floor(sh.ftlFuel / 68.0));
         QString locText = sh.location;
         if (sh.inFlight) {
@@ -739,7 +749,10 @@ void Backend::recomputeDashboard() {
             locText = QStringLiteral("In flight -> %1 (%2h %3m)").arg(sh.destination).arg(minsLeft / 60).arg(minsLeft % 60);
         }
         m_fleetList.append(QVariantMap{
-            {QStringLiteral("name"), sh.registration},
+            {QStringLiteral("name"), displayName},
+            {QStringLiteral("registration"), sh.registration},
+            {QStringLiteral("customName"), customName},
+            {QStringLiteral("isShip"), true},
             {QStringLiteral("sf"), sh.stlFuel},
             {QStringLiteral("ff"), sh.ftlFuel},
             {QStringLiteral("jumps"), jumps},
@@ -754,6 +767,9 @@ void Backend::recomputeDashboard() {
         const double ff = baseStock.value(QStringLiteral("FF"), 0.0);
         m_fleetList.append(QVariantMap{
             {QStringLiteral("name"), m_settings.homePlanet},
+            {QStringLiteral("registration"), QString()},
+            {QStringLiteral("customName"), QString()},
+            {QStringLiteral("isShip"), false},
             {QStringLiteral("sf"), sf},
             {QStringLiteral("ff"), ff},
             {QStringLiteral("jumps"), static_cast<int>(std::floor(ff / 68.0))},
@@ -803,7 +819,7 @@ void Backend::recomputeDashboard() {
         else if (st.type == QStringLiteral("WAREHOUSE_STORE"))
             label = QStringLiteral("Warehouse (%1)").arg(st.planetOrShip);
         else if (st.type == QStringLiteral("SHIP_STORE"))
-            label = QStringLiteral("Ship Hold (%1)").arg(st.planetOrShip);
+            label = QStringLiteral("Ship Hold (%1)").arg(shipDisplayByReg.value(st.planetOrShip.toUpper(), st.planetOrShip));
 
         m_storageList.append(QVariantMap{
             {QStringLiteral("label"), label},
@@ -1756,6 +1772,35 @@ void Backend::createPlan(const QString &name, const QString &planetId) {
     if (!m_gameData.planetsById.contains(p.planetId))
         m_fio.fetchPlanet(p.planetId);
     recomputeAll();
+}
+
+void Backend::renameSelectedPlan(const QString &name) {
+    if (m_plans.isEmpty())
+        return;
+    const QString cleaned = name.trimmed();
+    if (cleaned.isEmpty())
+        return;
+    m_plans[m_selectedPlanIndex].name = cleaned;
+    m_store.savePlans(m_plans);
+    recomputeAll();
+    setActionNotice(QStringLiteral("Renamed plan to '%1'").arg(cleaned));
+}
+
+void Backend::setShipAlias(const QString &registration, const QString &alias) {
+    const QString reg = registration.trimmed().toUpper();
+    if (reg.isEmpty())
+        return;
+    const QString cleaned = alias.trimmed();
+    if (cleaned.isEmpty()) {
+        m_settings.shipAliases.remove(reg);
+        setActionNotice(QStringLiteral("Cleared local name for %1").arg(reg));
+    } else {
+        m_settings.shipAliases[reg] = cleaned;
+        setActionNotice(QStringLiteral("Renamed %1 to '%2'").arg(reg, cleaned));
+    }
+    m_store.saveSettings(m_settings);
+    recomputeDashboard();
+    emit dataChanged();
 }
 
 void Backend::cloneSelectedPlan() {

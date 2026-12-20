@@ -198,11 +198,15 @@ private slots:
 
         // Adjust building count and verify persistence across reload
         backend.adjustPlanBuildingCount("FRM", 1);
+        backend.renameSelectedPlan("Harmonia - Wave 2");
+        backend.setShipAlias("AVI-07SJN", "Hauler Alpha");
         QCOMPARE(backend.activeSimulation().value("areaUsed").toInt(), 237);
+        QCOMPARE(backend.activePlan().value("name").toString(), QString("Harmonia - Wave 2"));
 
         Backend reloaded(dir.path(), dir.path() + "/.env", false);
         reloaded.setSelectedPlanIndex(1);
         QCOMPARE(reloaded.activeSimulation().value("areaUsed").toInt(), 237);
+        QCOMPARE(reloaded.activePlan().value("name").toString(), QString("Harmonia - Wave 2"));
     }
 
     void planStoreImportsDotEnvReadOnly() {

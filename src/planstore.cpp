@@ -94,6 +94,12 @@ AppSettings PlanStore::loadSettings() const {
         s.shipVolumeCap = o.value(QStringLiteral("shipVolumeCap")).toDouble(s.shipVolumeCap);
         s.roundTripSf = o.value(QStringLiteral("roundTripSf")).toDouble(s.roundTripSf);
         s.roundTripFf = o.value(QStringLiteral("roundTripFf")).toDouble(s.roundTripFf);
+        const QJsonObject aliases = o.value(QStringLiteral("shipAliases")).toObject();
+        for (auto it = aliases.begin(); it != aliases.end(); ++it) {
+            const QString val = it.value().toString().trimmed();
+            if (!val.isEmpty())
+                s.shipAliases[it.key().toUpper()] = val;
+        }
         return s;
     }
 
@@ -123,6 +129,14 @@ bool PlanStore::saveSettings(const AppSettings &s) const {
     o[QStringLiteral("shipVolumeCap")] = s.shipVolumeCap;
     o[QStringLiteral("roundTripSf")] = s.roundTripSf;
     o[QStringLiteral("roundTripFf")] = s.roundTripFf;
+    if (!s.shipAliases.isEmpty()) {
+        QJsonObject aliases;
+        for (auto it = s.shipAliases.cbegin(); it != s.shipAliases.cend(); ++it) {
+            if (!it.value().trimmed().isEmpty())
+                aliases[it.key()] = it.value().trimmed();
+        }
+        o[QStringLiteral("shipAliases")] = aliases;
+    }
     return writeJsonAtomic(m_dataDir + QStringLiteral("/settings.json"), QJsonDocument(o).toJson(QJsonDocument::Indented));
 }
 

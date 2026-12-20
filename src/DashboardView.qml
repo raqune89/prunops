@@ -200,13 +200,14 @@ Item {
                             Layout.fillWidth: true
                             implicitHeight: 20
                             spacing: 6
-                            Label { Layout.preferredWidth: 78; text: qsTr("Name"); font.pixelSize: 10; color: theme.muted }
+                            Label { Layout.preferredWidth: 118; text: qsTr("Name"); font.pixelSize: 10; color: theme.muted }
                             Label { Layout.preferredWidth: 52; text: qsTr("Fuel"); font.pixelSize: 10; color: theme.muted }
                             Label { Layout.preferredWidth: 46; text: "SF"; font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                             Label { Layout.preferredWidth: 40; text: "FF"; font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                             Label { Layout.preferredWidth: 32; text: qsTr("Jmp"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                             Label { Layout.preferredWidth: 52; text: qsTr("Status"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
                             Label { Layout.fillWidth: true; text: qsTr("Location"); font.pixelSize: 10; color: theme.muted }
+                            Label { Layout.preferredWidth: 36; text: ""; font.pixelSize: 10 }
                         }
                         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
 
@@ -228,7 +229,11 @@ Item {
                                 RowLayout {
                                     anchors.fill: parent
                                     spacing: 6
-                                    Label { Layout.preferredWidth: 78; text: modelData.name; font.pixelSize: 11; color: theme.green; elide: Text.ElideRight }
+                                    Label {
+                                        Layout.preferredWidth: 118
+                                        text: modelData.name
+                                        font.pixelSize: 11; color: theme.green; elide: Text.ElideRight
+                                    }
                                     Column {
                                         Layout.preferredWidth: 52
                                         spacing: 2
@@ -259,6 +264,21 @@ Item {
                                         color: modelData.status === "READY" ? theme.green : theme.yellow
                                     }
                                     Label { Layout.fillWidth: true; text: modelData.location; font.pixelSize: 11; elide: Text.ElideRight; color: theme.cyan }
+                                    Item {
+                                        Layout.preferredWidth: 36; implicitHeight: 20
+                                        ApexButton {
+                                            anchors.centerIn: parent
+                                            visible: Boolean(modelData.isShip)
+                                            compact: true
+                                            text: qsTr("EDIT")
+                                            onClicked: {
+                                                shipRenamePopup.targetReg = modelData.registration || ""
+                                                shipRenameField.text = modelData.customName || ""
+                                                shipRenamePopup.open()
+                                                shipRenameField.forceActiveFocus()
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -490,6 +510,64 @@ Item {
                             visible: backend.storageList.length === 0
                             text: qsTr("No storage inventories synced yet. Press R to sync FIO.")
                             color: theme.muted; font.pixelSize: 11
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Inline APEX Popup for local ship alias / rename
+    Popup {
+        id: shipRenamePopup
+        property string targetReg: ""
+        anchors.centerIn: Overlay.overlay
+        width: 320
+        height: 126
+        modal: true
+        focus: true
+        Overlay.modal: Rectangle { color: "#aa0d0f12" }
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        padding: 0
+        background: Rectangle { color: theme.surface; border.color: theme.accent; border.width: 1; radius: 0 }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
+
+            Rectangle {
+                Layout.fillWidth: true; implicitHeight: 24; color: theme.header
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                    Label { text: qsTr("RENAME SHIP (%1)").arg(shipRenamePopup.targetReg); font.pixelSize: 10; font.bold: true; color: "#e2e8ed" }
+                    Item { Layout.fillWidth: true }
+                    ApexButton { compact: true; text: "×"; onClicked: shipRenamePopup.close() }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true; Layout.fillHeight: true; Layout.margins: 10; spacing: 8
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Local display name (leave blank to use in-game APEX name):")
+                    font.pixelSize: 10; color: theme.muted; wrapMode: Text.Wrap
+                }
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 6
+                    ApexInput {
+                        id: shipRenameField
+                        Layout.fillWidth: true
+                        placeholderText: shipRenamePopup.targetReg
+                        onAccepted: {
+                            backend.setShipAlias(shipRenamePopup.targetReg, text)
+                            shipRenamePopup.close()
+                        }
+                    }
+                    ApexButton {
+                        primary: true; text: qsTr("SAVE")
+                        onClicked: {
+                            backend.setShipAlias(shipRenamePopup.targetReg, shipRenameField.text)
+                            shipRenamePopup.close()
                         }
                     }
                 }

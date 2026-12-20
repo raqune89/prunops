@@ -163,7 +163,9 @@ public:
 
     // Base Planner actions
     Q_INVOKABLE void createPlan(const QString &name, const QString &planetId);
+    Q_INVOKABLE void renameSelectedPlan(const QString &name);
     Q_INVOKABLE void cloneSelectedPlan();
+    Q_INVOKABLE void setShipAlias(const QString &registration, const QString &alias);
     Q_INVOKABLE void importLiveBaseAsPlan(const QString &planetId = {});
     Q_INVOKABLE void importAllLiveBases();
     Q_INVOKABLE void deleteSelectedPlan();
