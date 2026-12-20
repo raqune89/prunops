@@ -138,6 +138,7 @@ public:
     Q_INVOKABLE void addHaulItem(const QString &ticker, double qty);
     Q_INVOKABLE void updateHaulItem(int index, double qty);
     Q_INVOKABLE void removeHaulItem(int index);
+    Q_INVOKABLE void packSurplusIntoHaul();
 
     // Base Planner actions
     Q_INVOKABLE void createPlan(const QString &name, const QString &planetId);

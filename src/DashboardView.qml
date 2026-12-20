@@ -62,16 +62,16 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredHeight: 330
+            Layout.preferredHeight: 460
             spacing: 4
 
             ApexTile {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.preferredWidth: 680
+                Layout.preferredWidth: 740
                 cmd: "XIT BURN"
-                title: qsTr("Live Consumables & Restock")
-                metaText: qsTr("14d buffer")
+                title: qsTr("Live Burn, Queued Inputs & Safe-to-Sell")
+                metaText: qsTr("WF 14d · Prod 5d + Queue")
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -81,16 +81,17 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         implicitHeight: 20
-                        spacing: 8
-                        Label { Layout.preferredWidth: 42; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
-                        Label { Layout.fillWidth: true; text: qsTr("Planet"); font.pixelSize: 10; color: theme.muted }
-                        Label { Layout.preferredWidth: 56; text: qsTr("Stock"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.preferredWidth: 52; text: qsTr("Burn/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.preferredWidth: 50; text: qsTr("Days"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.preferredWidth: 64; text: qsTr("Status"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
-                        Label { Layout.preferredWidth: 56; text: qsTr("14d Buy"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.preferredWidth: 64; text: qsTr("Ask"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.preferredWidth: 74; text: qsTr("Cost"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                        spacing: 6
+                        Label { Layout.preferredWidth: 42; Layout.fillWidth: false; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
+                        Label { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Role"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
+                        Label { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Stock"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                        Label { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Queued"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                        Label { Layout.fillWidth: true; Layout.preferredWidth: 54; text: qsTr("Use/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                        Label { Layout.fillWidth: true; Layout.preferredWidth: 48; text: qsTr("Days"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                        Label { Layout.fillWidth: true; Layout.preferredWidth: 72; text: qsTr("Status"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
+                        Label { Layout.fillWidth: true; Layout.preferredWidth: 64; text: qsTr("Safe Sell"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                        Label { Layout.fillWidth: true; Layout.preferredWidth: 60; text: qsTr("14d Buy"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                        Label { Layout.fillWidth: true; Layout.preferredWidth: 74; text: qsTr("Buy Cost"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                     }
                     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
 
@@ -111,26 +112,43 @@ Item {
 
                             RowLayout {
                                 anchors.fill: parent
-                                spacing: 8
+                                spacing: 6
                                 Item {
                                     Layout.preferredWidth: 42
+                                    Layout.fillWidth: false
                                     implicitHeight: 34
                                     TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; tileSize: 34 }
                                 }
-                                Label { Layout.fillWidth: true; text: modelData.planet; font.pixelSize: 11; color: theme.cyan; elide: Text.ElideRight }
-                                Label { Layout.preferredWidth: 56; text: root.fmtInt(modelData.stock); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 52; text: root.fmtDec(modelData.dailyBurn, 1); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 50; text: root.fmtDec(modelData.daysLeft, 1); font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignRight }
                                 Label {
-                                    Layout.preferredWidth: 64
+                                    Layout.fillWidth: true; Layout.preferredWidth: 56
+                                    text: modelData.role || "WF"
+                                    font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter
+                                    color: modelData.role === "PROD" ? theme.cyan : (modelData.role === "WF+PROD" ? theme.accent : theme.muted)
+                                }
+                                Label { Layout.fillWidth: true; Layout.preferredWidth: 56; text: root.fmtInt(modelData.stock); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
+                                Label {
+                                    Layout.fillWidth: true; Layout.preferredWidth: 56
+                                    text: Number(modelData.queued || 0) > 0 ? root.fmtInt(modelData.queued) : "—"
+                                    font.pixelSize: 11; font.bold: Number(modelData.queued || 0) > Number(modelData.stock || 0); horizontalAlignment: Text.AlignRight
+                                    color: Number(modelData.queued || 0) > Number(modelData.stock || 0) ? theme.red : theme.cyan
+                                }
+                                Label { Layout.fillWidth: true; Layout.preferredWidth: 54; text: root.fmtDec(modelData.dailyBurn, 1); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.fillWidth: true; Layout.preferredWidth: 48; text: Number(modelData.daysLeft || 0) > 900 ? "∞" : root.fmtDec(modelData.daysLeft, 1); font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignRight }
+                                Label {
+                                    Layout.fillWidth: true; Layout.preferredWidth: 72
                                     text: modelData.status
                                     font.bold: true; font.pixelSize: 10; horizontalAlignment: Text.AlignHCenter
-                                    color: modelData.status === "RESTOCK!" ? theme.red
+                                    color: (modelData.status === "RESTOCK!" || modelData.status === "SHORT Q!") ? theme.red
                                          : (modelData.status === "WATCH" ? theme.yellow : theme.green)
                                 }
-                                Label { Layout.preferredWidth: 56; text: root.fmtInt(modelData.buy14d); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 64; text: root.fmtDec(modelData.ask, 1); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 74; text: root.fmtInt(modelData.restockCost); font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignRight; color: theme.accent }
+                                Label {
+                                    Layout.fillWidth: true; Layout.preferredWidth: 64
+                                    text: Number(modelData.safeSell || 0) > 0 ? root.fmtInt(modelData.safeSell) : "0"
+                                    font.pixelSize: 11; font.bold: Number(modelData.safeSell || 0) > 0; horizontalAlignment: Text.AlignRight
+                                    color: Number(modelData.safeSell || 0) > 0 ? theme.green : theme.muted
+                                }
+                                Label { Layout.fillWidth: true; Layout.preferredWidth: 60; text: root.fmtInt(modelData.buy14d); font.pixelSize: 11; color: Number(modelData.buy14d || 0) > 0 ? theme.foreground : theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.fillWidth: true; Layout.preferredWidth: 74; text: root.fmtInt(modelData.restockCost); font.pixelSize: 11; font.bold: Number(modelData.restockCost || 0) > 0; horizontalAlignment: Text.AlignRight; color: Number(modelData.restockCost || 0) > 0 ? theme.accent : theme.muted }
                             }
                         }
                     }
@@ -289,7 +307,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredHeight: 370
+            Layout.preferredHeight: 240
             spacing: 4
 
             // HAUL Calculator
@@ -330,6 +348,10 @@ Item {
                                     haulQtyField.text = ""
                                 }
                             }
+                        }
+                        ApexButton {
+                            text: qsTr("PACK SURPLUS")
+                            onClicked: backend.packSurplusIntoHaul()
                         }
                         Item { Layout.fillWidth: true }
                         Label {

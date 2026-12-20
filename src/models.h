@@ -177,6 +177,7 @@ struct ProductionLineInfo {
     double efficiency = 1.0;
     int activeOrders = 0;
     int queuedOrders = 0;
+    QHash<QString, double> queuedInputs; // ticker -> total amount needed by unstarted queued orders
 };
 
 struct ShipInfo {

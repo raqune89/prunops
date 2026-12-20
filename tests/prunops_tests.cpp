@@ -13,6 +13,7 @@
 
 #include "advisor.h"
 #include "backend.h"
+#include "fioclient.h"
 #include "galaxyindex.h"
 #include "planstore.h"
 #include "simulation.h"
@@ -248,6 +249,97 @@ private slots:
         backend.restoreGoal(origIdx);
         QCOMPARE(backend.completedGoalsList().size(), 0);
         QCOMPARE(backend.goalsList().size(), activeBefore);
+    }
+
+    void productionQueueInputsAndSafeSell() {
+        using namespace prun;
+        // Verify FioClient::parseProductionJson sums inputs ONLY for unstarted (queued) orders
+        const QByteArray prodJson = R"([
+            {
+                "PlanetNaturalId": "ZV-896b",
+                "PlanetName": "Harmonia",
+                "Type": "foodProcessor",
+                "Capacity": 1,
+                "Efficiency": 1.07,
+                "Orders": [
+                    {
+                        "StartedEpochMs": 1700000000000,
+                        "Inputs": [{"MaterialTicker": "GRN", "MaterialAmount": 10}],
+                        "Outputs": [{"MaterialTicker": "RAT", "MaterialAmount": 10}]
+                    },
+                    {
+                        "StartedEpochMs": null,
+                        "Inputs": [
+                            {"MaterialTicker": "GRN", "MaterialAmount": 2},
+                            {"MaterialTicker": "VEG", "MaterialAmount": 2}
+                        ],
+                        "Outputs": [{"MaterialTicker": "RAT", "MaterialAmount": 10}]
+                    },
+                    {
+                        "StartedEpochMs": 0,
+                        "Inputs": [{"MaterialTicker": "H2O", "MaterialAmount": 10}],
+                        "Outputs": [{"MaterialTicker": "DW", "MaterialAmount": 10}]
+                    }
+                ]
+            }
+        ])";
+        CompanySnapshot snap;
+        FioClient::parseProductionJson(prodJson, snap);
+        const auto &lines = snap.productionLines;
+        QCOMPARE(lines.size(), 1);
+        QCOMPARE(lines.first().activeOrders, 1);
+        QCOMPARE(lines.first().queuedOrders, 2);
+        // Active order's 10 GRN is already consumed on start; only queued orders count
+        QCOMPARE(lines.first().queuedInputs.value("GRN"), 2.0);
+        QCOMPARE(lines.first().queuedInputs.value("VEG"), 2.0);
+        QCOMPARE(lines.first().queuedInputs.value("H2O"), 10.0);
+
+        // Verify Backend computes queued + safeSell + packSurplusIntoHaul
+        QTemporaryDir dir;
+        const QString cacheDir = dir.filePath("cache");
+        QDir().mkpath(cacheDir);
+        QVERIFY(write(cacheDir + "/company_production.json", prodJson));
+        QVERIFY(write(cacheDir + "/company_storage.json", R"([
+            {
+                "Type": "STORE",
+                "AddressableId": "site-1",
+                "Name": "ZV-896b",
+                "StorageItems": [
+                    {"MaterialTicker": "GRN", "MaterialAmount": 100},
+                    {"MaterialTicker": "VEG", "MaterialAmount": 1},
+                    {"MaterialTicker": "SF",  "MaterialAmount": 500}
+                ]
+            }
+        ])"));
+        QVERIFY(write(cacheDir + "/company_sites.json", R"([
+            {"SiteId": "site-1", "PlanetIdentifier": "ZV-896b", "PlanetName": "Harmonia", "Buildings": []}
+        ])"));
+
+        Backend backend(dir.path(), dir.path() + "/.env", false);
+        QVariantMap grnRow, vegRow;
+        for (const QVariant &v : backend.burnList()) {
+            const auto m = v.toMap();
+            if (m.value("ticker").toString() == "GRN") grnRow = m;
+            if (m.value("ticker").toString() == "VEG") vegRow = m;
+        }
+        QVERIFY(!grnRow.isEmpty());
+        QVERIFY(!vegRow.isEmpty());
+        QCOMPARE(grnRow.value("queued").toDouble(), 2.0);
+        QVERIFY(grnRow.value("safeSell").toInt() > 0);
+        // VEG has 1 in stock but 2 needed for queued FP orders -> SHORT Q! and 0 safeSell
+        QCOMPARE(vegRow.value("status").toString(), QString("SHORT Q!"));
+        QCOMPARE(vegRow.value("safeSell").toInt(), 0);
+
+        // Pack surplus loads GRN (and never loads fuel SF)
+        backend.packSurplusIntoHaul();
+        bool hasGrn = false, hasSf = false;
+        for (const QVariant &v : backend.haulItems()) {
+            const QString t = v.toMap().value("ticker").toString();
+            if (t == "GRN") hasGrn = true;
+            if (t == "SF") hasSf = true;
+        }
+        QVERIFY(hasGrn);
+        QVERIFY(!hasSf);
     }
 
     void galaxyIndexComputesBfsJumpsAndFilters() {

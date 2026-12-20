@@ -568,9 +568,8 @@ void Backend::recomputePlans() {
 }
 
 void Backend::recomputeDashboard() {
-    // 1. Live Burn & Restock table
+    // 1. Live Burn & Production Inputs + Safe-to-Sell table
     m_burnList.clear();
-    // Map base stock per ticker for Home planet if burn CSV didn't populate stock
     QHash<QString, double> baseStock;
     for (const auto &st : m_company.storages) {
         if (st.type == QStringLiteral("STORE")) {
@@ -579,23 +578,134 @@ void Backend::recomputeDashboard() {
         }
     }
 
+    // Aggregate queued order input needs from live FIO /production
+    QHash<QString, double> queuedNeeds;
+    for (const auto &pl : m_company.productionLines) {
+        for (auto it = pl.queuedInputs.cbegin(); it != pl.queuedInputs.cend(); ++it)
+            queuedNeeds[it.key()] += it.value();
+    }
+
+    // Aggregate daily production input consumption & local production from active plans
+    QHash<QString, double> prodConsPerDay;
+    QHash<QString, double> prodOutPerDay;
+    for (const auto &plan : m_plans) {
+        if (!plan.activeInEmpire)
+            continue;
+        const PlanetInfo planet = resolvePlanet(plan.planetId);
+        const SimulationResult sim = SimulationEngine::simulate(
+            plan, planet, m_gameData, m_settings.exchange, m_settings.buyMode, m_settings.sellMode);
+        for (const auto &io : sim.materialIo) {
+            if (io.consumedPerDay > 0.0) prodConsPerDay[io.ticker] += io.consumedPerDay;
+            if (io.producedPerDay > 0.0) prodOutPerDay[io.ticker] += io.producedPerDay;
+        }
+    }
+
+    // Aggregate workforce burn from live FIO /csv/burnrate
+    QHash<QString, double> wfBurnPerDay;
+    QHash<QString, double> wfBurnStock;
+    QHash<QString, QString> planetLabelByTicker;
     for (const auto &b : m_company.burnRows) {
-        const double stock = b.stock > 0.0 ? b.stock : baseStock.value(b.ticker, 0.0);
-        const double days = b.dailyConsumption > 0.0 ? (stock / b.dailyConsumption) : 999.0;
-        const QString status = days < 7.0 ? QStringLiteral("RESTOCK!")
-                             : (days < 14.0 ? QStringLiteral("WATCH") : QStringLiteral("OK"));
-        const int buy14d = std::max(0, static_cast<int>(qCeil(14.0 * b.dailyConsumption - stock)));
-        const double ask = m_gameData.priceFor(b.ticker, m_settings.exchange, QStringLiteral("Ask"));
+        wfBurnPerDay[b.ticker] += b.dailyConsumption;
+        if (b.stock > 0.0) wfBurnStock[b.ticker] = b.stock;
+        planetLabelByTicker[b.ticker] = b.planetName;
+    }
+
+    QSet<QString> allTracked;
+    for (auto it = wfBurnPerDay.cbegin(); it != wfBurnPerDay.cend(); ++it) allTracked.insert(it.key());
+    for (auto it = queuedNeeds.cbegin(); it != queuedNeeds.cend(); ++it) allTracked.insert(it.key());
+    for (auto it = prodConsPerDay.cbegin(); it != prodConsPerDay.cend(); ++it) allTracked.insert(it.key());
+
+    struct BurnEntry {
+        QString ticker;
+        QString role;
+        double stock = 0.0;
+        double queued = 0.0;
+        double wfBurn = 0.0;
+        double prodUse = 0.0;
+        double totalUse = 0.0;
+        double daysLeft = 999.0;
+        QString status;
+        int buy14d = 0;
+        int safeSell = 0;
+        double ask = 0.0;
+    };
+    QVector<BurnEntry> entries;
+
+    for (const QString &t : allTracked) {
+        BurnEntry e;
+        e.ticker = t;
+        e.wfBurn = wfBurnPerDay.value(t, 0.0);
+        e.prodUse = prodConsPerDay.value(t, 0.0);
+        e.queued = queuedNeeds.value(t, 0.0);
+        e.totalUse = e.wfBurn + e.prodUse;
+        e.stock = wfBurnStock.contains(t) ? wfBurnStock.value(t) : baseStock.value(t, 0.0);
+        e.role = (e.wfBurn > 0.0 && (e.prodUse > 0.0 || e.queued > 0.0)) ? QStringLiteral("WF+PROD")
+               : (e.wfBurn > 0.0 ? QStringLiteral("WF") : QStringLiteral("PROD"));
+
+        const double localOut = prodOutPerDay.value(t, 0.0);
+        const double netDeficit = std::max(0.0, e.totalUse - localOut);
+        const bool selfSufficient = localOut >= e.totalUse - 0.01 && localOut > 0.01;
+
+        if (e.queued > e.stock + 0.01) {
+            e.daysLeft = e.totalUse > 0.0 ? (e.stock / e.totalUse) : 0.0;
+            e.status = QStringLiteral("SHORT Q!");
+        } else if (e.wfBurn > 0.0) {
+            // Workforce consumables always measure gross runway on hand
+            e.daysLeft = e.totalUse > 0.0 ? (e.stock / e.totalUse) : 999.0;
+            e.status = e.daysLeft < 7.0 ? QStringLiteral("RESTOCK!")
+                     : (e.daysLeft < 14.0 ? QStringLiteral("WATCH") : QStringLiteral("OK"));
+        } else if (netDeficit > 0.01) {
+            e.daysLeft = e.stock / netDeficit;
+            e.status = e.daysLeft < 7.0 ? QStringLiteral("RESTOCK!")
+                     : (e.daysLeft < 14.0 ? QStringLiteral("WATCH") : QStringLiteral("OK"));
+        } else {
+            // Self-sufficient locally (local production >= local consumption)
+            e.daysLeft = e.totalUse > 0.0 ? (e.stock / e.totalUse) : 999.0;
+            e.status = QStringLiteral("SURPLUS");
+        }
+
+        // Only recommend CX buys for net-imported materials (or immediate queued shortages)
+        const double buyTargetDays = selfSufficient ? 0.0 : (14.0 * netDeficit);
+        const double neededFloor = std::max(e.queued, buyTargetDays);
+        e.buy14d = std::max(0, static_cast<int>(qCeil(neededFloor - e.stock)));
+
+        // Safe to Sell: only export locally-produced (or non-imported) surpluses above reserve floor
+        // Reserve = 14d workforce burn + max(queued order inputs, 5d production consumption)
+        const double reserveFloor = (14.0 * e.wfBurn) + std::max(e.queued, 5.0 * e.prodUse);
+        const bool pureImport = (localOut <= 0.01) && (e.wfBurn > 0.0 || e.prodUse > 0.0);
+        e.safeSell = pureImport ? 0 : std::max(0, static_cast<int>(std::floor(e.stock - reserveFloor)));
+        e.ask = m_gameData.priceFor(t, m_settings.exchange, QStringLiteral("Ask"));
+        entries.push_back(e);
+    }
+
+    // Sort: Urgent/Short first, then WF consumables, then PROD inputs alphabetically
+    auto prio = [](const BurnEntry &e) {
+        if (e.status == QStringLiteral("SHORT Q!") || e.status == QStringLiteral("RESTOCK!")) return 0;
+        if (e.status == QStringLiteral("WATCH")) return 1;
+        if (e.role.startsWith(QStringLiteral("WF"))) return 2;
+        return 3;
+    };
+    std::sort(entries.begin(), entries.end(), [&](const BurnEntry &a, const BurnEntry &b) {
+        if (prio(a) != prio(b)) return prio(a) < prio(b);
+        return a.ticker < b.ticker;
+    });
+
+    for (const auto &e : entries) {
         m_burnList.append(QVariantMap{
-            {QStringLiteral("planet"), b.planetName},
-            {QStringLiteral("ticker"), b.ticker},
-            {QStringLiteral("stock"), stock},
-            {QStringLiteral("dailyBurn"), b.dailyConsumption},
-            {QStringLiteral("daysLeft"), days},
-            {QStringLiteral("status"), status},
-            {QStringLiteral("buy14d"), buy14d},
-            {QStringLiteral("ask"), ask},
-            {QStringLiteral("restockCost"), buy14d * ask}
+            {QStringLiteral("planet"), planetLabelByTicker.value(e.ticker, resolvePlanet(m_settings.homePlanet).name)},
+            {QStringLiteral("ticker"), e.ticker},
+            {QStringLiteral("role"), e.role},
+            {QStringLiteral("stock"), e.stock},
+            {QStringLiteral("queued"), e.queued},
+            {QStringLiteral("dailyBurn"), e.totalUse},
+            {QStringLiteral("wfBurn"), e.wfBurn},
+            {QStringLiteral("prodUse"), e.prodUse},
+            {QStringLiteral("daysLeft"), e.daysLeft},
+            {QStringLiteral("status"), e.status},
+            {QStringLiteral("buy14d"), e.buy14d},
+            {QStringLiteral("safeSell"), e.safeSell},
+            {QStringLiteral("ask"), e.ask},
+            {QStringLiteral("restockCost"), e.buy14d * e.ask}
         });
     }
 
@@ -1140,6 +1250,52 @@ void Backend::removeHaulItem(int index) {
     if (index < 0 || index >= m_haul.size())
         return;
     m_haul.removeAt(index);
+    m_store.saveHaul(m_haul);
+    recomputeHaul();
+}
+
+void Backend::packSurplusIntoHaul() {
+    // Keep fuel & building prefabs out of automatic sell-haul packing
+    static const QSet<QString> kSkip = {
+        QStringLiteral("SF"), QStringLiteral("FF"), QStringLiteral("MCG"), QStringLiteral("AEF"),
+        QStringLiteral("SEA"), QStringLiteral("HSE"), QStringLiteral("MGC"), QStringLiteral("BL"),
+        QStringLiteral("INS"), QStringLiteral("TSH"), QStringLiteral("BBH"), QStringLiteral("BSE"),
+        QStringLiteral("BDE"), QStringLiteral("BTA"), QStringLiteral("LBH"), QStringLiteral("LSE"),
+        QStringLiteral("LDE"), QStringLiteral("LTA"), QStringLiteral("RBH"), QStringLiteral("RSE"),
+        QStringLiteral("RDE"), QStringLiteral("RTA"), QStringLiteral("ABH"), QStringLiteral("ASE"),
+        QStringLiteral("ADE"), QStringLiteral("ATA")
+    };
+
+    QHash<QString, double> baseStock;
+    for (const auto &st : m_company.storages) {
+        if (st.type == QStringLiteral("STORE")) {
+            for (const auto &it : st.items)
+                baseStock[it.ticker] += it.amount;
+        }
+    }
+
+    // Reserve floor from m_burnList (14d WF burn + max(queued, 5d prod input))
+    QHash<QString, int> safeSellByTicker;
+    for (const QVariant &v : m_burnList) {
+        const auto m = v.toMap();
+        safeSellByTicker[m.value(QStringLiteral("ticker")).toString()] = m.value(QStringLiteral("safeSell")).toInt();
+    }
+
+    m_haul.clear();
+    for (auto it = baseStock.cbegin(); it != baseStock.cend(); ++it) {
+        if (kSkip.contains(it.key()))
+            continue;
+        const int qty = safeSellByTicker.contains(it.key())
+                            ? safeSellByTicker.value(it.key())
+                            : static_cast<int>(std::floor(it.value()));
+        if (qty > 0)
+            m_haul.push_back({it.key(), static_cast<double>(qty)});
+    }
+    std::sort(m_haul.begin(), m_haul.end(), [&](const HaulItem &a, const HaulItem &b) {
+        const double va = a.qty * m_gameData.priceFor(a.ticker, m_settings.exchange, m_settings.sellMode);
+        const double vb = b.qty * m_gameData.priceFor(b.ticker, m_settings.exchange, m_settings.sellMode);
+        return va > vb;
+    });
     m_store.saveHaul(m_haul);
     recomputeHaul();
 }

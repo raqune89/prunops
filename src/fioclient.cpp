@@ -393,10 +393,19 @@ void FioClient::parseProductionJson(const QByteArray &bytes, CompanySnapshot &co
         pl.capacity = o.value(QStringLiteral("Capacity")).toInt();
         pl.efficiency = o.value(QStringLiteral("Efficiency")).toDouble(1.0);
         for (const QJsonValue &ov : o.value(QStringLiteral("Orders")).toArray()) {
-            if (ov.toObject().value(QStringLiteral("StartedEpochMs")).toDouble() > 0.0)
+            const QJsonObject oo = ov.toObject();
+            if (oo.value(QStringLiteral("StartedEpochMs")).toDouble() > 0.0) {
                 pl.activeOrders++;
-            else
+            } else {
                 pl.queuedOrders++;
+                for (const QJsonValue &iv : oo.value(QStringLiteral("Inputs")).toArray()) {
+                    const QJsonObject io = iv.toObject();
+                    const QString t = io.value(QStringLiteral("MaterialTicker")).toString();
+                    const double amt = io.value(QStringLiteral("MaterialAmount")).toDouble();
+                    if (!t.isEmpty() && amt > 0.0)
+                        pl.queuedInputs[t] += amt;
+                }
+            }
         }
         company.productionLines.push_back(pl);
     }
