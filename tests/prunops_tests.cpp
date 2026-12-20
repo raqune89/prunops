@@ -11,6 +11,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "advisor.h"
 #include "backend.h"
 #include "galaxyindex.h"
 #include "planstore.h"
@@ -213,6 +214,26 @@ private slots:
         QCOMPARE(settings.fioUsername, QString("Raqune"));
         QCOMPARE(settings.fioApiKey, QString("secret-key"));
         QCOMPARE(settings.exchange, QString("AI1"));
+    }
+
+    void advisorSuggestsGoalsAndDetectsExchange() {
+        using namespace prun;
+        QHash<QString, double> cisBalances{{QStringLiteral("CIS"), 120000.0}, {QStringLiteral("AIC"), 5000.0}};
+        QCOMPARE(AdvisorEngine::detectExchangeFromBalances(cisBalances), QString("CI1"));
+
+        QTemporaryDir dir;
+        Backend backend(dir.path(), dir.path() + "/.env", false);
+        backend.refreshGoalSuggestions();
+        QVERIFY(!backend.suggestedGoals().isEmpty());
+
+        // Accept first suggestion and verify it gets added and edited cleanly
+        const int before = backend.goalsList().size();
+        backend.acceptSuggestedGoal(0);
+        QCOMPARE(backend.goalsList().size(), before + 1);
+        backend.updateGoal(before, "Phase 2", "Updated Goal", "Expert", 3, 1, false, "In Progress", "Edited");
+        QCOMPARE(backend.goalsList().at(before).toMap().value("title").toString(), QString("Updated Goal"));
+        backend.adjustGoalCurrent(before, 1);
+        QCOMPARE(backend.goalsList().at(before).toMap().value("current").toDouble(), 2.0);
     }
 
     void galaxyIndexComputesBfsJumpsAndFilters() {

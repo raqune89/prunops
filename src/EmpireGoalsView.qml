@@ -4,6 +4,8 @@ import QtQuick.Layouts
 
 Item {
     id: root
+    signal requestEditGoal(var goalData)
+    signal requestOpenAdvisor()
 
     function fmtInt(v) {
         const _lang = translator.language
@@ -93,7 +95,7 @@ Item {
                             Layout.fillWidth: true
                             implicitHeight: 20
                             spacing: 6
-                            Label { Layout.preferredWidth: 46; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
+                            Label { Layout.preferredWidth: 34; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
                             Label { Layout.preferredWidth: 68; text: qsTr("Net/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                             Label { Layout.preferredWidth: 88; text: qsTr("AIC/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                             Label { Layout.fillWidth: true; text: qsTr("Flow"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
@@ -106,13 +108,13 @@ Item {
                                 required property int index
                                 required property var modelData
                                 Layout.fillWidth: true
-                                implicitHeight: 22
+                                implicitHeight: 28
                                 color: index % 2 === 1 ? theme.rowAlt : "transparent"
 
                                 RowLayout {
                                     anchors.fill: parent
                                     spacing: 6
-                                    Item { Layout.preferredWidth: 46; implicitHeight: 17; TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker } }
+                                    Item { Layout.preferredWidth: 34; implicitHeight: 24; TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; tileSize: 24 } }
                                     Label {
                                         Layout.preferredWidth: 68
                                         text: (Number(modelData.netPerDay) >= 0 ? "+" : "") + root.fmtDec(modelData.netPerDay, 1)
@@ -182,19 +184,26 @@ Item {
                                     }
                                 }
                             }
+                            ApexButton {
+                                text: qsTr("SUGGEST (%1)").arg(backend.suggestedGoals.length)
+                                onClicked: {
+                                    backend.refreshGoalSuggestions()
+                                    root.requestOpenAdvisor()
+                                }
+                            }
                         }
 
                         RowLayout {
                             Layout.fillWidth: true
                             implicitHeight: 20
                             spacing: 6
-                            Label { Layout.preferredWidth: 32; text: qsTr("ID"); font.pixelSize: 10; color: theme.muted }
-                            Label { Layout.preferredWidth: 56; text: qsTr("Phase"); font.pixelSize: 10; color: theme.muted }
+                            Label { Layout.preferredWidth: 28; text: qsTr("ID"); font.pixelSize: 10; color: theme.muted }
+                            Label { Layout.preferredWidth: 52; text: qsTr("Phase"); font.pixelSize: 10; color: theme.muted }
                             Label { Layout.fillWidth: true; text: qsTr("Milestone"); font.pixelSize: 10; color: theme.muted }
-                            Label { Layout.preferredWidth: 112; text: qsTr("Progress"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                            Label { Layout.preferredWidth: 52; text: qsTr("ETA"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                            Label { Layout.preferredWidth: 76; text: qsTr("Status"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
-                            Item { Layout.preferredWidth: 22 }
+                            Label { Layout.preferredWidth: 108; text: qsTr("Progress"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                            Label { Layout.preferredWidth: 46; text: qsTr("ETA"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                            Label { Layout.preferredWidth: 74; text: qsTr("Status"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
+                            Label { Layout.preferredWidth: 88; text: qsTr("Actions"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                         }
                         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
 
@@ -204,7 +213,7 @@ Item {
                                 required property int index
                                 required property var modelData
                                 Layout.fillWidth: true
-                                implicitHeight: 25
+                                implicitHeight: 26
                                 color: index % 2 === 1 ? theme.rowAlt : "transparent"
 
                                 Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
@@ -212,16 +221,15 @@ Item {
                                 RowLayout {
                                     anchors.fill: parent
                                     spacing: 6
-                                    Label { Layout.preferredWidth: 32; text: modelData.id; font.pixelSize: 10; font.bold: true; color: theme.cyan }
-                                    Label { Layout.preferredWidth: 56; text: modelData.phase; font.pixelSize: 10; color: theme.muted }
+                                    Label { Layout.preferredWidth: 28; text: modelData.id; font.pixelSize: 10; font.bold: true; color: theme.cyan }
+                                    Label { Layout.preferredWidth: 52; text: modelData.phase; font.pixelSize: 10; color: theme.muted }
                                     Label { Layout.fillWidth: true; text: modelData.title; font.pixelSize: 11; elide: Text.ElideRight }
 
-                                    // APEX progress bar + %
                                     RowLayout {
                                         Layout.fillWidth: false
-                                        Layout.preferredWidth: 112
-                                        Layout.minimumWidth: 112
-                                        Layout.maximumWidth: 112
+                                        Layout.preferredWidth: 108
+                                        Layout.minimumWidth: 108
+                                        Layout.maximumWidth: 108
                                         spacing: 4
                                         Rectangle {
                                             Layout.fillWidth: true
@@ -236,31 +244,50 @@ Item {
                                             }
                                         }
                                         Label {
-                                            Layout.preferredWidth: 36
+                                            Layout.preferredWidth: 34
                                             text: root.fmtDec(modelData.pct, 0) + "%"
                                             font.pixelSize: 10; horizontalAlignment: Text.AlignRight
                                         }
                                     }
 
                                     Label {
-                                        Layout.preferredWidth: 52
+                                        Layout.preferredWidth: 46
                                         text: modelData.eta
                                         font.pixelSize: 10; horizontalAlignment: Text.AlignRight
                                         color: modelData.eta === "Ready!" || modelData.eta === "Done" ? theme.green : theme.muted
                                     }
 
                                     ApexButton {
-                                        Layout.preferredWidth: 76
+                                        Layout.preferredWidth: 74
                                         text: modelData.status
                                         primary: modelData.status === "Done"
                                         onClicked: backend.cycleGoalStatus(modelData.index)
                                     }
 
-                                    ApexButton {
-                                        compact: true
-                                        danger: true
-                                        text: "×"
-                                        onClicked: backend.deleteGoal(modelData.index)
+                                    RowLayout {
+                                        Layout.fillWidth: false
+                                        Layout.preferredWidth: 88
+                                        Layout.minimumWidth: 88
+                                        Layout.maximumWidth: 88
+                                        spacing: 2
+                                        ApexButton {
+                                            compact: true
+                                            visible: !modelData.autoLink
+                                            text: "+"
+                                            onClicked: backend.adjustGoalCurrent(modelData.index, 1)
+                                        }
+                                        Item { Layout.fillWidth: true; visible: Boolean(modelData.autoLink) }
+                                        ApexButton {
+                                            Layout.preferredWidth: 42
+                                            text: qsTr("EDIT")
+                                            onClicked: root.requestEditGoal(modelData)
+                                        }
+                                        ApexButton {
+                                            compact: true
+                                            danger: true
+                                            text: "×"
+                                            onClicked: backend.deleteGoal(modelData.index)
+                                        }
                                     }
                                 }
                             }

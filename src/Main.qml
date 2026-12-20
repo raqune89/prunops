@@ -190,7 +190,11 @@ ApplicationWindow {
                     onRequestNewPlan: dialogs.openNewPlan("")
                 }
 
-                EmpireGoalsView { objectName: "empireGoalsView" }
+                EmpireGoalsView {
+                    objectName: "empireGoalsView"
+                    onRequestEditGoal: function(g) { dialogs.openEditGoal(g) }
+                    onRequestOpenAdvisor: dialogs.openAdvisor()
+                }
 
                 PlanetFinderView {
                     id: planetFinderView

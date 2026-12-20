@@ -5,12 +5,19 @@ import QtQuick.Layouts
 Item {
     id: root
     property int subTab: 0
+    property string selectedBld: ""
 
     function focusSearch() { searchField.forceActiveFocus() }
 
     function runFilter() {
-        const bld = bldFilterBox.currentIndex <= 0 ? "" : bldFilterBox.currentText
-        backend.filterExplorer(searchField.text, bld, parseFloat(effField.text) || 100.0)
+        const tier = tierBox.currentIndex <= 0 ? "" : tierBox.currentText
+        backend.filterExplorer(
+            searchField.text,
+            root.selectedBld,
+            tier,
+            liquidCheck.checked,
+            parseFloat(effField.text) || 100.0
+        )
     }
 
     function fmtInt(v) {
@@ -28,7 +35,6 @@ Item {
         anchors.margins: 4
         spacing: 4
 
-        // Main Slate-Blue Headered Explorer Buffer
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -40,7 +46,7 @@ Item {
                 anchors.fill: parent
                 spacing: 0
 
-                // Slate-blue header
+                // Slate-blue APEX header
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 23
@@ -55,13 +61,14 @@ Item {
                         Label { text: "CXM"; font.pixelSize: 9; color: "#7f96a6" }
                         Item { Layout.fillWidth: true }
                         Label {
-                            text: qsTr("Exchange %1 · Buy %2 / Sell %3").arg(backend.exchange).arg(backend.buyMode).arg(backend.sellMode)
+                            text: qsTr("Net Profit/Area (after workforce burn + 180d repair) · %1 Buy %2 / Sell %3")
+                                  .arg(backend.exchange).arg(backend.buyMode).arg(backend.sellMode)
                             font.pixelSize: 10; color: theme.cyan
                         }
                     }
                 }
 
-                // Sub-tabs + Filter controls strip
+                // Sub-tabs + Type-to-search filters
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 28
@@ -71,11 +78,11 @@ Item {
                         anchors.fill: parent
                         anchors.leftMargin: 8
                         anchors.rightMargin: 8
-                        spacing: 12
+                        spacing: 10
 
                         Repeater {
                             model: [
-                                { idx: 0, label: qsTr("Recipe Profit Leaderboard") },
+                                { idx: 0, label: qsTr("Recipe Net-Profit Leaderboard") },
                                 { idx: 1, label: qsTr("CX Market Browser") }
                             ]
                             delegate: Item {
@@ -106,30 +113,48 @@ Item {
 
                         ApexInput {
                             id: searchField
-                            Layout.preferredWidth: 180
-                            placeholderText: qsTr("Search ticker, recipe, category...")
+                            Layout.preferredWidth: 160
+                            placeholderText: qsTr("Search item/recipe...")
                             onTextChanged: root.runFilter()
                         }
 
                         Label { visible: root.subTab === 0; text: qsTr("Bld:"); font.pixelSize: 10; color: theme.muted }
-                        ApexSelect {
-                            id: bldFilterBox
+                        ApexAutoComplete {
                             visible: root.subTab === 0
-                            Layout.preferredWidth: 84
-                            model: {
-                                const out = ["ALL"]
-                                const blds = backend.availableBuildings || []
-                                for (let i = 0; i < blds.length; ++i) out.push(blds[i].ticker)
-                                return out
+                            Layout.preferredWidth: 136
+                            items: backend.availableBuildings
+                            placeholderText: qsTr("Type bld (FRM, FP)...")
+                            allowClear: true
+                            onPicked: function(ticker) {
+                                root.selectedBld = ticker
+                                root.runFilter()
                             }
+                        }
+
+                        Label { visible: root.subTab === 0; text: qsTr("Tier:"); font.pixelSize: 10; color: theme.muted }
+                        ApexSelect {
+                            id: tierBox
+                            visible: root.subTab === 0
+                            Layout.preferredWidth: 66
+                            model: ["ALL", "PIO", "SET", "TECH", "ENG", "SCI"]
                             onActivated: root.runFilter()
                         }
 
-                        Label { visible: root.subTab === 0; text: qsTr("Eff %:"); font.pixelSize: 10; color: theme.muted }
+                        CheckBox {
+                            id: liquidCheck
+                            visible: root.subTab === 0
+                            implicitHeight: 22
+                            text: qsTr("Liquid Only")
+                            font.pixelSize: 10
+                            checked: true
+                            onToggled: root.runFilter()
+                        }
+
+                        Label { visible: root.subTab === 0; text: qsTr("Eff%:"); font.pixelSize: 10; color: theme.muted }
                         ApexInput {
                             id: effField
                             visible: root.subTab === 0
-                            Layout.preferredWidth: 54
+                            Layout.preferredWidth: 46
                             text: "100"
                             inputMethodHints: Qt.ImhFormattedNumbersOnly
                             onTextChanged: root.runFilter()
@@ -144,7 +169,7 @@ Item {
                     Layout.fillHeight: true
                     currentIndex: root.subTab
 
-                    // TAB 0: Recipe Profit Leaderboard
+                    // TAB 0: Visual APEX Recipe Net-Profit Leaderboard
                     Item {
                         ColumnLayout {
                             anchors.fill: parent
@@ -155,16 +180,16 @@ Item {
                                 Layout.fillWidth: true
                                 implicitHeight: 20
                                 spacing: 8
-                                Label { Layout.preferredWidth: 46; text: qsTr("Bld"); font.pixelSize: 10; color: theme.muted }
-                                Label { Layout.preferredWidth: 46; text: qsTr("Out"); font.pixelSize: 10; color: theme.muted }
+                                Label { Layout.preferredWidth: 34; text: qsTr("Bld"); font.pixelSize: 10; color: theme.muted }
+                                Label { Layout.preferredWidth: 38; text: qsTr("Tier"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
                                 Label { Layout.fillWidth: true; text: qsTr("Recipe"); font.pixelSize: 10; color: theme.muted }
-                                Label { Layout.preferredWidth: 44; text: qsTr("Area"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 52; text: qsTr("Hrs"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 64; text: qsTr("Bat/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 86; text: qsTr("Rev/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 86; text: qsTr("Inputs/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 90; text: qsTr("Gross/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 84; text: qsTr("Profit/Area"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 38; text: qsTr("Area"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 46; text: qsTr("Time"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 74; text: qsTr("Rev/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 74; text: qsTr("Inputs/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 72; text: qsTr("WF+Rep"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 80; text: qsTr("Net/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 76; text: qsTr("Net/Area"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                             }
                             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
 
@@ -178,7 +203,7 @@ Item {
                                     required property int index
                                     required property var modelData
                                     width: ListView.view.width
-                                    height: 23
+                                    height: 36
                                     color: index % 2 === 1 ? theme.rowAlt : "transparent"
 
                                     Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
@@ -186,22 +211,43 @@ Item {
                                     RowLayout {
                                         anchors.fill: parent
                                         spacing: 8
-                                        Item { Layout.preferredWidth: 46; implicitHeight: 17; TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.building; category: "building" } }
-                                        Item { Layout.preferredWidth: 46; implicitHeight: 17; TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.output } }
-                                        Label { Layout.fillWidth: true; text: modelData.recipe; font.pixelSize: 11; elide: Text.ElideRight }
-                                        Label { Layout.preferredWidth: 44; text: String(modelData.area); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 52; text: root.fmtDec(modelData.hours, 1) + "h"; font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 64; text: root.fmtDec(modelData.batchesPerDay, 2); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 86; text: root.fmtInt(modelData.revPerDay); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 86; text: root.fmtInt(modelData.costPerDay); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                        Item {
+                                            Layout.preferredWidth: 34
+                                            implicitHeight: 28
+                                            TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.building; category: "building"; tileSize: 28 }
+                                        }
                                         Label {
-                                            Layout.preferredWidth: 90
+                                            Layout.preferredWidth: 38
+                                            text: modelData.tier
+                                            font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter
+                                            color: modelData.tier === "PIO" ? theme.green
+                                                 : (modelData.tier === "SET" ? theme.cyan : theme.muted)
+                                        }
+                                        // Authentic PrUn square item recipe row!
+                                        Item {
+                                            Layout.fillWidth: true
+                                            implicitHeight: 28
+                                            clip: true
+                                            RecipeChips {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                inputs: modelData.inputs || []
+                                                outputs: modelData.outputs || []
+                                                tileSize: 28
+                                            }
+                                        }
+                                        Label { Layout.preferredWidth: 38; text: String(modelData.area); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                        Label { Layout.preferredWidth: 46; text: root.fmtDec(modelData.hours, 1) + "h"; font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                        Label { Layout.preferredWidth: 74; text: root.fmtInt(modelData.revPerDay); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
+                                        Label { Layout.preferredWidth: 74; text: root.fmtInt(modelData.costPerDay); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                        Label { Layout.preferredWidth: 72; text: root.fmtInt(Number(modelData.wfCostPerDay || 0) + Number(modelData.repairPerDay || 0)); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                        Label {
+                                            Layout.preferredWidth: 80
                                             text: root.fmtInt(modelData.profitPerDay)
                                             font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignRight
                                             color: Number(modelData.profitPerDay) >= 0 ? theme.green : theme.red
                                         }
                                         Label {
-                                            Layout.preferredWidth: 84
+                                            Layout.preferredWidth: 76
                                             text: root.fmtDec(modelData.profitPerArea, 1)
                                             font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignRight
                                             color: Number(modelData.profitPerArea) >= 0 ? theme.accent : theme.red
@@ -223,15 +269,15 @@ Item {
                                 Layout.fillWidth: true
                                 implicitHeight: 20
                                 spacing: 8
-                                Label { Layout.preferredWidth: 46; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
+                                Label { Layout.preferredWidth: 34; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
                                 Label { Layout.preferredWidth: 170; text: qsTr("Name"); font.pixelSize: 10; color: theme.muted }
                                 Label { Layout.fillWidth: true; text: qsTr("Category"); font.pixelSize: 10; color: theme.muted }
-                                Label { Layout.preferredWidth: 84; text: qsTr("Ask"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 84; text: qsTr("Bid"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 84; text: qsTr("Avg"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 64; text: qsTr("Spread"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 80; text: qsTr("Supply"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 80; text: qsTr("Demand"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 80; text: qsTr("Ask"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 80; text: qsTr("Bid"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 80; text: qsTr("Avg"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 60; text: qsTr("Spread"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 76; text: qsTr("Supply"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 76; text: qsTr("Demand"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                             }
                             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
 
@@ -245,7 +291,7 @@ Item {
                                     required property int index
                                     required property var modelData
                                     width: ListView.view.width
-                                    height: 23
+                                    height: 28
                                     color: index % 2 === 1 ? theme.rowAlt : "transparent"
 
                                     Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
@@ -253,15 +299,15 @@ Item {
                                     RowLayout {
                                         anchors.fill: parent
                                         spacing: 8
-                                        Item { Layout.preferredWidth: 46; implicitHeight: 17; TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; category: modelData.category } }
+                                        Item { Layout.preferredWidth: 34; implicitHeight: 24; TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; category: modelData.category; tileSize: 24 } }
                                         Label { Layout.preferredWidth: 170; text: modelData.name; font.pixelSize: 11; elide: Text.ElideRight }
                                         Label { Layout.fillWidth: true; text: modelData.category; font.pixelSize: 10; color: theme.muted; elide: Text.ElideRight }
-                                        Label { Layout.preferredWidth: 84; text: Number(modelData.ask) > 0 ? root.fmtDec(modelData.ask, 1) : "—"; font.pixelSize: 11; color: theme.red; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 84; text: Number(modelData.bid) > 0 ? root.fmtDec(modelData.bid, 1) : "—"; font.pixelSize: 11; color: theme.green; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 84; text: Number(modelData.avg) > 0 ? root.fmtDec(modelData.avg, 1) : "—"; font.pixelSize: 11; color: theme.accent; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 64; text: root.fmtDec(modelData.spreadPct, 1) + "%"; font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 80; text: root.fmtInt(modelData.supply); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 80; text: root.fmtInt(modelData.demand); font.pixelSize: 11; color: theme.cyan; horizontalAlignment: Text.AlignRight }
+                                        Label { Layout.preferredWidth: 80; text: Number(modelData.ask) > 0 ? root.fmtDec(modelData.ask, 1) : "—"; font.pixelSize: 11; color: theme.red; horizontalAlignment: Text.AlignRight }
+                                        Label { Layout.preferredWidth: 80; text: Number(modelData.bid) > 0 ? root.fmtDec(modelData.bid, 1) : "—"; font.pixelSize: 11; color: theme.green; horizontalAlignment: Text.AlignRight }
+                                        Label { Layout.preferredWidth: 80; text: Number(modelData.avg) > 0 ? root.fmtDec(modelData.avg, 1) : "—"; font.pixelSize: 11; color: theme.accent; horizontalAlignment: Text.AlignRight }
+                                        Label { Layout.preferredWidth: 60; text: root.fmtDec(modelData.spreadPct, 1) + "%"; font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                        Label { Layout.preferredWidth: 76; text: root.fmtInt(modelData.supply); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
+                                        Label { Layout.preferredWidth: 76; text: root.fmtInt(modelData.demand); font.pixelSize: 11; color: theme.cyan; horizontalAlignment: Text.AlignRight }
                                     }
                                 }
                             }

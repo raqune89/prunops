@@ -89,7 +89,7 @@ Item {
                             Layout.fillWidth: true
                             implicitHeight: 20
                             spacing: 6
-                            Label { Layout.preferredWidth: 46; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
+                            Label { Layout.preferredWidth: 34; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
                             Label { Layout.preferredWidth: 60; text: qsTr("Stock"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                             Label { Layout.preferredWidth: 56; text: qsTr("Burn/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                             Label { Layout.preferredWidth: 54; text: qsTr("Days"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
@@ -105,7 +105,7 @@ Item {
                                 required property int index
                                 required property var modelData
                                 Layout.fillWidth: true
-                                implicitHeight: 23
+                                implicitHeight: 28
                                 color: index % 2 === 1 ? theme.rowAlt : "transparent"
 
                                 Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
@@ -114,9 +114,9 @@ Item {
                                     anchors.fill: parent
                                     spacing: 6
                                     Item {
-                                        Layout.preferredWidth: 46
-                                        implicitHeight: 17
-                                        TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker }
+                                        Layout.preferredWidth: 34
+                                        implicitHeight: 24
+                                        TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; tileSize: 24 }
                                     }
                                     Label { Layout.preferredWidth: 60; text: root.fmtInt(modelData.stock); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
                                     Label { Layout.preferredWidth: 56; text: root.fmtDec(modelData.dailyBurn, 1); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
@@ -355,7 +355,7 @@ Item {
                             required property int index
                             required property var modelData
                             Layout.fillWidth: true
-                            implicitHeight: 23
+                            implicitHeight: 28
                             color: index % 2 === 1 ? theme.rowAlt : "transparent"
 
                             Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
@@ -364,9 +364,9 @@ Item {
                                 anchors.fill: parent
                                 spacing: 10
                                 Item {
-                                    Layout.preferredWidth: 46
-                                    implicitHeight: 17
-                                    TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker }
+                                    Layout.preferredWidth: 34
+                                    implicitHeight: 24
+                                    TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; tileSize: 24 }
                                 }
                                 Label { Layout.preferredWidth: 56; text: root.fmtInt(modelData.qty); font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignRight }
                                 Label { Layout.preferredWidth: 68; text: "@ " + root.fmtDec(modelData.price, 1); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }

@@ -26,7 +26,8 @@ bool isCliInvocation(int argc, char *argv[]) {
         const QString arg = QString::fromLocal8Bit(argv[i]);
         if (arg == QStringLiteral("--help") || arg == QStringLiteral("-h")
             || arg == QStringLiteral("--version") || arg == QStringLiteral("-v")
-            || arg == QStringLiteral("--status") || arg == QStringLiteral("--sim"))
+            || arg == QStringLiteral("--status") || arg == QStringLiteral("--sim")
+            || arg == QStringLiteral("--advise"))
             return true;
     }
     return false;
@@ -48,7 +49,8 @@ int runCli(int argc, char *argv[]) {
             << "  prunops                 Launch the APEX desktop GUI\n"
             << "  prunops --status        Print cached company KPIs and active plans\n"
             << "  prunops --sim           Print simulation summary for all saved base plans\n"
-            << "  prunops --json          Output --status or --sim as JSON\n"
+            << "  prunops --advise        Analyze live game-state and suggest prioritized goals\n"
+            << "  prunops --json          Output --status, --sim, or --advise as JSON\n"
             << "  prunops --version       Print version\n";
         return 0;
     }
@@ -59,6 +61,24 @@ int runCli(int argc, char *argv[]) {
 
     const bool asJson = args.contains(QStringLiteral("--json"));
     Backend backend({}, {}, false);
+
+    if (args.contains(QStringLiteral("--advise"))) {
+        backend.refreshGoalSuggestions();
+        if (asJson) {
+            QJsonObject root;
+            root[QStringLiteral("company")] = backend.companyLabel();
+            root[QStringLiteral("suggestions")] = QJsonArray::fromVariantList(backend.suggestedGoals());
+            out << QJsonDocument(root).toJson(QJsonDocument::Indented);
+            return 0;
+        }
+        out << "PrUn Ops Goal Advisor — " << backend.companyLabel() << " (" << backend.exchange() << ")\n";
+        for (const QVariant &v : backend.suggestedGoals()) {
+            const QVariantMap m = v.toMap();
+            out << "  [" << m.value("severity").toString() << "] " << m.value("title").toString() << "\n"
+                << "           " << m.value("rationale").toString() << "\n";
+        }
+        return 0;
+    }
 
     if (args.contains(QStringLiteral("--sim"))) {
         if (asJson) {

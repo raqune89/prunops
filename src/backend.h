@@ -1,5 +1,6 @@
 #pragma once
 
+#include "advisor.h"
 #include "fioclient.h"
 #include "galaxyindex.h"
 #include "models.h"
@@ -21,6 +22,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString syncStatus READ syncStatus NOTIFY syncChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY syncChanged)
     Q_PROPERTY(QString companyLabel READ companyLabel NOTIFY dataChanged)
+    Q_PROPERTY(QString currencyCode READ currencyCode NOTIFY settingsChanged)
     Q_PROPERTY(QString exchange READ exchange WRITE setExchange NOTIFY settingsChanged)
     Q_PROPERTY(QString buyMode READ buyMode WRITE setBuyMode NOTIFY settingsChanged)
     Q_PROPERTY(QString sellMode READ sellMode WRITE setSellMode NOTIFY settingsChanged)
@@ -52,6 +54,7 @@ class Backend : public QObject {
     // Empire & Goals (View 3)
     Q_PROPERTY(QVariantMap empireSummary READ empireSummary NOTIFY plansChanged)
     Q_PROPERTY(QVariantList goalsList READ goalsList NOTIFY goalsChanged)
+    Q_PROPERTY(QVariantList suggestedGoals READ suggestedGoals NOTIFY goalsChanged)
     Q_PROPERTY(QVariantList metricsList READ metricsList NOTIFY metricsChanged)
 
     // Galaxy Planet Finder (View 4)
@@ -72,6 +75,7 @@ public:
     QString syncStatus() const;
     QString lastError() const { return m_fio.lastError(); }
     QString companyLabel() const;
+    QString currencyCode() const;
     QString exchange() const { return m_settings.exchange; }
     QString buyMode() const { return m_settings.buyMode; }
     QString sellMode() const { return m_settings.sellMode; }
@@ -100,6 +104,7 @@ public:
 
     QVariantMap empireSummary() const { return m_empireSummary; }
     QVariantList goalsList() const { return m_goalsList; }
+    QVariantList suggestedGoals() const { return m_suggestedGoals; }
     QVariantList metricsList() const { return m_metricsList; }
 
     int galaxyPlanetCount() const { return m_galaxy.planetCount(); }
@@ -134,6 +139,7 @@ public:
     Q_INVOKABLE void createPlan(const QString &name, const QString &planetId);
     Q_INVOKABLE void cloneSelectedPlan();
     Q_INVOKABLE void importLiveBaseAsPlan(const QString &planetId = {});
+    Q_INVOKABLE void importAllLiveBases();
     Q_INVOKABLE void deleteSelectedPlan();
     Q_INVOKABLE void setPlanMeta(const QString &name, const QString &planetId, int areaLimit,
                                  bool activeInEmpire, const QString &cogcProgram, double corpBonusPct,
@@ -150,8 +156,15 @@ public:
     // Goals & Daily Metrics actions
     Q_INVOKABLE void addGoal(const QString &phase, const QString &title, const QString &type,
                              double target, double current, bool autoLink, const QString &notes);
+    Q_INVOKABLE void updateGoal(int index, const QString &phase, const QString &title, const QString &type,
+                                double target, double current, bool autoLink, const QString &status,
+                                const QString &notes);
+    Q_INVOKABLE void adjustGoalCurrent(int index, double delta);
     Q_INVOKABLE void cycleGoalStatus(int index);
     Q_INVOKABLE void deleteGoal(int index);
+    Q_INVOKABLE void refreshGoalSuggestions();
+    Q_INVOKABLE void acceptSuggestedGoal(int index);
+    Q_INVOKABLE void acceptAllSuggestedGoals();
     Q_INVOKABLE void logTodaySnapshot(const QString &notes = {});
     Q_INVOKABLE void deleteMetric(int index);
 
@@ -162,6 +175,7 @@ public:
 
     // Market & Recipes Explorer actions
     Q_INVOKABLE void filterExplorer(const QString &query, const QString &buildingFilter,
+                                    const QString &tierFilter = {}, bool hideIlliquid = true,
                                     double customEfficiencyPct = 100.0);
 
     // Direct access for CLI & tests
@@ -228,6 +242,8 @@ private:
     QVariantMap m_empireSummary;
 
     QVariantList m_goalsList;
+    QVector<prun::SuggestedGoal> m_rawSuggestions;
+    QVariantList m_suggestedGoals;
     QVariantList m_metricsList;
 
     prun::PlanetFilter m_lastPlanetFilter;
@@ -235,6 +251,8 @@ private:
 
     QString m_explorerQuery;
     QString m_explorerBuildingFilter;
+    QString m_explorerTierFilter;
+    bool m_explorerHideIlliquid = true;
     double m_explorerEffPct = 100.0;
     QVariantList m_recipeLeaderboard;
     QVariantList m_marketList;

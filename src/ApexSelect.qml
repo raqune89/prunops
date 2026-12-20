@@ -22,7 +22,7 @@ ComboBox {
 
     contentItem: Label {
         leftPadding: 6
-        rightPadding: box.indicator.width + 6
+        rightPadding: box.indicator.width + 4
         text: box.displayText
         font.pixelSize: 11
         color: "#ececec"
@@ -34,14 +34,39 @@ ComboBox {
         x: box.width - width - 5
         y: (box.availableHeight - height) / 2
         text: "▾"
-        font.pixelSize: 10
+        font.pixelSize: 9
         color: theme.accent
+    }
+
+    // Compact APEX dropdown row delegate (overrides Material's huge 48px touch rows)
+    delegate: ItemDelegate {
+        id: del
+        required property var modelData
+        required property int index
+        width: box.popup.width - 2
+        height: 22
+        padding: 0
+        leftPadding: 6
+        rightPadding: 6
+        highlighted: box.highlightedIndex === index
+
+        background: Rectangle {
+            color: del.highlighted ? "#332a17" : (del.hovered ? "#2e3238" : theme.surface)
+        }
+
+        contentItem: Label {
+            text: box.textRole ? (del.modelData[box.textRole] !== undefined ? del.modelData[box.textRole] : del.modelData) : del.modelData
+            font.pixelSize: 11
+            color: del.highlighted ? theme.accent : theme.foreground
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
     }
 
     popup: Popup {
         y: box.height
-        width: box.width
-        implicitHeight: Math.min(260, contentItem.implicitHeight + 2)
+        width: Math.max(box.width, 76)
+        implicitHeight: Math.min(240, contentItem.implicitHeight + 2)
         padding: 1
         background: Rectangle {
             color: theme.surface

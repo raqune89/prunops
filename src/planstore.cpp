@@ -165,6 +165,8 @@ QVector<BasePlan> PlanStore::loadPlans() const {
     bool ok = false;
     const QJsonDocument doc = readJsonFile(path, &ok);
     if (!ok || !doc.isArray()) {
+        // Seed starter example plans only on first run; syncNow() will auto-import
+        // the user's real live bases from FIO once connected.
         const auto seeded = defaultPlans();
         savePlans(seeded);
         return seeded;
@@ -263,14 +265,8 @@ bool PlanStore::savePlans(const QVector<BasePlan> &plans) const {
 
 QVector<GoalItem> PlanStore::defaultGoals() {
     return {
-        {QStringLiteral("G1"), QStringLiteral("Phase 1"), QStringLiteral("Build Wave 1 (+1 HB1, +2 FRM)"), QStringLiteral("Area"), 207, 137, true, QStringLiteral("In Progress"), QStringLiteral("Harmonia expansion")},
-        {QStringLiteral("G2"), QStringLiteral("Phase 1"), QStringLiteral("Save for Wave 2 (+1 HB1, +2 FRM)"), QStringLiteral("AIC"), 118000, 56867, true, QStringLiteral("In Progress"), QStringLiteral("Auto-linked to spendable AIC")},
-        {QStringLiteral("G3"), QStringLiteral("Phase 1"), QStringLiteral("Hit 30k AIC/day Cashflow"), QStringLiteral("AIC/d"), 30000, 12736, true, QStringLiteral("Not Started"), QStringLiteral("Tracked from active plans")},
-        {QStringLiteral("G4"), QStringLiteral("Phase 1"), QStringLiteral("Fill Harmonia to 450/500 Area"), QStringLiteral("Area"), 450, 137, true, QStringLiteral("Not Started"), QStringLiteral("Keep HB1 ratios tight")},
-        {QStringLiteral("G5"), QStringLiteral("Phase 1"), QStringLiteral("Activate 1st Agri Expert"), QStringLiteral("Expert"), 1, 0, false, QStringLiteral("In Progress"), QStringLiteral("Check EXP ZV-896b")},
-        {QStringLiteral("G6"), QStringLiteral("Phase 2"), QStringLiteral("Base #2 War Chest (250k AIC)"), QStringLiteral("AIC"), 250000, 56867, true, QStringLiteral("Not Started"), QStringLiteral("Liquid AIC target")},
-        {QStringLiteral("G7"), QStringLiteral("Phase 2"), QStringLiteral("Join Corp / Decide Free vs PRO"), QStringLiteral("Milestone"), 1, 0, false, QStringLiteral("Not Started"), QStringLiteral("Revisit in 2-4 weeks")},
-        {QStringLiteral("G8"), QStringLiteral("Phase 3"), QStringLiteral("Settle Base #2 (2nd Permit)"), QStringLiteral("Bases"), 2, 1, false, QStringLiteral("Not Started"), QStringLiteral("Scout with Planet Finder")}
+        {QStringLiteral("G1"), QStringLiteral("Phase 0"), QStringLiteral("Connect FIO & Sync Live Data (Press R)"), QStringLiteral("Milestone"), 1, 0, false, QStringLiteral("In Progress"), QStringLiteral("Open SET to enter your FIO username & read-only API key")},
+        {QStringLiteral("G2"), QStringLiteral("Phase 1"), QStringLiteral("Run Goal Advisor (Click SUGGEST GOALS)"), QStringLiteral("Milestone"), 1, 0, false, QStringLiteral("Not Started"), QStringLiteral("Generates personalized goals from your live bases & burn rates")}
     };
 }
 
@@ -321,9 +317,7 @@ bool PlanStore::saveGoals(const QVector<GoalItem> &goals) const {
 }
 
 QVector<DailyMetric> PlanStore::defaultMetrics() {
-    return {
-        {QStringLiteral("2026-12-20"), 56882.0, 806544.0, 12736.0, 137, 200, 100.0, QStringLiteral("Agriculture"), QStringLiteral("100% sat live; Wave 1 in transit")}
-    };
+    return {};
 }
 
 QVector<DailyMetric> PlanStore::loadMetrics() const {
