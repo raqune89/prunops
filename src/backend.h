@@ -38,6 +38,10 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList storageList READ storageList NOTIFY dataChanged)
     Q_PROPERTY(QVariantList haulItems READ haulItems NOTIFY haulChanged)
     Q_PROPERTY(QVariantMap haulSummary READ haulSummary NOTIFY haulChanged)
+    Q_PROPERTY(QVariantList shoppingItems READ shoppingItems NOTIFY haulChanged)
+    Q_PROPERTY(QVariantMap tripSummary READ tripSummary NOTIFY haulChanged)
+    Q_PROPERTY(QStringList availableTickers READ availableTickers NOTIFY dataChanged)
+    Q_PROPERTY(QString lastActionNotice READ lastActionNotice NOTIFY actionNoticeChanged)
 
     // Base Planner (View 2)
     Q_PROPERTY(QVariantList plansList READ plansList NOTIFY plansChanged)
@@ -92,6 +96,10 @@ public:
     QVariantList storageList() const { return m_storageList; }
     QVariantList haulItems() const { return m_haulItems; }
     QVariantMap haulSummary() const { return m_haulSummary; }
+    QVariantList shoppingItems() const { return m_shoppingItems; }
+    QVariantMap tripSummary() const { return m_tripSummary; }
+    QStringList availableTickers() const { return m_availableTickers; }
+    QString lastActionNotice() const { return m_lastActionNotice; }
 
     QVariantList plansList() const { return m_plansList; }
     int selectedPlanIndex() const { return m_selectedPlanIndex; }
@@ -134,11 +142,24 @@ public:
                                   double shipWeightCap, double shipVolumeCap,
                                   double roundTripSf, double roundTripFf);
 
-    // Haul Calculator actions
+    // Haul & Shopping Trip Calculator actions
     Q_INVOKABLE void addHaulItem(const QString &ticker, double qty);
     Q_INVOKABLE void updateHaulItem(int index, double qty);
     Q_INVOKABLE void removeHaulItem(int index);
+    Q_INVOKABLE void clearHaul();
     Q_INVOKABLE void packSurplusIntoHaul();
+
+    Q_INVOKABLE void addShoppingItem(const QString &ticker, double qty,
+                                     const QString &source = QStringLiteral("MANUAL"), int priority = 2);
+    Q_INVOKABLE void setShoppingItemQty(int index, double qty);
+    Q_INVOKABLE void adjustShoppingItemQty(int index, double delta);
+    Q_INVOKABLE void removeShoppingItem(int index);
+    Q_INVOKABLE void clearShoppingList();
+    Q_INVOKABLE void addBurnRestockToShopping();
+    Q_INVOKABLE void addPlanBuildToShopping();
+    Q_INVOKABLE void addBaseFuelToShopping(int targetFf = 200, int targetSf = 500);
+    Q_INVOKABLE void fitShoppingToBudgetAndHold();
+    Q_INVOKABLE void clearActionNotice();
 
     // Base Planner actions
     Q_INVOKABLE void createPlan(const QString &name, const QString &planetId);
@@ -197,6 +218,7 @@ signals:
     void settingsChanged();
     void dataChanged();
     void haulChanged();
+    void actionNoticeChanged();
     void plansChanged();
     void goalsChanged();
     void metricsChanged();
@@ -230,6 +252,7 @@ private:
     QVector<prun::GoalItem> m_goals;
     QVector<prun::DailyMetric> m_metrics;
     QVector<prun::HaulItem> m_haul;
+    QVector<prun::ShoppingItem> m_shopping;
     int m_selectedPlanIndex = 0;
     bool m_subtractInventory = true;
     bool m_diffAgainstLiveBase = true;
@@ -242,6 +265,12 @@ private:
     QVariantList m_storageList;
     QVariantList m_haulItems;
     QVariantMap m_haulSummary;
+    QVariantList m_shoppingItems;
+    QVariantMap m_tripSummary;
+    QStringList m_availableTickers;
+    QString m_lastActionNotice;
+
+    void setActionNotice(const QString &msg);
 
     QVariantList m_plansList;
     QVariantMap m_activePlanMap;

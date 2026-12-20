@@ -8,8 +8,15 @@ Item {
     property var items: []          // Array of { ticker, name, area } or strings
     property string placeholderText: qsTr("Type building...")
     property string selectedValue: ""
+    property alias text: input.text
     property bool allowClear: true
     signal picked(string value)
+
+    function clear() {
+        input.text = ""
+        root.selectedValue = ""
+        suggestPopup.close()
+    }
 
     implicitWidth: 180
     implicitHeight: 22

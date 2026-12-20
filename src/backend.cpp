@@ -5,6 +5,7 @@
 #include <QUuid>
 #include <QtMath>
 #include <algorithm>
+#include <numeric>
 
 using namespace prun;
 
@@ -34,6 +35,7 @@ Backend::Backend(const QString &dataDir, const QString &envImportPath, bool auto
     m_goals = m_store.loadGoals();
     m_metrics = m_store.loadMetrics();
     m_haul = m_store.loadHaul();
+    m_shopping = m_store.loadShopping();
 
     connect(&m_fio, &FioClient::syncStateChanged, this, &Backend::syncChanged);
     connect(&m_fio, &FioClient::cacheUpdated, this, &Backend::reloadFromCache);
@@ -198,6 +200,8 @@ void Backend::reloadFromCache() {
 }
 
 void Backend::recomputeAll() {
+    m_availableTickers = m_gameData.materialsByTicker.keys();
+    std::sort(m_availableTickers.begin(), m_availableTickers.end());
     recomputePlans();
     recomputeDashboard();
     recomputeHaul();
@@ -865,6 +869,186 @@ void Backend::recomputeHaul() {
         {QStringLiteral("fuelCost"), fuelCost},
         {QStringLiteral("fuelPct"), totalVal > 0.0 ? (fuelCost / totalVal) * 100.0 : 0.0}
     };
+
+    // Return Shopping List & Round-Trip Budget/Hold Feasibility
+    const double startCash = m_kpis.value(QStringLiteral("spendableAic")).toDouble();
+    const double cxBuyingPower = startCash + totalVal;
+
+    // Sort indices by priority (0=Fuel/Urgent -> 1=Restock -> 2=Build/Import/Manual) for cumulative fit check
+    QVector<int> order(m_shopping.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+        return m_shopping[a].priority < m_shopping[b].priority;
+    });
+
+    double shopCost = 0.0;
+    double shopW = 0.0;
+    double shopV = 0.0;
+    bool hasUrgentShop = false;
+
+    double remCash = cxBuyingPower;
+    double remW = m_settings.shipWeightCap;
+    double remV = m_settings.shipVolumeCap;
+
+    QHash<int, QString> fitStatusByIdx;
+    QHash<int, int> fitQtyByIdx;
+    for (int idx : order) {
+        const auto &s = m_shopping[idx];
+        const double unitPrice = m_gameData.priceFor(s.ticker, m_settings.exchange, m_settings.buyMode);
+        const auto mIt = m_gameData.materialsByTicker.constFind(s.ticker);
+        const double unitW = mIt != m_gameData.materialsByTicker.constEnd() ? mIt->weight : 0.0;
+        const double unitV = mIt != m_gameData.materialsByTicker.constEnd() ? mIt->volume : 0.0;
+        const int want = static_cast<int>(std::floor(s.qty));
+        const int byCash = unitPrice > 0.0 ? std::max(0, static_cast<int>(std::floor(remCash / unitPrice))) : want;
+        const int byW = unitW > 0.0 ? std::max(0, static_cast<int>(std::floor(remW / unitW))) : want;
+        const int byV = unitV > 0.0 ? std::max(0, static_cast<int>(std::floor(remV / unitV))) : want;
+        const int maxHold = std::min(byW, byV);
+        const int canTake = std::min({want, byCash, maxHold});
+        fitQtyByIdx[idx] = canTake;
+
+        if (canTake >= want) {
+            fitStatusByIdx[idx] = QStringLiteral("OK");
+        } else if (byCash < want && byCash <= maxHold) {
+            fitStatusByIdx[idx] = QStringLiteral("OVER CASH");
+        } else {
+            fitStatusByIdx[idx] = QStringLiteral("OVER HOLD");
+        }
+
+        remCash = std::max(0.0, remCash - canTake * unitPrice);
+        remW = std::max(0.0, remW - canTake * unitW);
+        remV = std::max(0.0, remV - canTake * unitV);
+    }
+
+    m_shoppingItems.clear();
+    for (int i = 0; i < m_shopping.size(); ++i) {
+        const auto &s = m_shopping[i];
+        const double unitPrice = m_gameData.priceFor(s.ticker, m_settings.exchange, m_settings.buyMode);
+        const auto mIt = m_gameData.materialsByTicker.constFind(s.ticker);
+        const double unitW = mIt != m_gameData.materialsByTicker.constEnd() ? mIt->weight : 0.0;
+        const double unitV = mIt != m_gameData.materialsByTicker.constEnd() ? mIt->volume : 0.0;
+        const double lineCost = s.qty * unitPrice;
+        const double lineW = s.qty * unitW;
+        const double lineV = s.qty * unitV;
+        shopCost += lineCost;
+        shopW += lineW;
+        shopV += lineV;
+        if (s.priority <= 1)
+            hasUrgentShop = true;
+
+        m_shoppingItems.append(QVariantMap{
+            {QStringLiteral("index"), i},
+            {QStringLiteral("ticker"), s.ticker},
+            {QStringLiteral("qty"), s.qty},
+            {QStringLiteral("source"), s.source},
+            {QStringLiteral("priority"), s.priority},
+            {QStringLiteral("unitPrice"), unitPrice},
+            {QStringLiteral("cost"), lineCost},
+            {QStringLiteral("weight"), lineW},
+            {QStringLiteral("volume"), lineV},
+            {QStringLiteral("fitStatus"), fitStatusByIdx.value(i, QStringLiteral("OK"))},
+            {QStringLiteral("maxFit"), fitQtyByIdx.value(i, static_cast<int>(s.qty))}
+        });
+    }
+
+    const double inHoldPct = std::max(
+        m_settings.shipWeightCap > 0.0 ? (shopW / m_settings.shipWeightCap) * 100.0 : 0.0,
+        m_settings.shipVolumeCap > 0.0 ? (shopV / m_settings.shipVolumeCap) * 100.0 : 0.0);
+    const double cashAfterShop = cxBuyingPower - shopCost;
+    const double roundTripValue = totalVal + shopCost;
+    const double fuelPctOfTrip = roundTripValue > 0.0 ? (fuelCost / roundTripValue) * 100.0 : 0.0;
+    const double netCashFlow = totalVal - shopCost - fuelCost;
+    const double freeWeightIn = std::max(0.0, m_settings.shipWeightCap - shopW);
+    const double freeVolumeIn = std::max(0.0, m_settings.shipVolumeCap - shopV);
+    const double extraAffordable = std::max(0.0, cashAfterShop);
+
+    QString verdict;
+    QString verdictTone = QStringLiteral("muted"); // green, yellow, red, cyan, muted
+    QString verdictDetail;
+    const QString cur = currencyCode();
+
+    if (totalVal <= 0.0 && shopCost <= 0.0) {
+        verdict = QStringLiteral("EMPTY");
+        verdictDetail = QStringLiteral("Add exports or shopping items");
+    } else if (holdPct > 100.0 || inHoldPct > 100.0) {
+        verdict = QStringLiteral("OVER HOLD");
+        verdictTone = QStringLiteral("red");
+        verdictDetail = QStringLiteral("Over %1t/%2m³ — click FIT")
+                            .arg(m_settings.shipWeightCap, 0, 'f', 0)
+                            .arg(m_settings.shipVolumeCap, 0, 'f', 0);
+    } else if (cashAfterShop < -0.5) {
+        verdict = QStringLiteral("OVER BUDGET");
+        verdictTone = QStringLiteral("red");
+        verdictDetail = QStringLiteral("Short %1 %2 — click FIT")
+                            .arg(static_cast<qint64>(qCeil(-cashAfterShop)))
+                            .arg(cur);
+    } else if (totalVal > 0.0 && shopCost > 0.0) {
+        if (fuelPctOfTrip <= 10.0) {
+            verdict = QStringLiteral("WORTH IT");
+            verdictTone = QStringLiteral("green");
+            verdictDetail = QStringLiteral("Fuel %1% of round-trip value").arg(fuelPctOfTrip, 0, 'f', 1);
+        } else if (fuelPctOfTrip <= 20.0) {
+            verdict = QStringLiteral("OK TRIP");
+            verdictTone = QStringLiteral("yellow");
+            verdictDetail = QStringLiteral("Fuel %1% of round-trip value").arg(fuelPctOfTrip, 0, 'f', 1);
+        } else {
+            verdict = QStringLiteral("SMALL TRIP");
+            verdictTone = QStringLiteral("red");
+            verdictDetail = QStringLiteral("Fuel %1% — add more cargo").arg(fuelPctOfTrip, 0, 'f', 1);
+        }
+    } else if (totalVal > 0.0) {
+        if (fuelPctOfTrip <= 10.0) {
+            verdict = QStringLiteral("WORTH IT");
+            verdictTone = QStringLiteral("green");
+            verdictDetail = QStringLiteral("Fuel %1% of sales").arg(fuelPctOfTrip, 0, 'f', 1);
+        } else if (fuelPctOfTrip <= 18.0) {
+            verdict = QStringLiteral("OK HAUL");
+            verdictTone = QStringLiteral("yellow");
+            verdictDetail = QStringLiteral("Fuel %1% — add return shop").arg(fuelPctOfTrip, 0, 'f', 1);
+        } else {
+            verdict = QStringLiteral("WAIT / SMALL");
+            verdictTone = QStringLiteral("red");
+            verdictDetail = QStringLiteral("Fuel %1% — wait or add shop").arg(fuelPctOfTrip, 0, 'f', 1);
+        }
+    } else {
+        if (hasUrgentShop || fuelPctOfTrip <= 15.0) {
+            verdict = QStringLiteral("RESTOCK RUN");
+            verdictTone = QStringLiteral("cyan");
+            verdictDetail = QStringLiteral("Supply run · Fuel %1%").arg(fuelPctOfTrip, 0, 'f', 1);
+        } else {
+            verdict = QStringLiteral("LOW VALUE");
+            verdictTone = QStringLiteral("yellow");
+            verdictDetail = QStringLiteral("Fuel %1% — pack exports too").arg(fuelPctOfTrip, 0, 'f', 1);
+        }
+    }
+
+    m_tripSummary = {
+        {QStringLiteral("startCash"), startCash},
+        {QStringLiteral("sellRevenue"), totalVal},
+        {QStringLiteral("cxBuyingPower"), cxBuyingPower},
+        {QStringLiteral("shopCost"), shopCost},
+        {QStringLiteral("cashAfterShop"), cashAfterShop},
+        {QStringLiteral("extraAffordable"), extraAffordable},
+        {QStringLiteral("fuelCost"), fuelCost},
+        {QStringLiteral("netCashFlow"), netCashFlow},
+        {QStringLiteral("roundTripValue"), roundTripValue},
+        {QStringLiteral("fuelPctOfTrip"), fuelPctOfTrip},
+        {QStringLiteral("outWeight"), totalW},
+        {QStringLiteral("outVolume"), totalV},
+        {QStringLiteral("outHoldPct"), holdPct},
+        {QStringLiteral("inWeight"), shopW},
+        {QStringLiteral("inVolume"), shopV},
+        {QStringLiteral("inHoldPct"), inHoldPct},
+        {QStringLiteral("freeWeightIn"), freeWeightIn},
+        {QStringLiteral("freeVolumeIn"), freeVolumeIn},
+        {QStringLiteral("shipWeightCap"), m_settings.shipWeightCap},
+        {QStringLiteral("shipVolumeCap"), m_settings.shipVolumeCap},
+        {QStringLiteral("shopCount"), static_cast<int>(m_shopping.size())},
+        {QStringLiteral("outCount"), static_cast<int>(m_haul.size())},
+        {QStringLiteral("verdict"), verdict},
+        {QStringLiteral("verdictTone"), verdictTone},
+        {QStringLiteral("verdictDetail"), verdictDetail}
+    };
+
     emit haulChanged();
 }
 
@@ -1229,19 +1413,45 @@ void Backend::saveSettings(const QString &username, const QString &apiKey, const
     recomputeAll();
 }
 
+void Backend::setActionNotice(const QString &msg) {
+    m_lastActionNotice = msg;
+    emit actionNoticeChanged();
+}
+
+void Backend::clearActionNotice() {
+    if (!m_lastActionNotice.isEmpty()) {
+        m_lastActionNotice.clear();
+        emit actionNoticeChanged();
+    }
+}
+
 void Backend::addHaulItem(const QString &ticker, double qty) {
     const QString t = ticker.trimmed().toUpper();
     if (t.isEmpty() || qty <= 0.0)
         return;
+    for (auto &h : m_haul) {
+        if (h.ticker == t) {
+            h.qty += qty;
+            m_store.saveHaul(m_haul);
+            recomputeHaul();
+            setActionNotice(QStringLiteral("Added %1 %2 to outbound haul").arg(static_cast<int>(qty)).arg(t));
+            return;
+        }
+    }
     m_haul.push_back({t, qty});
     m_store.saveHaul(m_haul);
     recomputeHaul();
+    setActionNotice(QStringLiteral("Added %1 %2 to outbound haul").arg(static_cast<int>(qty)).arg(t));
 }
 
 void Backend::updateHaulItem(int index, double qty) {
     if (index < 0 || index >= m_haul.size())
         return;
-    m_haul[index].qty = std::max(0.0, qty);
+    if (qty <= 0.0) {
+        m_haul.removeAt(index);
+    } else {
+        m_haul[index].qty = qty;
+    }
     m_store.saveHaul(m_haul);
     recomputeHaul();
 }
@@ -1252,6 +1462,13 @@ void Backend::removeHaulItem(int index) {
     m_haul.removeAt(index);
     m_store.saveHaul(m_haul);
     recomputeHaul();
+}
+
+void Backend::clearHaul() {
+    m_haul.clear();
+    m_store.saveHaul(m_haul);
+    recomputeHaul();
+    setActionNotice(QStringLiteral("Cleared outbound haul"));
 }
 
 void Backend::packSurplusIntoHaul() {
@@ -1298,6 +1515,215 @@ void Backend::packSurplusIntoHaul() {
     });
     m_store.saveHaul(m_haul);
     recomputeHaul();
+    setActionNotice(QStringLiteral("Packed %1 safe surplus item(s) into outbound haul").arg(m_haul.size()));
+}
+
+void Backend::addShoppingItem(const QString &ticker, double qty, const QString &source, int priority) {
+    const QString t = ticker.trimmed().toUpper();
+    if (t.isEmpty() || qty <= 0.0)
+        return;
+    const QString src = source.trimmed().isEmpty() ? QStringLiteral("MANUAL") : source.trimmed().toUpper();
+    const int prio = std::clamp(priority, 0, 2);
+    for (auto &s : m_shopping) {
+        if (s.ticker == t) {
+            s.qty += qty;
+            if (prio < s.priority) {
+                s.priority = prio;
+                s.source = src;
+            }
+            m_store.saveShopping(m_shopping);
+            recomputeHaul();
+            setActionNotice(QStringLiteral("Added +%1 %2 to 06. TRIP shopping list (total %3)")
+                                .arg(static_cast<int>(qCeil(qty)))
+                                .arg(t)
+                                .arg(static_cast<int>(qCeil(s.qty))));
+            return;
+        }
+    }
+    m_shopping.push_back({t, qty, src, prio});
+    m_store.saveShopping(m_shopping);
+    recomputeHaul();
+    setActionNotice(QStringLiteral("Added %1 %2 to 06. TRIP shopping list")
+                        .arg(static_cast<int>(qCeil(qty)))
+                        .arg(t));
+}
+
+void Backend::setShoppingItemQty(int index, double qty) {
+    if (index < 0 || index >= m_shopping.size())
+        return;
+    if (qty <= 0.0)
+        m_shopping.removeAt(index);
+    else
+        m_shopping[index].qty = qty;
+    m_store.saveShopping(m_shopping);
+    recomputeHaul();
+}
+
+void Backend::adjustShoppingItemQty(int index, double delta) {
+    if (index < 0 || index >= m_shopping.size())
+        return;
+    setShoppingItemQty(index, m_shopping[index].qty + delta);
+}
+
+void Backend::removeShoppingItem(int index) {
+    if (index < 0 || index >= m_shopping.size())
+        return;
+    m_shopping.removeAt(index);
+    m_store.saveShopping(m_shopping);
+    recomputeHaul();
+}
+
+void Backend::clearShoppingList() {
+    m_shopping.clear();
+    m_store.saveShopping(m_shopping);
+    recomputeHaul();
+    setActionNotice(QStringLiteral("Cleared shopping list"));
+}
+
+void Backend::addBurnRestockToShopping() {
+    int added = 0;
+    for (const QVariant &v : m_burnList) {
+        const auto m = v.toMap();
+        const int buy = m.value(QStringLiteral("buy14d")).toInt();
+        if (buy <= 0)
+            continue;
+        const QString t = m.value(QStringLiteral("ticker")).toString();
+        const QString status = m.value(QStringLiteral("status")).toString();
+        const int prio = (status == QStringLiteral("SHORT Q!") || status == QStringLiteral("RESTOCK!")) ? 0 : 1;
+        // Replace existing BURN quantity if already present so repeated clicks stay idempotent
+        bool found = false;
+        for (auto &s : m_shopping) {
+            if (s.ticker == t) {
+                s.qty = std::max(s.qty, static_cast<double>(buy));
+                s.priority = std::min(s.priority, prio);
+                if (s.source == QStringLiteral("MANUAL")) s.source = QStringLiteral("BURN");
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+            m_shopping.push_back({t, static_cast<double>(buy), QStringLiteral("BURN"), prio});
+        added++;
+    }
+    m_store.saveShopping(m_shopping);
+    recomputeHaul();
+    setActionNotice(added > 0
+                        ? QStringLiteral("Added %1 burn restock item(s) to 06. TRIP shopping list").arg(added)
+                        : QStringLiteral("All burn & production inputs are already stocked"));
+}
+
+void Backend::addPlanBuildToShopping() {
+    const QVariantList list = m_activeSimMap.value(QStringLiteral("shoppingList")).toList();
+    int added = 0;
+    for (const QVariant &v : list) {
+        const auto m = v.toMap();
+        const int buy = m.value(QStringLiteral("toBuy")).toInt();
+        if (buy <= 0)
+            continue;
+        const QString t = m.value(QStringLiteral("ticker")).toString();
+        bool found = false;
+        for (auto &s : m_shopping) {
+            if (s.ticker == t) {
+                s.qty = std::max(s.qty, static_cast<double>(buy));
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+            m_shopping.push_back({t, static_cast<double>(buy), QStringLiteral("BUILD"), 2});
+        added++;
+    }
+    m_store.saveShopping(m_shopping);
+    recomputeHaul();
+    setActionNotice(added > 0
+                        ? QStringLiteral("Added %1 build prefab item(s) from active plan to 06. TRIP").arg(added)
+                        : QStringLiteral("Active plan construction materials are already in stock"));
+}
+
+void Backend::addBaseFuelToShopping(int targetFf, int targetSf) {
+    double baseFf = 0.0;
+    double baseSf = 0.0;
+    for (const auto &st : m_company.storages) {
+        if (st.type == QStringLiteral("STORE")) {
+            for (const auto &it : st.items) {
+                if (it.ticker == QStringLiteral("FF")) baseFf += it.amount;
+                else if (it.ticker == QStringLiteral("SF")) baseSf += it.amount;
+            }
+        }
+    }
+    const int needFf = std::max(0, targetFf - static_cast<int>(std::floor(baseFf)));
+    const int needSf = std::max(0, targetSf - static_cast<int>(std::floor(baseSf)));
+    int added = 0;
+    auto upsert = [&](const QString &t, int need) {
+        if (need <= 0) return;
+        for (auto &s : m_shopping) {
+            if (s.ticker == t) {
+                s.qty = std::max(s.qty, static_cast<double>(need));
+                s.priority = 0;
+                s.source = QStringLiteral("FUEL");
+                added++;
+                return;
+            }
+        }
+        m_shopping.push_back({t, static_cast<double>(need), QStringLiteral("FUEL"), 0});
+        added++;
+    };
+    upsert(QStringLiteral("FF"), needFf);
+    upsert(QStringLiteral("SF"), needSf);
+    m_store.saveShopping(m_shopping);
+    recomputeHaul();
+    setActionNotice(added > 0
+                        ? QStringLiteral("Added base fuel top-up (%1 FF, %2 SF) to 06. TRIP").arg(needFf).arg(needSf)
+                        : QStringLiteral("Base fuel reserve already meets %1 FF / %2 SF target").arg(targetFf).arg(targetSf));
+}
+
+void Backend::fitShoppingToBudgetAndHold() {
+    if (m_shopping.isEmpty())
+        return;
+
+    const double startCash = m_kpis.value(QStringLiteral("spendableAic")).toDouble();
+    const double sellRev = m_haulSummary.value(QStringLiteral("totalValue")).toDouble();
+    double remCash = std::max(0.0, startCash + sellRev);
+    double remW = m_settings.shipWeightCap;
+    double remV = m_settings.shipVolumeCap;
+
+    // Sort by priority (0=FUEL/URGENT, 1=BURN, 2=BUILD/MANUAL) so essentials are always funded first
+    QVector<int> order(m_shopping.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+        return m_shopping[a].priority < m_shopping[b].priority;
+    });
+
+    int trimmedCount = 0;
+    QVector<ShoppingItem> fitted;
+    for (int idx : order) {
+        auto s = m_shopping[idx];
+        const double unitPrice = m_gameData.priceFor(s.ticker, m_settings.exchange, m_settings.buyMode);
+        const auto mIt = m_gameData.materialsByTicker.constFind(s.ticker);
+        const double unitW = mIt != m_gameData.materialsByTicker.constEnd() ? mIt->weight : 0.0;
+        const double unitV = mIt != m_gameData.materialsByTicker.constEnd() ? mIt->volume : 0.0;
+        const int want = static_cast<int>(std::floor(s.qty));
+        const int byCash = unitPrice > 0.0 ? std::max(0, static_cast<int>(std::floor(remCash / unitPrice))) : want;
+        const int byW = unitW > 0.0 ? std::max(0, static_cast<int>(std::floor(remW / unitW))) : want;
+        const int byV = unitV > 0.0 ? std::max(0, static_cast<int>(std::floor(remV / unitV))) : want;
+        const int take = std::min({want, byCash, byW, byV});
+        if (take < want)
+            trimmedCount++;
+        if (take > 0) {
+            s.qty = take;
+            fitted.push_back(s);
+            remCash = std::max(0.0, remCash - take * unitPrice);
+            remW = std::max(0.0, remW - take * unitW);
+            remV = std::max(0.0, remV - take * unitV);
+        }
+    }
+
+    m_shopping = fitted;
+    m_store.saveShopping(m_shopping);
+    recomputeHaul();
+    setActionNotice(trimmedCount > 0
+                        ? QStringLiteral("Fitted shopping list to budget & hold (%1 item(s) scaled by priority)").arg(trimmedCount)
+                        : QStringLiteral("Shopping list already fits within budget & ship hold"));
 }
 
 void Backend::createPlan(const QString &name, const QString &planetId) {

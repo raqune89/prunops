@@ -308,6 +308,13 @@ struct HaulItem {
     double qty = 0.0;
 };
 
+struct ShoppingItem {
+    QString ticker;
+    double qty = 0.0;
+    QString source = QStringLiteral("MANUAL"); // BURN, BUILD, FUEL, IMPORT, MKT, MANUAL
+    int priority = 2; // 0=Fuel/Short, 1=Restock, 2=Build/Import/Manual
+};
+
 struct AppSettings {
     QString fioUsername;
     QString fioApiKey;

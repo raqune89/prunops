@@ -386,12 +386,12 @@ Item {
                 columnSpacing: 16
                 rowSpacing: 5
 
-                Label { text: "1 – 5"; font.pixelSize: 11; font.bold: true; color: theme.accent }
+                Label { text: "1 – 6"; font.pixelSize: 11; font.bold: true; color: theme.accent }
                 Label { text: qsTr("Switch APEX screens"); font.pixelSize: 11 }
                 Label { text: "R"; font.pixelSize: 11; font.bold: true; color: theme.accent }
                 Label { text: qsTr("Sync live FIO data"); font.pixelSize: 11 }
                 Label { text: "/"; font.pixelSize: 11; font.bold: true; color: theme.accent }
-                Label { text: qsTr("Focus search (Finder / Market)"); font.pixelSize: 11 }
+                Label { text: qsTr("Focus search (Finder / Market / Trip)"); font.pixelSize: 11 }
                 Label { text: "N"; font.pixelSize: 11; font.bold: true; color: theme.accent }
                 Label { text: qsTr("New base plan"); font.pixelSize: 11 }
                 Label { text: ","; font.pixelSize: 11; font.bold: true; color: theme.accent }

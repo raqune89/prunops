@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Item {
     id: root
+    signal openTripPlanner()
 
     function fmtInt(v) {
         const _lang = translator.language
@@ -92,6 +93,7 @@ Item {
                         Label { Layout.fillWidth: true; Layout.preferredWidth: 64; text: qsTr("Safe Sell"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                         Label { Layout.fillWidth: true; Layout.preferredWidth: 60; text: qsTr("14d Buy"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                         Label { Layout.fillWidth: true; Layout.preferredWidth: 74; text: qsTr("Buy Cost"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                        Label { Layout.preferredWidth: 28; Layout.fillWidth: false; text: qsTr("Shop"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
                     }
                     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
 
@@ -149,6 +151,19 @@ Item {
                                 }
                                 Label { Layout.fillWidth: true; Layout.preferredWidth: 60; text: root.fmtInt(modelData.buy14d); font.pixelSize: 11; color: Number(modelData.buy14d || 0) > 0 ? theme.foreground : theme.muted; horizontalAlignment: Text.AlignRight }
                                 Label { Layout.fillWidth: true; Layout.preferredWidth: 74; text: root.fmtInt(modelData.restockCost); font.pixelSize: 11; font.bold: Number(modelData.restockCost || 0) > 0; horizontalAlignment: Text.AlignRight; color: Number(modelData.restockCost || 0) > 0 ? theme.accent : theme.muted }
+                                Item {
+                                    Layout.preferredWidth: 28; Layout.fillWidth: false; implicitHeight: 22
+                                    ApexButton {
+                                        anchors.centerIn: parent
+                                        visible: Number(modelData.buy14d || 0) > 0
+                                        compact: true; implicitWidth: 24; text: "+"
+                                        onClicked: backend.addShoppingItem(
+                                                       modelData.ticker,
+                                                       Number(modelData.buy14d),
+                                                       "BURN",
+                                                       (modelData.status === "SHORT Q!" || modelData.status === "RESTOCK!") ? 0 : 1)
+                                    }
+                                }
                             }
                         }
                     }
@@ -351,7 +366,18 @@ Item {
                         }
                         ApexButton {
                             text: qsTr("PACK SURPLUS")
+                            compact: true
                             onClicked: backend.packSurplusIntoHaul()
+                        }
+                        ApexButton {
+                            text: qsTr("+ BUY RESTOCK")
+                            compact: true
+                            onClicked: backend.addBurnRestockToShopping()
+                        }
+                        ApexButton {
+                            text: qsTr("06. TRIP →")
+                            compact: true
+                            onClicked: root.openTripPlanner()
                         }
                         Item { Layout.fillWidth: true }
                         Label {

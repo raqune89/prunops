@@ -285,6 +285,7 @@ Item {
                                 Label { Layout.preferredWidth: 60; text: qsTr("Spread"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                 Label { Layout.preferredWidth: 76; text: qsTr("Supply"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                 Label { Layout.preferredWidth: 76; text: qsTr("Demand"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 56; text: qsTr("Shop"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
                             }
                             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
 
@@ -315,6 +316,12 @@ Item {
                                         Label { Layout.preferredWidth: 60; text: root.fmtDec(modelData.spreadPct, 1) + "%"; font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                         Label { Layout.preferredWidth: 76; text: root.fmtInt(modelData.supply); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
                                         Label { Layout.preferredWidth: 76; text: root.fmtInt(modelData.demand); font.pixelSize: 11; color: theme.cyan; horizontalAlignment: Text.AlignRight }
+                                        ApexButton {
+                                            Layout.preferredWidth: 56
+                                            compact: true
+                                            text: qsTr("+10")
+                                            onClicked: backend.addShoppingItem(modelData.ticker, 10, "MKT", 2)
+                                        }
                                     }
                                 }
                             }

@@ -14,6 +14,7 @@
         <file alias="EmpireGoalsView.qml">EmpireGoalsView.qml</file>
         <file alias="PlanetFinderView.qml">PlanetFinderView.qml</file>
         <file alias="MarketRecipesView.qml">MarketRecipesView.qml</file>
+        <file alias="TripPlannerView.qml">TripPlannerView.qml</file>
         <file alias="AppDialogs.qml">AppDialogs.qml</file>
         <file alias="prunops.svg">../share/prunops.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>

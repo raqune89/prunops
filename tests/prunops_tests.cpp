@@ -342,6 +342,38 @@ private slots:
         QVERIFY(!hasSf);
     }
 
+    void roundTripShoppingAndBudgetFit() {
+        QTemporaryDir dir;
+        const QString cacheDir = dir.filePath("cache");
+        QDir().mkpath(cacheDir);
+        // Company has 20,000 AIC liquid cash
+        QVERIFY(write(cacheDir + "/company_balances.json", R"([{"Currency":"AIC","Amount":20000}])"));
+
+        Backend backend(dir.path(), dir.path() + "/.env", false);
+        backend.clearHaul();
+        backend.addHaulItem("RAT", 200); // ~47,400 AIC outbound sales -> buying power ~67,400 AIC
+
+        // Add urgent fuel (prio 0) and a huge manual order (prio 2) that exceeds cash & hold
+        backend.addShoppingItem("FF", 100, "FUEL", 0);
+        backend.addShoppingItem("COF", 500, "MANUAL", 2); // 500 * 1300 = 650,000 AIC -> OVER BUDGET
+
+        QCOMPARE(backend.tripSummary().value("verdict").toString(), QString("OVER BUDGET"));
+        QVERIFY(backend.tripSummary().value("cashAfterShop").toDouble() < 0.0);
+
+        // Fit to budget & hold: FF (priority 0) stays intact at 100, COF scales down to what fits
+        backend.fitShoppingToBudgetAndHold();
+        QVERIFY(backend.tripSummary().value("cashAfterShop").toDouble() >= 0.0);
+        QVERIFY(backend.tripSummary().value("inHoldPct").toDouble() <= 100.0);
+        QVERIFY(backend.tripSummary().value("verdict").toString() == QString("WORTH IT")
+                || backend.tripSummary().value("verdict").toString() == QString("OK TRIP"));
+
+        // Verify shopping list persisted to disk across reload
+        Backend reloaded(dir.path(), dir.path() + "/.env", false);
+        QVERIFY(reloaded.shoppingItems().size() >= 1);
+        QCOMPARE(reloaded.shoppingItems().at(0).toMap().value("ticker").toString(), QString("FF"));
+        QCOMPARE(reloaded.shoppingItems().at(0).toMap().value("qty").toDouble(), 100.0);
+    }
+
     void galaxyIndexComputesBfsJumpsAndFilters() {
         using namespace prun;
         GalaxyIndex idx;

@@ -133,6 +133,16 @@ Item {
                                     font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignRight
                                     color: modelData.kind === "EXPORT" ? theme.green : theme.yellow
                                 }
+                                ApexButton {
+                                    visible: modelData.kind === "IMPORT"
+                                    compact: true
+                                    text: qsTr("+14d")
+                                    onClicked: backend.addShoppingItem(
+                                                   modelData.ticker,
+                                                   Math.max(1, Math.ceil(-Number(modelData.netPerDay || 0) * 14)),
+                                                   "IMPORT",
+                                                   1)
+                                }
                             }
                         }
                     }

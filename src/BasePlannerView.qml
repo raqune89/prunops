@@ -778,6 +778,13 @@ Item {
                                               .arg(root.fmtDec(backend.activeSimulation.shoppingShipLoads, 2))
                                         font.pixelSize: 11; font.bold: true; color: theme.accent
                                     }
+                                    ApexButton {
+                                        primary: true
+                                        compact: true
+                                        visible: Number(backend.activeSimulation.shoppingTotalCost || 0) > 0
+                                        text: qsTr("+ SEND ALL TO 06. TRIP")
+                                        onClicked: backend.addPlanBuildToShopping()
+                                    }
                                 }
 
                                 RowLayout {
@@ -791,6 +798,7 @@ Item {
                                     Label { Layout.preferredWidth: 96; text: qsTr("Buy Cost"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                     Label { Layout.preferredWidth: 74; text: qsTr("Weight"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                     Label { Layout.fillWidth: true; text: qsTr("Volume"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                    Label { Layout.preferredWidth: 50; text: qsTr("Shop"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
                                 }
                                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
 
@@ -818,6 +826,15 @@ Item {
                                             Label { Layout.preferredWidth: 96; text: root.fmtInt(modelData.totalCost); font.pixelSize: 11; font.bold: true; color: theme.accent; horizontalAlignment: Text.AlignRight }
                                             Label { Layout.preferredWidth: 74; text: root.fmtDec(modelData.weight, 1) + " t"; font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                             Label { Layout.fillWidth: true; text: root.fmtDec(modelData.volume, 1) + " m³"; font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                            Item {
+                                                Layout.preferredWidth: 50; implicitHeight: 22
+                                                ApexButton {
+                                                    anchors.centerIn: parent
+                                                    visible: Number(modelData.toBuy || 0) > 0
+                                                    compact: true; text: qsTr("+ SHOP")
+                                                    onClicked: backend.addShoppingItem(modelData.ticker, Number(modelData.toBuy), "BUILD", 2)
+                                                }
+                                            }
                                         }
                                     }
                                 }

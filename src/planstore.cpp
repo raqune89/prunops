@@ -408,4 +408,39 @@ bool PlanStore::saveHaul(const QVector<HaulItem> &haul) const {
     return writeJsonAtomic(m_dataDir + QStringLiteral("/haul.json"), QJsonDocument(arr).toJson(QJsonDocument::Indented));
 }
 
+QVector<ShoppingItem> PlanStore::loadShopping() const {
+    const QString path = m_dataDir + QStringLiteral("/shopping.json");
+    bool ok = false;
+    const QJsonDocument doc = readJsonFile(path, &ok);
+    if (!ok || !doc.isArray())
+        return {};
+    QVector<ShoppingItem> out;
+    for (const QJsonValue &v : doc.array()) {
+        const QJsonObject o = v.toObject();
+        ShoppingItem s;
+        s.ticker = o.value(QStringLiteral("ticker")).toString();
+        s.qty = o.value(QStringLiteral("qty")).toDouble();
+        s.source = o.value(QStringLiteral("source")).toString(QStringLiteral("MANUAL"));
+        s.priority = o.value(QStringLiteral("priority")).toInt(2);
+        if (!s.ticker.isEmpty() && s.qty > 0.0)
+            out.push_back(s);
+    }
+    return out;
+}
+
+bool PlanStore::saveShopping(const QVector<ShoppingItem> &items) const {
+    QJsonArray arr;
+    for (const auto &s : items) {
+        if (s.ticker.isEmpty() || s.qty <= 0.0)
+            continue;
+        arr.append(QJsonObject{
+            {QStringLiteral("ticker"), s.ticker},
+            {QStringLiteral("qty"), s.qty},
+            {QStringLiteral("source"), s.source},
+            {QStringLiteral("priority"), s.priority}
+        });
+    }
+    return writeJsonAtomic(m_dataDir + QStringLiteral("/shopping.json"), QJsonDocument(arr).toJson(QJsonDocument::Indented));
+}
+
 } // namespace prun

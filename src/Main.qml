@@ -27,6 +27,7 @@ ApplicationWindow {
     Shortcut { sequence: "3"; enabled: !win.typing; onActivated: win.currentView = 2 }
     Shortcut { sequence: "4"; enabled: !win.typing; onActivated: win.currentView = 3 }
     Shortcut { sequence: "5"; enabled: !win.typing; onActivated: win.currentView = 4 }
+    Shortcut { sequence: "6"; enabled: !win.typing; onActivated: win.currentView = 5 }
     Shortcut { sequence: "R"; enabled: !win.typing; onActivated: backend.syncNow() }
     Shortcut {
         sequence: "/"
@@ -34,6 +35,7 @@ ApplicationWindow {
         onActivated: {
             if (win.currentView === 3) planetFinderView.focusSearch()
             else if (win.currentView === 4) marketRecipesView.focusSearch()
+            else if (win.currentView === 5) tripPlannerView.focusSearch()
         }
     }
     Shortcut { sequence: "N"; enabled: !win.typing; onActivated: dialogs.openNewPlan("") }
@@ -78,7 +80,7 @@ ApplicationWindow {
                         color: theme.muted
                     }
 
-                    // APEX Screen Tabs (01. OPS .. 05. MARKET)
+                    // APEX Screen Tabs (01. OPS .. 06. TRIP)
                     RowLayout {
                         spacing: 2
                         Repeater {
@@ -87,7 +89,10 @@ ApplicationWindow {
                                 { idx: 1, label: qsTr("02. PLAN") },
                                 { idx: 2, label: qsTr("03. EMPIRE") },
                                 { idx: 3, label: qsTr("04. FINDER") },
-                                { idx: 4, label: qsTr("05. MARKET") }
+                                { idx: 4, label: qsTr("05. MARKET") },
+                                { idx: 5, label: Number(backend.tripSummary.shopCount || 0) > 0
+                                                 ? qsTr("06. TRIP (%1)").arg(backend.tripSummary.shopCount)
+                                                 : qsTr("06. TRIP") }
                             ]
                             delegate: Rectangle {
                                 id: screenTab
@@ -212,7 +217,10 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 currentIndex: win.currentView
 
-                DashboardView { objectName: "dashboardView" }
+                DashboardView {
+                    objectName: "dashboardView"
+                    onOpenTripPlanner: win.currentView = 5
+                }
 
                 BasePlannerView {
                     objectName: "basePlannerView"
@@ -234,6 +242,11 @@ ApplicationWindow {
                 MarketRecipesView {
                     id: marketRecipesView
                     objectName: "marketRecipesView"
+                }
+
+                TripPlannerView {
+                    id: tripPlannerView
+                    objectName: "tripPlannerView"
                 }
             }
 
@@ -267,6 +280,13 @@ ApplicationWindow {
                         text: backend.companyLabel
                         font.pixelSize: 9
                         color: "#777e85"
+                    }
+                    Label {
+                        visible: backend.lastActionNotice.length > 0
+                        text: "· " + backend.lastActionNotice
+                        font.pixelSize: 9
+                        font.bold: true
+                        color: theme.cyan
                     }
                     Item { Layout.fillWidth: true }
                     Label {
