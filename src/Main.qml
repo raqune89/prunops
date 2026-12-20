@@ -37,6 +37,7 @@ ApplicationWindow {
         }
     }
     Shortcut { sequence: "N"; enabled: !win.typing; onActivated: dialogs.openNewPlan("") }
+    Shortcut { sequence: "A"; enabled: !win.typing; onActivated: { backend.refreshGoalSuggestions(); dialogs.openAdvisor() } }
     Shortcut { sequence: ","; enabled: !win.typing; onActivated: dialogs.openSettings() }
     Shortcut { sequence: "?"; enabled: !win.typing; onActivated: dialogs.toggleHelp() }
     Shortcut { sequence: "Escape"; onActivated: dialogs.closeAll() }

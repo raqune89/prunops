@@ -46,6 +46,7 @@ Item {
         objectName: "settingsDialog"
         anchors.centerIn: Overlay.overlay
         modal: true
+        Overlay.modal: Rectangle { color: "#aa0d0f12" }
         title: qsTr("SETTINGS")
         background: Rectangle {
             color: theme.surface
@@ -119,6 +120,7 @@ Item {
         objectName: "newPlanDialog"
         anchors.centerIn: Overlay.overlay
         modal: true
+        Overlay.modal: Rectangle { color: "#aa0d0f12" }
         title: qsTr("NEW BASE PLAN")
         background: Rectangle {
             color: theme.surface
@@ -158,6 +160,7 @@ Item {
         objectName: "editGoalDialog"
         anchors.centerIn: Overlay.overlay
         modal: true
+        Overlay.modal: Rectangle { color: "#aa0d0f12" }
         title: qsTr("EDIT GOAL")
         background: Rectangle {
             color: theme.surface
@@ -217,8 +220,11 @@ Item {
         id: advisorPopup
         objectName: "advisorPopup"
         anchors.centerIn: Overlay.overlay
+        width: 680
+        height: 440
         modal: true
         focus: true
+        Overlay.modal: Rectangle { color: "#aa0d0f12" }
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         padding: 0
         background: Rectangle {
@@ -229,8 +235,7 @@ Item {
         }
 
         ColumnLayout {
-            implicitWidth: 640
-            implicitHeight: 420
+            anchors.fill: parent
             spacing: 0
             LayoutMirroring.enabled: dialogs.rightToLeft
             LayoutMirroring.childrenInherit: true
@@ -339,19 +344,22 @@ Item {
         id: helpPopup
         objectName: "help"
         anchors.centerIn: Overlay.overlay
+        width: 340
+        height: 230
         modal: true
         focus: true
+        Overlay.modal: Rectangle { color: "#aa0d0f12" }
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         padding: 0
         background: Rectangle {
             color: theme.surface
-            border.color: theme.border
+            border.color: theme.accent
             border.width: 1
             radius: 0
         }
 
         ColumnLayout {
-            implicitWidth: 320
+            anchors.fill: parent
             spacing: 0
             LayoutMirroring.enabled: dialogs.rightToLeft
             LayoutMirroring.childrenInherit: true
