@@ -19,9 +19,12 @@ add_library(prunops_core STATIC ${prunops_sources})
 target_include_directories(prunops_core PUBLIC src)
 target_link_libraries(prunops_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Concurrent Qt6::Qml Qt6::Quick Qt6::QuickControls2)
-target_compile_options(prunops_core PUBLIC -Wall -Wextra)
+target_compile_options(prunops_core PUBLIC
+  $<$<CXX_COMPILER_ID:MSVC>:/W4 /utf-8>
+  $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra>)
 
 add_executable(prunops src/main.cpp src/resources.qrc)
+set_target_properties(prunops PROPERTIES WIN32_EXECUTABLE TRUE)
 target_link_libraries(prunops PRIVATE prunops_core)
 
 # The tests load the real Main.qml, so they carry the resources too.
@@ -35,6 +38,8 @@ set_tests_properties(prunops_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscr
 # before it is packaged; a package installs the same files under /usr.
 include(GNUInstallDirs)
 install(TARGETS prunops RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES share/prunops.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-install(FILES share/prunops.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
-install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/prunops)
+if(UNIX AND NOT APPLE)
+  install(FILES share/prunops.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+  install(FILES share/prunops.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+  install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/prunops)
+endif()

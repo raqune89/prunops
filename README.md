@@ -27,7 +27,26 @@ Built with **C++17** and **Qt6 Quick** (CMake) with zero OS-specific runtime dep
 
 ## Installation
 
-### Prerequisites
+### Windows (Easiest — Portable `.zip`)
+1. Go to the **[Releases](https://github.com/raqune89/prunops/releases)** page and download **`prunops-windows-x64.zip`**.
+2. Right-click the `.zip` → **Extract All...** to any folder (e.g., `C:\Apps\prunops\`).
+3. Open the extracted folder and double-click **`prunops.exe`**.
+   - *(Note: Because the open-source binary isn't code-signed, Windows SmartScreen may show a warning on first launch—click **More info → Run anyway**.)*
+
+#### Windows (Build from Source via MSYS2)
+1. Install **[MSYS2](https://www.msys2.org/)** and open the **MSYS2 UCRT64** terminal.
+2. Install dependencies and build:
+   ```bash
+   pacman -S --needed git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-qt6-declarative mingw-w64-ucrt-x86_64-qt6-svg
+   git clone https://github.com/raqune89/prunops.git
+   cd prunops
+   cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+   cmake --build build
+   ctest --test-dir build --output-on-failure
+   ./build/prunops.exe
+   ```
+
+### Linux & macOS Prerequisites
 - C++17 compiler (`g++` or `clang++` or MSVC)
 - `cmake` (`≥ 3.21`)
 - **Qt 6** (`qt6-base`, `qt6-declarative`, `qt6-svg`)
@@ -142,7 +161,12 @@ prunops --sim --json       # Machine-readable JSON output
 
 ## Local Data Storage
 
-All user files are stored locally under `~/.local/share/prunops/` (Linux) or your OS's standard `AppLocalDataLocation`:
+All user files are stored locally under:
+- **Windows:** `%LOCALAPPDATA%\prunops\`
+- **Linux:** `~/.local/share/prunops/`
+- **macOS:** `~/Library/Application Support/prunops/`
+
+Stored files (never committed to git):
 - `settings.json` — FIO credentials, exchange, ship capacities, fuel burn, and custom ship aliases
 - `plans.json` — saved base plans and recipe mixes
 - `goals.json` — active & archived goals

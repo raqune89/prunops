@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-release:
+    name: Build Windows Portable Zip
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-declarative
+            mingw-w64-ucrt-x86_64-qt6-svg
+
+      - name: Build and Test
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          ctest --test-dir build --output-on-failure -V
+
+      - name: Bundle Portable Windows Package
+        run: |
+          mkdir -p dist/prunops
+          cp build/prunops.exe dist/prunops/
+          cp README.md LICENSE dist/prunops/
+          windeployqt-qt6 --release --qmldir src --no-translations --no-compiler-runtime dist/prunops/prunops.exe
+          # Ensure MinGW UCRT64 runtime + Qt6 TLS (HTTPS for FIO) + SVG plugins are bundled
+          for dll in libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll; do
+            if [ -f "/ucrt64/bin/$dll" ]; then cp "/ucrt64/bin/$dll" dist/prunops/; fi
+          done
+          # Copy any remaining direct UCRT64 DLL dependencies of prunops.exe & deployed Qt DLLs
+          ldd dist/prunops/prunops.exe dist/prunops/*.dll dist/prunops/*/*.dll 2>/dev/null \
+            | awk '/\/ucrt64\/bin\// {print $3}' | sort -u \
+            | xargs -r -I{} cp -n {} dist/prunops/
+          ls -la dist/prunops/
+
+      - name: Create Zip Archive
+        shell: pwsh
+        run: Compress-Archive -Path dist/prunops -DestinationPath prunops-windows-x64.zip -Force
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: prunops-windows-x64
+          path: prunops-windows-x64.zip
+
+      - name: Publish to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: prunops-windows-x64.zip
+          generate_release_notes: true
