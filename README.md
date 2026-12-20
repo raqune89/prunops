@@ -2,36 +2,31 @@
 
 A fast, standalone, cross-platform **Prosperous Universe** base planner, round-trip shopping calculator, and live operations center styled after the native **APEX** interface.
 
-Built with **C++17** and **Qt6 Quick** (CMake) with zero OS-specific runtime dependencies—runs natively on Linux, macOS, and Windows. All data is synced read-only from the community **FIO** API and stored locally on your machine.
+Built with **C++17** and **Qt6 Quick** (CMake) with zero OS-specific runtime dependencies—runs natively on **Windows**, **Linux**, and **macOS**. All company data is fetched **read-only** from the community **FIO** API and stored locally on your machine.
+
+![PrUn Ops — 01. OPS Live Operations Dashboard](docs/screenshots/01_ops.png)
 
 ---
 
-## Features
+## Why Use PrUn Ops? (No PRUNplanner Experience Needed)
 
-| Screen | Key | What it does |
-| :--- | :---: | :--- |
-| **`01. OPS`** | `1` | **Live Operations & Repairs:** Spendable cash, daily profit, liquidation value, **Live Burn + Queued Order Inputs + Safe-to-Sell** (`XIT BURN`), Fleet fuel gauges & custom ship names (`FLT`), **Production Lines** (`PROD`) & automated **Building/Ship Repair Tracker** (`REPAIRS` with `≤80%` due alerts & repair mats), Quick Haul (`PACK SURPLUS`), and live **Storage Inventories** (`INV`). |
-| **`02. PLAN`** | `2` | **Full Base Simulator (PRUNplanner Replacement):** All 88 FIO buildings & 404 recipes, exact fertility / CoGC / Experts (`0–5`) / workforce satisfaction & luxury toggles, planet environmental construction costs (`MCG`/`AEF`/`SEA`/`HSE`/`MGC`/`BL`/`INS`/`TSH`), 180-day repair degradation, planetary production fees, **Auto-Sync Live Recipes** from FIO `/production`, plan renaming, Material I/O, Construction Shopping List (diffed against live base & inventory), and side-by-side Plan Comparison with marginal ROI payback. |
-| **`03. EMPIRE`** | `3` | **Empire Rollup, Goals & Growth Log:** Cross-base net material balance (`EMP IO`), on-demand **Game-State Goal Advisor** (`AUTO-ASSESS (≤10)` & `SUGGEST`) with live progress tracking and an acknowledge-to-**`Completed`** archive, plus a timestamped Daily Metrics & Net Worth Growth Log (`LOG`). |
-| **`04. FINDER`** | `4` | **Galaxy Planet Finder:** On-demand compacted index of all 4,576 planets + BFS star-system jump distance from any CX hub (`AI1`, `CI1`, `NC1`, `IC1`, `CI2`, `NC2`), filterable by resource concentration, fertility, normal environment, and active CoGC—with 1-click plan creation. |
-| **`05. MARKET`** | `5` | **Market & Recipe Explorer:** All 404 recipes ranked by live Net Profit/Area/Day at configurable efficiency & workforce tier, plus a full CX Market Browser across all 370 materials with bid/ask spread, supply, and demand. |
-| **`06. TRIP`** | `6` | **Round-Trip Haul & Shopping Planner:** Balances **Outbound Sales (`HAUL OUT`)** and **Return Shopping (`SHOP IN`)** together—computes live `Buying Power at CX` (`Cash + Outbound Sales`), dual ship hold (`t`/`m³`) & cash bars, round-trip fuel efficiency verdict (`WORTH IT` / `OK TRIP` / `OVER BUDGET` / `OVER HOLD`), 1-click **`+ BURN RESTOCK` / `+ PLAN BUILD` / `+ BASE FUEL` / `+ REPAIRS`**, and **`FIT BUDGET & HOLD`** priority scaling. |
+In Prosperous Universe, making money comes down to four questions:
+1. **What is my base running low on—and what can I safely sell without stalling my queues?** → **`01. OPS`**
+2. **If I build or upgrade buildings, will they actually make money—and how many days until they pay for themselves?** → **`02. PLAN`**
+3. **Which planet should I settle next, and which recipes make the most profit per plot area?** → **`04. FINDER`** & **`05. MARKET`**
+4. **Is a flight to the Commodity Exchange (CX) worth the fuel cost—and how much can I afford & fit on the return trip?** → **`06. TRIP`**
 
-**Quality-of-life extras:**
-- **Add to Shopping List from anywhere:** `+` / `+ SHOP` / `+14d` / `+10` buttons across `01. OPS`, `02. PLAN`, `03. EMPIRE`, and `05. MARKET` feed straight into `06. TRIP`.
-- **Clickable column sorting** across all analytical tables (`▲` / `▼`).
-- **Keyboard-first navigation:** Clicking outside any search/text box or pressing `Esc` immediately releases focus so `1`–`6` and single-key shortcuts always work.
-- **Headless CLI mode** (`--status`, `--sim`, `--advise`, `--assess`, `--json`) for scripting and terminal checks.
+**PrUn Ops** answers all four in one offline-capable desktop app, using your real live company data from FIO and live CX prices.
 
 ---
 
 ## Installation
 
-### Windows (Easiest — Portable `.zip`)
+### Windows (Easiest — Portable `.zip`, No Setup Required)
 1. Go to the **[Releases](https://github.com/raqune89/prunops/releases)** page and download **`prunops-windows-x64.zip`**.
-2. Right-click the `.zip` → **Extract All...** to any folder (e.g., `C:\Apps\prunops\`).
+2. Right-click the `.zip` → **Extract All...** to any folder (e.g. `C:\Apps\prunops\`).
 3. Open the extracted folder and double-click **`prunops.exe`**.
-   - *(Note: Because the open-source binary isn't code-signed, Windows SmartScreen may show a warning on first launch—click **More info → Run anyway**.)*
+   - *Note:* Because this is an unsigned open-source hobby build, Windows SmartScreen may show a warning on first launch—click **More info → Run anyway**. Every release `.zip` is built directly from this repository by GitHub Actions (never uploaded manually), or you can build from source below.
 
 #### Windows (Build from Source via MSYS2)
 1. Install **[MSYS2](https://www.msys2.org/)** and open the **MSYS2 UCRT64** terminal.
@@ -46,33 +41,16 @@ Built with **C++17** and **Qt6 Quick** (CMake) with zero OS-specific runtime dep
    ./build/prunops.exe
    ```
 
-### Linux & macOS Prerequisites
-- C++17 compiler (`g++` or `clang++` or MSVC)
-- `cmake` (`≥ 3.21`)
-- **Qt 6** (`qt6-base`, `qt6-declarative`, `qt6-svg`)
+### Linux & macOS
 
-#### Arch Linux / Omarchy
-```bash
-sudo pacman -S --needed base-devel cmake qt6-base qt6-declarative qt6-svg
-```
+#### Prerequisites
+- C++17 compiler (`g++` or `clang++`), `cmake` (`≥ 3.21`), and **Qt 6** (`qt6-base`, `qt6-declarative`, `qt6-svg`):
+  - **Arch Linux / Omarchy:** `sudo pacman -S --needed base-devel cmake qt6-base qt6-declarative qt6-svg`
+  - **Ubuntu / Debian:** `sudo apt install build-essential cmake qt6-base-dev qt6-declarative-dev libqt6svg6-dev qml6-module-qtquick-controls qml6-module-qtquick-layouts`
+  - **Fedora:** `sudo dnf install gcc-c++ cmake qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg-devel`
+  - **macOS (Homebrew):** `brew install cmake qt@6 && export CMAKE_PREFIX_PATH="$(brew --prefix qt@6)"`
 
-#### Ubuntu / Debian
-```bash
-sudo apt install build-essential cmake qt6-base-dev qt6-declarative-dev libqt6svg6-dev qml6-module-qtquick-controls qml6-module-qtquick-layouts
-```
-
-#### Fedora
-```bash
-sudo dnf install gcc-c++ cmake qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg-devel
-```
-
-#### macOS (Homebrew)
-```bash
-brew install cmake qt@6
-export CMAKE_PREFIX_PATH="$(brew --prefix qt@6)"
-```
-
-### Build, Test & Install
+#### Build, Test & Install
 ```bash
 git clone https://github.com/raqune89/prunops.git
 cd prunops
@@ -82,50 +60,166 @@ cd prunops
 cmake --install build --prefix ~/.local
 ```
 
-Run `prunops` from your terminal or launch **PrUn Ops** from your desktop app launcher.
+Run `prunops` from your terminal or launch **PrUn Ops** from your app launcher.
 
 ---
 
-## Logging In (Connecting FIO)
+## First-Time Setup: Connecting FIO (5 Minutes)
 
-**PrUn Ops** uses the community **[FIO](https://fio.fnar.net/)** API (**read-only**—it never asks for your Prosperous Universe password and never executes in-game actions).
+**PrUn Ops** uses the community **[FIO](https://fio.fnar.net/)** API (**100% read-only**). It never asks for your Prosperous Universe password, never executes in-game actions, makes zero telemetry calls, and only talks to `rest.fnar.net`.
 
-1. **Set up FIO in Prosperous Universe** (if you haven't already):
-   - Install the **FIO** browser extension (or Refined PrUn with FIO enabled) and log into APEX so FIO receives your live company data.
-   - Generate a **Read-Only API Key** in your FIO account settings (under **API Keys** → create a key with **Allow Writes** unchecked).
-2. **Configure PrUn Ops:**
+1. **Enable FIO in APEX** (if you haven't already):
+   - Install the **FIO** browser extension (or **Refined PrUn** with FIO enabled) and log into Prosperous Universe so FIO captures your company state.
+   - Log into the FIO web portal → **API Keys** → create a new key with **Allow Writes unchecked** (read-only).
+2. **Enter your credentials in PrUn Ops:**
    - Launch `prunops` and click **`SET`** in the top-right bar (or press **`,`**).
    - Enter your **FIO Username** and **FIO Read-Only API Key**.
-   - Confirm your **Exchange** (`AI1`, `CI1`, `NC1`, `IC1`, `CI2`, or `NC2`), **Ship Weight/Volume Cap** (default `500t / 500m³`), and **Round-Trip Fuel** (`SF` / `FF` for your home planet ↔ CX route).
+   - Select your **Exchange** (`AI1`, `CI1`, `NC1`, `IC1`, `CI2`, or `NC2`), **Ship Hold Cap** (default `500t / 500m³` for starter ships), and **Round-Trip Fuel** (`SF` / `FF` for your home planet ↔ CX route).
    - Click **`SAVE`**.
-3. **Sync your empire:**
-   - Click **`SYNC`** (or press **`R`**) to pull live balances, inventories, burn rates, ships, production queues, building/ship conditions, and live CX prices.
-   - Open **`02. PLAN`** (`2`) and click **`SYNC BASES`** to automatically import all of your live planets, buildings, and active recipes.
-   - *(Optional)* Open **`04. FINDER`** (`4`) and click **`DOWNLOAD GALAXY INDEX`** once (~2 MB cached locally) to enable instant scouting across all 4,576 planets.
+3. **Pull your live empire:**
+   - Click **`SYNC`** (or press **`R`**) to download live balances, storage inventories, burn rates, ships, production queues, building/ship condition, and live CX prices.
+   - Switch to **`02. PLAN`** (press **`2`**) and click **`SYNC BASES`** to automatically import your real bases, buildings, and live recipes.
+   - *(Optional)* Switch to **`04. FINDER`** (press **`4`**) and click **`DOWNLOAD GALAXY INDEX`** once (~2 MB cached locally) to search all 4,576 planets offline.
 
-> **Tip:** On first launch, if you already keep a `.env` file with `FIO_USERNAME` and `FIO_API_KEY`, credentials are stored locally in `~/.local/share/prunops/settings.json` (or your platform's Qt `AppLocalDataLocation`)—never inside the repository.
+> **Tip:** Click the **`CX`** and **`SELL`** dropdowns in the top bar anytime to switch exchanges or pricing modes (`Bid` = instant sell to buy orders, `Ask` = sell orders, `Avg`, or `Mid`).
 
 ---
 
-## How to Use PrUn Ops
+## Screen-by-Screen Guide
 
-### Recommended Daily Workflow
-1. **Press `R` to Sync (`01. OPS`):**
-   - Check **`XIT BURN`** for any red **`SHORT Q!`** / **`RESTOCK!`** or yellow **`WATCH`** items (shows both workforce burn and live queued production inputs).
-   - Click the **`REPAIRS`** tab next to `PRODUCTION LINES` to see if any building or ship has dropped to **`≤ 80%`** condition (wait until ~75–80% before repairing to avoid rounding waste!).
-   - Click **`PACK SURPLUS`** to load every safe-to-sell local surplus into your outbound haul (automatically holds back `7d` local workforce reserve + `max(Queued, 1d)` local production inputs, and never packs fuel or prefabs).
-2. **Plan Your Round Trip (`06. TRIP`, key `6`):**
-   - Click **`+ BURN RESTOCK`**, **`+ BASE FUEL`**, **`+ REPAIRS`**, or **`+ PLAN BUILD`** (or send specific items via **`+`** / **`+ SHOP`** buttons from any other tab).
-   - Watch **`TRIP VERDICT`** in the top-left: wait until fuel overhead drops to **`≤ 10%`** (**`WORTH IT`** green) or **`≤ 20%`** (**`OK TRIP`** yellow) before flying.
-   - If you go **`OVER BUDGET`** or **`OVER HOLD`**, click **`FIT BUDGET & HOLD`** to scale your shopping list cleanly by priority (`FUEL → BURN → REPAIR → BUILD / MANUAL`).
-3. **Model Expansions (`02. PLAN`, key `2`):**
-   - Keep **`Auto-sync`** checked on your active base so `Active Recipe Mix` always mirrors your live FIO queues.
-   - Click **`CLONE`**, rename your copy (e.g. `"Wave 2"`), add buildings, and check **`Shopping List`** (`Diff vs Live Base` + `Subtract Owned Inventory`) and **`Compare Plans`** for exact marginal ROI payback.
-   - Click **`+ SEND ALL TO 06. TRIP`** when you're ready to buy the prefabs.
-4. **Track Progress (`03. EMPIRE`, key `3`):**
-   - Click **`AUTO-ASSESS (≤10)`** whenever you want the advisor to inspect your live game state and generate prioritized operational & expansion goals.
-   - Click **`✓ ACK`** on completed goals to archive them in **`Completed`**.
-   - Click **`+ LOG SNAPSHOT`** after major builds or hauls to track your real Cash, Liquidation Value, and Net Worth Δ over time.
+You can switch screens by clicking the top tabs (`01. OPS` .. `06. TRIP`) or pressing keys **`1`**–**`6`**. Click any column header in analytical tables to sort ascending/descending (`▲` / `▼`).
+
+---
+
+### `01. OPS` — Live Operations, Burn & Repairs (Key `1`)
+
+![01. OPS — Live Operations Dashboard](docs/screenshots/01_ops.png)
+
+Your daily cockpit—everything happening across your live bases and fleet right now:
+
+- **Top KPI Strip:**
+  - **Spendable Cash:** Your liquid currency balance at your faction's CX (`AIC`, `CIS`, `NCC`, or `ICA`).
+  - **Daily Net Profit:** Combined daily net profit of all plans marked *Include in Empire Rollup* in `02. PLAN`.
+  - **Liquidation Value:** `Spendable Cash + Live Inventories (at Bid) + Active Empire Base CapEx`.
+  - **Next Plan Funded:** How close your current cash is to affording the shopping list of the plan selected in `02. PLAN`.
+- **`LIVE BURN, QUEUED INPUTS & SAFE-TO-SELL` (`XIT BURN`):**
+  - Combines your live **workforce burn** (`WF`) and **live production line inputs** (`PROD`) parsed directly from your real in-game FIO queues.
+  - **`Queued`:** In Prosperous Universe, *running* orders deduct inputs immediately, while *queued* orders leave inputs sitting in your Base Store until they start. This column tells you how much of your stock is already spoken for by queued orders—turning red (**`SHORT Q!`**) if stock drops below what your queue needs.
+  - **`Safe Sell`:** How many units you can **safely ship out and sell right now** without starving your workers or stalling your queues. Locally-produced goods hold back a safety reserve (`7d` local workforce consumables + `max(Queued, 1d)` local production inputs); imported or net-deficit items always stay at `0`.
+  - **`14d Buy` / `Buy Cost` + `+` button:** Flags net-imported materials running below a 14-day buffer. Click **`+`** on any row to drop that exact quantity straight into your **`06. TRIP`** shopping list.
+- **`FLEET` (`FLT`):**
+  - Live `SF` (STL) and `FF` (FTL) fuel gauges, jump count, flight ETA, and base fuel reserve.
+  - Automatically displays any custom ship names you set in APEX (`FLT`), or click **`EDIT`** to set a local nickname directly in PrUn Ops.
+- **`PRODUCTION LINES` & `REPAIRS` (Tabbed Tile):**
+  - **`PRODUCTION LINES`:** Shows active vs. queued order counts and real efficiency per building line (highlights idle lines in red).
+  - **`REPAIRS`:** Automatically tracks live **`Cond %`**, age in days, and estimated **`Due In`** days until **`80%`** condition for every building group and every ship. *(In PrUn, repair materials round up to whole units per building—so repairing at 95% wastes money; waiting until ~75–80% is optimal.)* When any asset drops to `≤80%`, the tab highlights in red and **`+ DUE → 06. TRIP`** adds the net missing repair materials (subtracting Base Store stock) straight into your shopping list.
+- **`HAUL & FUEL CALCULATOR` (`HAUL`) & `LIVE STORAGE INVENTORIES` (`INV`):**
+  - Click **`PACK SURPLUS`** to auto-load every **`Safe Sell > 0`** item from your Base Store (automatically skipping fuel, building prefabs, and imported consumables), **`+ BUY RESTOCK`** to send burn restocks to `06. TRIP`, or **`06. TRIP →`** to open the full round-trip planner.
+
+---
+
+### `02. PLAN` — Base Simulator & Expansion Planner (Key `2`)
+
+![02. PLAN — Base Simulator](docs/screenshots/02_plan.png)
+
+If you've never used PRUNplanner, think of **`02. PLAN`** as a **sandbox spreadsheet for designing bases before spending a single credit**. Every planet plot gives you **500 Area**; this screen lets you test building layouts, recipes, experts, and workforce luxuries to see exact profit, workforce balance, construction cost, and payback days.
+
+- **Left Sidebar (`BASE PLANS` & `PLANET & MODIFIERS`):**
+  - **Multiple Plans:** Keep one plan matching your **live base** (`☑ Include in Empire Rollup` checked—shown with a `●` dot) and **`CLONE`** it to test future expansions (e.g., `"Harmonia - Wave 2"` with *Include in Empire Rollup* unchecked so drafts don't inflate your live Empire KPIs).
+  - **`RENAME`:** Type a new name in the amber box at the top of `PLANET & MODIFIERS` and press Enter or click `RENAME`.
+  - **Modifiers:**
+    - **CoGC Program (`AUTO`):** Uses the planet's live Chamber of Global Commerce bonus (`+25%` efficiency for the matching industry).
+    - **Workforce Luxuries (`PWO`/`COF`, `REP`/`KOM`, `SC`/`ALE`):** Toggle luxury consumables on/off to see how workforce satisfaction (and building speed) changes versus consumable cost.
+    - **Experts (`0–5`):** Simulate hiring industry experts (`+3.06%` to `+28.4%` efficiency per category).
+- **4 Simulator Sub-Tabs:**
+  1. **`Buildings / Recipes`:**
+     - Add buildings using the type-to-search box (`FRM`, `FP`, `HB1`, `RIG`, etc.) and adjust counts with `-` / `+`. The table shows exact `Area`, `Workforce`, `Eff %`, `Rev/d`, `Inputs/d`, `Repair/d` (180-day amortized), **`Net/d`**, **`ROI` payback**, and **`CapEx`**.
+     - **`Active Recipe Mix`:** Check **`Auto-sync`** (or click **`SYNC LIVE`**) on a live base plan to pull your real running & queued recipes from FIO `/production` automatically. Manually adding/removing/adjusting weights (`W:`) pauses auto-sync on that plan so your what-if tweaks are never overwritten.
+     - **`Net Daily I/O`** (bottom right): Instant summary of what the base exports (green) and must import (yellow/red) every day.
+  2. **`Material I/O`:** Full breakdown of Produced/d, Consumed/d, Workforce Burn/d, Net/d, Net Value/d, and daily shipping tonnage.
+  3. **`Shopping List`:** Exact construction materials (`MCG`, `BBH`, `BSE`, `BDE`, `BTA`, plus any harsh-planet environmental mats like `AEF`/`SEA`/`INS`/`BL`) needed to build the plan:
+     - **`Diff vs Live Base`:** Only shows materials for *new* buildings you haven't built yet.
+     - **`Subtract Owned Inventory`:** Subtracts prefabs already sitting in your Base Store/Warehouses.
+     - Click **`+ SEND ALL TO 06. TRIP`** (or per-row **`+ SHOP`**) to add the construction list directly to your next shopping trip!
+  4. **`Compare Plans`:** Side-by-side comparison of all your plans showing **`Δ Profit/d`** and **`Marg. ROI`** (how many days an expansion pays back its *additional* CapEx).
+
+---
+
+### `03. EMPIRE` — Empire Balance, Goals & Growth Log (Key `3`)
+
+![03. EMPIRE — Empire Rollup, Goals & Daily Log](docs/screenshots/03_empire.png)
+
+Zooms out across **all** plans marked *Include in Empire Rollup*:
+
+- **`EMPIRE MATERIAL BALANCE` (`EMP IO`):** Combined net daily exports and imports across your entire empire. Click **`+14d`** on any `IMPORT` row to send a 14-day supply straight to **`06. TRIP`**.
+- **`GOALS & EXPANSION ROADMAP` (`GOALS`):**
+  - Click **`AUTO-ASSESS (≤10)`** whenever you want PrUn Ops to analyze your live FIO state and generate up to 10 prioritized goals (fuel reserves, consumable buffers, idle queues, best-ROI next building, War Chest targets, Base #2 milestones).
+  - Click **`SUGGEST`** to review individual advisor recommendations before adding them, or add custom goals manually.
+  - Goals linked to live metrics (`AIC`, `AIC/d`, `Area`, `Bases`) update automatically every time you press **`R`**. Once a goal is done, click **`✓ ACK`** to archive it into the **`Completed`** sub-tab (you can restore it anytime).
+- **`DAILY METRICS & GROWTH LOG` (`LOG`):**
+  - Type an optional note (e.g. `Built Wave 1 (+1 HB1, +2 FRM)`) and click **`+ LOG SNAPSHOT`** to record timestamped Cash, Liquidation Value, Net Worth `Δ`, Cashflow/d, Area, Pioneers, Satisfaction, and CoGC over time.
+
+---
+
+### `04. FINDER` — Galaxy Planet Finder (Key `4`)
+
+![04. FINDER — Galaxy Planet Finder](docs/screenshots/04_finder.png)
+
+Scouting your second (or tenth) base without juggling spreadsheets:
+
+1. Click **`SYNC 4,576 PLANETS`** once to build the compact local galaxy cache.
+2. Filter by:
+   - **Planet name or ID** (`Harmonia`, `ZV-896b`, etc.)
+   - **Resource deposit + minimum %** (e.g. `FEO`, `H2O`, `LST`, `O`)
+   - **Max Jumps** from your currently selected CX hub (`AI1`, `CI1`, `NC1`, `IC1`, `CI2`, `NC2`)—calculated via exact star-system BFS!
+   - **Active CoGC** program, **`Fertile`** only, or **`Normal Env`** only *(Normal Env planets require no extra environmental construction materials—just `MCG`, saving huge early CapEx)*.
+3. Click any planet row to inspect its gravity/temperature/pressure, extra build requirements, and extractable resource chips at the bottom—then click **`+ PLAN`** / **`+ PLAN BASE HERE`** to jump straight into **`02. PLAN`** with that planet pre-configured!
+
+---
+
+### `05. MARKET` — Recipe Profit Leaderboard & CX Browser (Key `5`)
+
+![05. MARKET — Recipe Profit Leaderboard](docs/screenshots/05_market.png)
+
+Helps you decide **what is actually profitable to manufacture** on your exchange right now:
+
+- **`Recipe Net-Profit Leaderboard`:**
+  - Ranks all **404 recipes** by **`Net/Area`** (daily profit divided by building plot area—the most important metric in PrUn because every base is capped at 500 Area!).
+  - **`Net/d`** already deducts input costs, workforce consumables, and 180-day building repair amortization.
+  - Filter by item/recipe search, **`Bld`** (type-to-search e.g. `FRM`, `FP`, `BMP`), workforce **`Tier`** (`PIO`, `SET`, `TECH`, `ENG`, `SCI`), **`Liquid Only`** (hides illiquid items with inflated fake prices and zero buyers), and custom **`Eff%`** (e.g. `121` to test a `+25%` CoGC planet!).
+- **`CX Market Browser`:**
+  - Search all **370 materials** for live `Ask`, `Bid`, `Avg`, bid/ask `Spread %`, `Supply`, and `Demand`, with a **`+10`** button on every row to add materials straight to **`06. TRIP`**.
+
+---
+
+### `06. TRIP` — Round-Trip Haul & Shopping Planner (Key `6`)
+
+![06. TRIP — Round-Trip Haul & Shopping Planner](docs/screenshots/06_trip.png)
+
+Every flight to the CX burns real fuel (`SF` + `FF`). **`06. TRIP`** evaluates your **outbound exports** and **return shopping list** together so you know whether a flight is worth the fuel—and how much you can afford and carry back:
+
+- **Top Round-Trip KPIs & Cash Ledger:**
+  - **`TRIP VERDICT`:** Automatically evaluates both legs together:
+    - **`WORTH IT`** (green): Fits both holds, fits your budget, and round-trip fuel is **`≤ 10%`** of total round-trip cargo value (`Sell + Shop`).
+    - **`OK TRIP`** (yellow): Fuel is **`10%–20%`** of cargo value—fine when you need a restock.
+    - **`WAIT / SMALL`** / **`SMALL TRIP`** (red): Fuel overhead is high—wait for more surplus or combine with a return shopping run.
+    - **`OVER BUDGET`** / **`OVER HOLD`** (red): You're short on cash or over `500t / 500m³`.
+  - **`BUYING POWER AT CX`:** `Current Cash + Outbound Sales` — selling your exports on arrival immediately increases the cash you can spend on your return shopping list!
+  - **`RETURN HEADROOM`:** Shows exactly how much extra budget (`AIC`), weight (`t`), and volume (`m³`) you still have left on the return leg.
+- **Left (`HAUL OUT`):** Click **`PACK SURPLUS`** to load all safe-to-sell base stock, or add/adjust items with `-10 / - / + / +10`.
+- **Right (`SHOP IN`):**
+  - Build your shopping list with one-click buttons: **`+ BURN RESTOCK`**, **`+ PLAN BUILD`**, **`+ BASE FUEL`**, **`+ REPAIRS`**, manual autocomplete search, or `+ SHOP` buttons from any other tab.
+  - Each row's **`Fit`** column shows live **`OK`**, **`OVER CASH (max N)`**, or **`OVER HOLD (max N)`** in priority order (**`FUEL → BURN → REPAIR → BUILD / MANUAL`**).
+  - Click **`FIT BUDGET & HOLD`** to automatically scale your shopping list down to the exact maximum you can afford and fit in your ship!
+
+---
+
+## Recommended Daily Workflow
+
+1. **Press `R` (`01. OPS`):** Sync FIO. Check `XIT BURN` for red/yellow items, check `PROD` for idle queues, and glance at the `REPAIRS` tab for any `≤80%` alerts.
+2. **Pack & Plan (`06. TRIP`):** Click **`PACK SURPLUS`** + **`+ BURN RESTOCK`** (and **`+ BASE FUEL`** / **`+ REPAIRS`** / **`+ PLAN BUILD`** as needed). Fly once **`TRIP VERDICT`** turns **`WORTH IT`** (or **`OK TRIP`** if a consumable is running low).
+3. **Simulate Next Upgrade (`02. PLAN`):** Clone your live plan, test adding buildings, verify `Shopping List` & `Compare Plans` ROI, and send prefabs to `06. TRIP` when funded.
+4. **Log Milestones (`03. EMPIRE`):** Acknowledge completed goals (`✓ ACK`) and click **`+ LOG SNAPSHOT`** after builds or big hauls to watch your Net Worth climb.
 
 ---
 
@@ -143,11 +237,13 @@ Run `prunops` from your terminal or launch **PrUn Ops** from your desktop app la
 | `Esc` | Close active dialog or unfocus active text/search box |
 | `Q` / `Ctrl+Q` | Quit |
 
+*(Clicking anywhere outside a text/search box also clears focus immediately so `1`–`6` always work.)*
+
 ---
 
 ## Headless CLI Mode
 
-`prunops` can also run without a GUI (great for terminal checks or scripts):
+`prunops` can also run without a GUI (useful for scripts or quick terminal checks):
 
 ```bash
 prunops --status           # Print cached company KPIs
@@ -161,18 +257,12 @@ prunops --sim --json       # Machine-readable JSON output
 
 ## Local Data Storage
 
-All user files are stored locally under:
+All personal files and caches live locally (never inside the git repo):
 - **Windows:** `%LOCALAPPDATA%\prunops\`
 - **Linux:** `~/.local/share/prunops/`
 - **macOS:** `~/Library/Application Support/prunops/`
 
-Stored files (never committed to git):
-- `settings.json` — FIO credentials, exchange, ship capacities, fuel burn, and custom ship aliases
-- `plans.json` — saved base plans and recipe mixes
-- `goals.json` — active & archived goals
-- `metrics.json` — daily net worth & growth snapshots
-- `haul.json` & `shopping.json` — `06. TRIP` outbound cargo and return shopping list
-- `cache/` — cached FIO JSON/CSV responses and the compacted 4,576-planet galaxy index
+Files stored: `settings.json`, `plans.json`, `goals.json`, `metrics.json`, `haul.json`, `shopping.json`, and `cache/` (FIO snapshots + galaxy index).
 
 ## License
 
