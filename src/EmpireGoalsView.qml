@@ -469,7 +469,7 @@ Item {
                     ApexButton {
                         id: logSnapBtn
                         primary: true
-                        text: qsTr("+ LOG TODAY'S SNAPSHOT")
+                        text: qsTr("+ LOG SNAPSHOT")
                         onClicked: {
                             backend.logTodaySnapshot(logNoteField.text)
                             logNoteField.text = ""
@@ -481,7 +481,7 @@ Item {
                     Layout.fillWidth: true
                     implicitHeight: 20
                     spacing: 8
-                    Label { Layout.preferredWidth: 78; text: qsTr("Date"); font.pixelSize: 10; color: theme.muted }
+                    Label { Layout.preferredWidth: 108; text: qsTr("Timestamp"); font.pixelSize: 10; color: theme.muted }
                     Label { Layout.preferredWidth: 84; text: qsTr("Cash"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                     Label { Layout.preferredWidth: 92; text: qsTr("Liquidation"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                     Label { Layout.preferredWidth: 80; text: qsTr("Net Worth Δ"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
@@ -513,7 +513,7 @@ Item {
                         RowLayout {
                             anchors.fill: parent
                             spacing: 8
-                            Label { Layout.preferredWidth: 78; text: modelData.date; font.pixelSize: 11; color: theme.cyan }
+                            Label { Layout.preferredWidth: 108; text: modelData.date; font.pixelSize: 11; color: theme.cyan }
                             Label { Layout.preferredWidth: 84; text: root.fmtInt(modelData.spendableAic); font.pixelSize: 11; color: theme.accent; horizontalAlignment: Text.AlignRight }
                             Label { Layout.preferredWidth: 92; text: root.fmtInt(modelData.liquidationValue); font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignRight }
                             Label {

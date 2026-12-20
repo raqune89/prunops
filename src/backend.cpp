@@ -1542,7 +1542,7 @@ void Backend::acceptAllSuggestedGoals() {
 
 void Backend::logTodaySnapshot(const QString &notes) {
     DailyMetric m;
-    m.date = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd"));
+    m.date = QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm"));
     m.spendableAic = m_kpis.value(QStringLiteral("spendableAic")).toDouble();
     m.liquidationValue = m_kpis.value(QStringLiteral("liquidationValue")).toDouble();
     m.dailyCashflow = m_kpis.value(QStringLiteral("dailyCashflow")).toDouble();
@@ -1557,19 +1557,9 @@ void Backend::logTodaySnapshot(const QString &notes) {
         }
     }
     m.activeCogc = m_activeSimMap.value(QStringLiteral("activeCogc")).toString();
-    m.notes = notes.trimmed().isEmpty() ? QStringLiteral("Auto-logged snapshot") : notes.trimmed();
+    m.notes = notes.trimmed().isEmpty() ? QStringLiteral("Snapshot") : notes.trimmed();
 
-    // Update existing row for today or append
-    bool replaced = false;
-    for (auto &row : m_metrics) {
-        if (row.date == m.date) {
-            row = m;
-            replaced = true;
-            break;
-        }
-    }
-    if (!replaced)
-        m_metrics.push_back(m);
+    m_metrics.push_back(m);
     m_store.saveMetrics(m_metrics);
     recomputeMetrics();
 }
