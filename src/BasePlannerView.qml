@@ -418,192 +418,254 @@ Item {
                         Layout.fillHeight: true
                         currentIndex: root.subTab
 
-                        // TAB 0: Buildings / Recipes
+                        // TAB 0: Buildings / Recipes (fills 100% of pane height, zero dead zones)
                         Item {
-                            Flickable {
+                            ColumnLayout {
                                 anchors.fill: parent
                                 anchors.margins: 8
-                                contentWidth: width
-                                contentHeight: bldTabCol.implicitHeight
-                                clip: true
-                                boundsBehavior: Flickable.StopAtBounds
+                                spacing: 6
 
-                                ColumnLayout {
-                                    id: bldTabCol
-                                    width: parent.width
+                                RowLayout {
+                                    Layout.fillWidth: true
                                     spacing: 6
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 6
-                                        Label { text: qsTr("Add building:"); font.pixelSize: 10; color: theme.muted }
-                                        ApexAutoComplete {
-                                            id: addBldAuto
-                                            Layout.preferredWidth: 220
-                                            items: backend.availableBuildings
-                                            placeholderText: qsTr("Type bld (FRM, FP, HB2)...")
-                                            allowClear: false
-                                            onPicked: function(ticker) {
-                                                if (ticker.length > 0) backend.adjustPlanBuildingCount(ticker, 1)
-                                            }
+                                    Label { text: qsTr("Add building:"); font.pixelSize: 10; color: theme.muted }
+                                    ApexAutoComplete {
+                                        id: addBldAuto
+                                        Layout.preferredWidth: 220
+                                        items: backend.availableBuildings
+                                        placeholderText: qsTr("Type bld (FRM, FP, HB2)...")
+                                        allowClear: false
+                                        onPicked: function(ticker) {
+                                            if (ticker.length > 0) backend.adjustPlanBuildingCount(ticker, 1)
                                         }
-                                        ApexButton {
-                                            primary: true
-                                            text: qsTr("+ ADD")
-                                            onClicked: {
-                                                if (addBldAuto.selectedValue.length > 0)
-                                                    backend.adjustPlanBuildingCount(addBldAuto.selectedValue, 1)
-                                            }
+                                    }
+                                    ApexButton {
+                                        primary: true
+                                        text: qsTr("+ ADD")
+                                        onClicked: {
+                                            if (addBldAuto.selectedValue.length > 0)
+                                                backend.adjustPlanBuildingCount(addBldAuto.selectedValue, 1)
                                         }
-                                        Item { Layout.fillWidth: true }
                                     }
+                                    Item { Layout.fillWidth: true }
+                                }
 
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 8
-                                        Label { Layout.preferredWidth: 34; text: qsTr("Bld"); font.pixelSize: 10; color: theme.muted }
-                                        Label { Layout.preferredWidth: 74; text: qsTr("Count"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
-                                        Label { Layout.preferredWidth: 40; text: qsTr("Area"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 46; text: qsTr("Eff %"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 76; text: qsTr("Rev/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 76; text: qsTr("Inputs/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 66; text: qsTr("Repair/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 80; text: qsTr("Net/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.fillWidth: true; Layout.minimumWidth: 72; text: qsTr("CapEx"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                    }
-                                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
+                                // Full-width Buildings table (with Workforce & Payback columns — no horizontal void!)
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Label { Layout.preferredWidth: 42; text: qsTr("Bld"); font.pixelSize: 10; color: theme.muted }
+                                    Label { Layout.preferredWidth: 74; text: qsTr("Count"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
+                                    Label { Layout.preferredWidth: 40; text: qsTr("Area"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                    Label { Layout.preferredWidth: 78; text: qsTr("Workforce"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                    Label { Layout.preferredWidth: 46; text: qsTr("Eff %"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                    Label { Layout.preferredWidth: 74; text: qsTr("Rev/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                    Label { Layout.preferredWidth: 72; text: qsTr("Inputs/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                    Label { Layout.preferredWidth: 64; text: qsTr("Repair/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                    Label { Layout.preferredWidth: 78; text: qsTr("Net/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                    Label { Layout.preferredWidth: 64; text: qsTr("ROI"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                    Label { Layout.fillWidth: true; Layout.minimumWidth: 72; text: qsTr("CapEx"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                }
+                                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
 
-                                    Repeater {
-                                        model: backend.activeSimulation.buildings || []
-                                        delegate: Rectangle {
-                                            required property int index
-                                            required property var modelData
-                                            Layout.fillWidth: true
-                                            implicitHeight: 28
-                                            color: index % 2 === 1 ? theme.rowAlt : "transparent"
+                                ListView {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    Layout.preferredHeight: 190
+                                    clip: true
+                                    spacing: 0
+                                    model: backend.activeSimulation.buildings || []
+                                    delegate: Rectangle {
+                                        required property int index
+                                        required property var modelData
+                                        width: ListView.view.width
+                                        height: 40
+                                        color: index % 2 === 1 ? theme.rowAlt : "transparent"
 
-                                            Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
+                                        Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
 
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            spacing: 8
+                                            Item {
+                                                Layout.preferredWidth: 42
+                                                implicitHeight: 34
+                                                TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; category: "building"; tileSize: 34 }
+                                            }
                                             RowLayout {
-                                                anchors.fill: parent
-                                                spacing: 8
-                                                Item {
-                                                    Layout.preferredWidth: 34
-                                                    implicitHeight: 24
-                                                    TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; category: "building"; tileSize: 24 }
+                                                Layout.fillWidth: false
+                                                Layout.minimumWidth: 74; Layout.preferredWidth: 74; Layout.maximumWidth: 74
+                                                spacing: 3
+                                                ApexButton { compact: true; text: "-"; onClicked: backend.adjustPlanBuildingCount(modelData.ticker, -1) }
+                                                Label { Layout.fillWidth: true; text: String(modelData.count); font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignHCenter }
+                                                ApexButton { compact: true; text: "+"; onClicked: backend.adjustPlanBuildingCount(modelData.ticker, 1) }
+                                            }
+                                            Label { Layout.preferredWidth: 40; text: String(modelData.area); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
+                                            Label { Layout.preferredWidth: 78; text: modelData.workforce || "—"; font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                            Label { Layout.preferredWidth: 46; text: root.fmtDec(modelData.efficiencyPct, 0) + "%"; font.pixelSize: 11; color: theme.cyan; horizontalAlignment: Text.AlignRight }
+                                            Label { Layout.preferredWidth: 74; text: root.fmtInt(modelData.revenuePerDay); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
+                                            Label { Layout.preferredWidth: 72; text: root.fmtInt(modelData.inputCostPerDay); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                            Label { Layout.preferredWidth: 64; text: root.fmtInt(modelData.degradationPerDay); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                            Label {
+                                                Layout.preferredWidth: 78
+                                                text: root.fmtInt(modelData.netProfitPerDay)
+                                                font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignRight
+                                                color: Number(modelData.netProfitPerDay) >= 0 ? theme.green : theme.red
+                                            }
+                                            Label {
+                                                Layout.preferredWidth: 64
+                                                text: Number(modelData.paybackDays || 0) > 0 ? qsTr("%1 d").arg(root.fmtDec(modelData.paybackDays, 1)) : "—"
+                                                font.pixelSize: 10; color: theme.accent; horizontalAlignment: Text.AlignRight
+                                            }
+                                            Label { Layout.fillWidth: true; Layout.minimumWidth: 72; text: root.fmtInt(modelData.capEx); font.pixelSize: 11; horizontalAlignment: Text.AlignRight; color: theme.muted }
+                                        }
+                                    }
+                                }
+
+                                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.border }
+
+                                // Bottom Split: Active Recipe Mix (Left) | Quick Net I/O Balance (Right)
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    Layout.preferredHeight: 260
+                                    spacing: 10
+
+                                    // Left: Active Recipe Mix with 36x36 square PrUn recipe tiles
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        Layout.preferredWidth: 640
+                                        spacing: 6
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+                                            Label { text: qsTr("Active Recipe Mix"); font.bold: true; font.pixelSize: 11; color: theme.accent }
+                                            Item { Layout.fillWidth: true }
+                                            ApexSelect {
+                                                id: recBldBox
+                                                Layout.preferredWidth: 78
+                                                model: {
+                                                    const blds = backend.activeSimulation.buildings || []
+                                                    const out = []
+                                                    for (let i = 0; i < blds.length; ++i) out.push(blds[i].ticker)
+                                                    return out
                                                 }
+                                            }
+                                            ApexSelect {
+                                                id: recPickBox
+                                                Layout.preferredWidth: 230
+                                                model: recBldBox.currentText ? backend.recipesForBuilding(recBldBox.currentText) : []
+                                                textRole: "name"
+                                            }
+                                            ApexButton {
+                                                text: qsTr("+ RECIPE")
+                                                onClicked: {
+                                                    const list = recPickBox.model || []
+                                                    if (recPickBox.currentIndex >= 0 && recPickBox.currentIndex < list.length) {
+                                                        backend.addPlanRecipe(recBldBox.currentText, list[recPickBox.currentIndex].id, 1.0)
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        ListView {
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            clip: true
+                                            spacing: 0
+                                            model: backend.activePlanRecipes
+                                            delegate: Rectangle {
+                                                required property int index
+                                                required property var modelData
+                                                width: ListView.view.width
+                                                height: 44
+                                                color: index % 2 === 1 ? theme.rowAlt : "transparent"
+
+                                                Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
+
                                                 RowLayout {
-                                                    Layout.fillWidth: false
-                                                    Layout.minimumWidth: 74
-                                                    Layout.preferredWidth: 74
-                                                    Layout.maximumWidth: 74
-                                                    spacing: 3
-                                                    ApexButton {
-                                                        compact: true
-                                                        text: "-"
-                                                        onClicked: backend.adjustPlanBuildingCount(modelData.ticker, -1)
+                                                    anchors.fill: parent
+                                                    spacing: 8
+                                                    Item {
+                                                        Layout.preferredWidth: 42
+                                                        implicitHeight: 36
+                                                        TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.buildingTicker; category: "building"; tileSize: 36 }
+                                                    }
+                                                    RecipeChips {
+                                                        visible: (modelData.outputs || []).length > 0
+                                                        inputs: modelData.inputs || []
+                                                        outputs: modelData.outputs || []
+                                                        tileSize: 36
                                                     }
                                                     Label {
                                                         Layout.fillWidth: true
-                                                        text: String(modelData.count)
-                                                        font.pixelSize: 11
-                                                        font.bold: true
-                                                        horizontalAlignment: Text.AlignHCenter
+                                                        text: (modelData.outputs || []).length > 0 ? "" : modelData.recipeId
+                                                        font.pixelSize: 11; color: theme.muted; elide: Text.ElideRight
                                                     }
-                                                    ApexButton {
-                                                        compact: true
-                                                        text: "+"
-                                                        onClicked: backend.adjustPlanBuildingCount(modelData.ticker, 1)
-                                                    }
-                                                }
-                                                Label { Layout.preferredWidth: 40; text: String(modelData.area); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
-                                                Label { Layout.preferredWidth: 46; text: root.fmtDec(modelData.efficiencyPct, 0) + "%"; font.pixelSize: 11; color: theme.cyan; horizontalAlignment: Text.AlignRight }
-                                                Label { Layout.preferredWidth: 76; text: root.fmtInt(modelData.revenuePerDay); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
-                                                Label { Layout.preferredWidth: 76; text: root.fmtInt(modelData.inputCostPerDay); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                                Label { Layout.preferredWidth: 66; text: root.fmtInt(modelData.degradationPerDay); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                                Label {
-                                                    Layout.preferredWidth: 80
-                                                    text: root.fmtInt(modelData.netProfitPerDay)
-                                                    font.pixelSize: 11
-                                                    font.bold: true
-                                                    horizontalAlignment: Text.AlignRight
-                                                    color: Number(modelData.netProfitPerDay) >= 0 ? theme.green : theme.red
-                                                }
-                                                Label { Layout.fillWidth: true; Layout.minimumWidth: 72; text: root.fmtInt(modelData.capEx); font.pixelSize: 11; horizontalAlignment: Text.AlignRight; color: theme.muted }
-                                            }
-                                        }
-                                    }
-
-                                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider; Layout.topMargin: 6 }
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 6
-                                        Label { text: qsTr("Active Recipe Mix"); font.bold: true; font.pixelSize: 11; color: theme.accent }
-                                        Item { Layout.fillWidth: true }
-                                        ApexSelect {
-                                            id: recBldBox
-                                            Layout.preferredWidth: 82
-                                            model: {
-                                                const blds = backend.activeSimulation.buildings || []
-                                                const out = []
-                                                for (let i = 0; i < blds.length; ++i) out.push(blds[i].ticker)
-                                                return out
-                                            }
-                                        }
-                                        ApexSelect {
-                                            id: recPickBox
-                                            Layout.preferredWidth: 250
-                                            model: recBldBox.currentText ? backend.recipesForBuilding(recBldBox.currentText) : []
-                                            textRole: "name"
-                                        }
-                                        ApexButton {
-                                            text: qsTr("+ RECIPE")
-                                            onClicked: {
-                                                const list = recPickBox.model || []
-                                                if (recPickBox.currentIndex >= 0 && recPickBox.currentIndex < list.length) {
-                                                    backend.addPlanRecipe(recBldBox.currentText, list[recPickBox.currentIndex].id, 1.0)
+                                                    Label { text: qsTr("W:%1").arg(root.fmtDec(modelData.share, 1)); font.pixelSize: 10; color: theme.cyan }
+                                                    ApexButton { compact: true; text: "-"; onClicked: backend.updatePlanRecipeShare(modelData.index, Math.max(0.5, modelData.share - 0.5)) }
+                                                    ApexButton { compact: true; text: "+"; onClicked: backend.updatePlanRecipeShare(modelData.index, modelData.share + 0.5) }
+                                                    ApexButton { compact: true; danger: true; text: "×"; onClicked: backend.removePlanRecipe(modelData.index) }
                                                 }
                                             }
                                         }
                                     }
 
-                                    Repeater {
-                                        model: backend.activePlanRecipes
-                                        delegate: Rectangle {
-                                            required property int index
-                                            required property var modelData
+                                    Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: theme.divider }
+
+                                    // Right: Live Net I/O Balance Snapshot (no wasted empty space!)
+                                    ColumnLayout {
+                                        Layout.fillWidth: false
+                                        Layout.minimumWidth: 270
+                                        Layout.preferredWidth: 290
+                                        Layout.maximumWidth: 310
+                                        Layout.fillHeight: true
+                                        spacing: 4
+
+                                        RowLayout {
                                             Layout.fillWidth: true
-                                            implicitHeight: 34
-                                            color: index % 2 === 1 ? theme.rowAlt : "transparent"
+                                            Label { text: qsTr("Net Daily I/O"); font.bold: true; font.pixelSize: 11; color: theme.cyan }
+                                            Item { Layout.fillWidth: true }
+                                            Label {
+                                                text: qsTr("%1t out · %2t in")
+                                                      .arg(root.fmtDec(backend.activeSimulation.exportWeightPerDay, 0))
+                                                      .arg(root.fmtDec(backend.activeSimulation.importWeightPerDay, 0))
+                                                font.pixelSize: 10; color: theme.muted
+                                            }
+                                        }
 
-                                            Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
+                                        ListView {
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            clip: true
+                                            spacing: 0
+                                            model: backend.activeSimulation.materialIo || []
+                                            delegate: Rectangle {
+                                                required property int index
+                                                required property var modelData
+                                                width: ListView.view.width
+                                                height: 36
+                                                color: index % 2 === 1 ? theme.rowAlt : "transparent"
 
-                                            RowLayout {
-                                                anchors.fill: parent
-                                                spacing: 8
-                                                Item {
-                                                    Layout.preferredWidth: 34
-                                                    implicitHeight: 26
-                                                    TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.buildingTicker; category: "building"; tileSize: 26 }
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    spacing: 6
+                                                    Item { Layout.preferredWidth: 36; implicitHeight: 32; TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; tileSize: 32 } }
+                                                    Label {
+                                                        Layout.preferredWidth: 64
+                                                        text: (Number(modelData.net) >= 0 ? "+" : "") + root.fmtDec(modelData.net, 1) + "/d"
+                                                        font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignRight
+                                                        color: Number(modelData.net) >= 0 ? theme.green : theme.yellow
+                                                    }
+                                                    Label {
+                                                        Layout.fillWidth: true
+                                                        text: root.fmtInt(modelData.netValue) + " " + backend.currencyCode
+                                                        font.pixelSize: 11; horizontalAlignment: Text.AlignRight
+                                                        color: Number(modelData.netValue) >= 0 ? theme.green : theme.red
+                                                    }
                                                 }
-                                                RecipeChips {
-                                                    visible: (modelData.outputs || []).length > 0
-                                                    inputs: modelData.inputs || []
-                                                    outputs: modelData.outputs || []
-                                                    tileSize: 26
-                                                }
-                                                Label {
-                                                    Layout.fillWidth: true
-                                                    text: (modelData.outputs || []).length > 0 ? "" : modelData.recipeId
-                                                    font.pixelSize: 11
-                                                    color: theme.muted
-                                                    elide: Text.ElideRight
-                                                }
-                                                Label { text: qsTr("W:%1").arg(root.fmtDec(modelData.share, 1)); font.pixelSize: 10; color: theme.cyan }
-                                                ApexButton { compact: true; text: "-"; onClicked: backend.updatePlanRecipeShare(modelData.index, Math.max(0.5, modelData.share - 0.5)) }
-                                                ApexButton { compact: true; text: "+"; onClicked: backend.updatePlanRecipeShare(modelData.index, modelData.share + 0.5) }
-                                                ApexButton { compact: true; danger: true; text: "×"; onClicked: backend.removePlanRecipe(modelData.index) }
                                             }
                                         }
                                     }
@@ -639,7 +701,7 @@ Item {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 8
-                                    Label { Layout.preferredWidth: 34; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
+                                    Label { Layout.preferredWidth: 42; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
                                     Label { Layout.preferredWidth: 74; text: qsTr("Prod/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                     Label { Layout.preferredWidth: 74; text: qsTr("Cons/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                     Label { Layout.preferredWidth: 68; text: qsTr("Burn/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
@@ -660,13 +722,13 @@ Item {
                                         required property int index
                                         required property var modelData
                                         width: ListView.view.width
-                                        height: 28
+                                        height: 40
                                         color: index % 2 === 1 ? theme.rowAlt : "transparent"
 
                                         RowLayout {
                                             anchors.fill: parent
                                             spacing: 8
-                                            Item { Layout.preferredWidth: 34; implicitHeight: 24; TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; tileSize: 24 } }
+                                            Item { Layout.preferredWidth: 42; implicitHeight: 34; TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; tileSize: 34 } }
                                             Label { Layout.preferredWidth: 74; text: root.fmtDec(modelData.produced, 1); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
                                             Label { Layout.preferredWidth: 74; text: root.fmtDec(modelData.consumed, 1); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                             Label { Layout.preferredWidth: 68; text: root.fmtDec(modelData.burn, 1); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
@@ -721,7 +783,7 @@ Item {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 8
-                                    Label { Layout.preferredWidth: 34; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
+                                    Label { Layout.preferredWidth: 42; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
                                     Label { Layout.preferredWidth: 72; text: qsTr("Needed"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                     Label { Layout.preferredWidth: 72; text: qsTr("Stock"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                     Label { Layout.preferredWidth: 72; text: qsTr("To Buy"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
@@ -742,13 +804,13 @@ Item {
                                         required property int index
                                         required property var modelData
                                         width: ListView.view.width
-                                        height: 28
+                                        height: 40
                                         color: index % 2 === 1 ? theme.rowAlt : "transparent"
 
                                         RowLayout {
                                             anchors.fill: parent
                                             spacing: 8
-                                            Item { Layout.preferredWidth: 34; implicitHeight: 24; TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; tileSize: 24 } }
+                                            Item { Layout.preferredWidth: 42; implicitHeight: 34; TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; tileSize: 34 } }
                                             Label { Layout.preferredWidth: 72; text: root.fmtInt(modelData.needed); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
                                             Label { Layout.preferredWidth: 72; text: root.fmtInt(modelData.inStock); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                             Label { Layout.preferredWidth: 72; text: root.fmtInt(modelData.toBuy); font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignRight; color: Number(modelData.toBuy) > 0 ? theme.yellow : theme.green }

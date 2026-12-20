@@ -307,16 +307,30 @@ QVariantMap Backend::simulationToVariant(const SimulationResult &sim) const {
 
     QVariantList bldList;
     for (const auto &b : sim.buildings) {
+        QString wfLbl = QStringLiteral("—");
+        if (m_gameData.buildings.contains(b.ticker)) {
+            const auto &bi = m_gameData.buildings.value(b.ticker);
+            QStringList wfParts;
+            for (int t = 0; t < WorkforceCount; ++t) {
+                if (bi.workforce[t] > 0)
+                    wfParts << QStringLiteral("%1 %2").arg(bi.workforce[t] * b.count).arg(workforceShortCode(t));
+            }
+            if (!wfParts.isEmpty())
+                wfLbl = wfParts.join(QStringLiteral(", "));
+        }
+        const double bPayback = (b.netProfitPerDay > 0.0 && b.capEx > 0.0) ? (b.capEx / b.netProfitPerDay) : 0.0;
         bldList.append(QVariantMap{
             {QStringLiteral("ticker"), b.ticker},
             {QStringLiteral("name"), b.name},
             {QStringLiteral("count"), b.count},
             {QStringLiteral("area"), b.totalArea},
+            {QStringLiteral("workforce"), wfLbl},
             {QStringLiteral("efficiencyPct"), b.efficiency * 100.0},
             {QStringLiteral("revenuePerDay"), b.revenuePerDay},
             {QStringLiteral("inputCostPerDay"), b.inputCostPerDay},
             {QStringLiteral("degradationPerDay"), b.degradationPerDay},
             {QStringLiteral("netProfitPerDay"), b.netProfitPerDay},
+            {QStringLiteral("paybackDays"), bPayback},
             {QStringLiteral("capEx"), b.capEx}
         });
     }
@@ -634,6 +648,41 @@ void Backend::recomputeDashboard() {
         });
     }
 
+    // 3b. Live Storage Inventories (for authentic APEX square-tile INV panel)
+    m_storageList.clear();
+    for (const auto &st : m_company.storages) {
+        if (st.type == QStringLiteral("STL_FUEL_STORE") || st.type == QStringLiteral("FTL_FUEL_STORE"))
+            continue;
+        if (st.items.isEmpty())
+            continue;
+        auto sortedItems = st.items;
+        std::sort(sortedItems.begin(), sortedItems.end(), [](const StorageItem &a, const StorageItem &b) {
+            return a.amount > b.amount;
+        });
+        QVariantList itemList;
+        for (const auto &it : sortedItems) {
+            const auto mIt = m_gameData.materialsByTicker.constFind(it.ticker);
+            itemList.append(QVariantMap{
+                {QStringLiteral("ticker"), it.ticker},
+                {QStringLiteral("amount"), it.amount},
+                {QStringLiteral("category"), mIt != m_gameData.materialsByTicker.constEnd() ? mIt->category : QString()}
+            });
+        }
+        QString label = st.planetOrShip;
+        if (st.type == QStringLiteral("STORE"))
+            label = QStringLiteral("Base Store (%1)").arg(m_settings.homePlanet);
+        else if (st.type == QStringLiteral("WAREHOUSE_STORE"))
+            label = QStringLiteral("Warehouse (%1)").arg(st.planetOrShip);
+        else if (st.type == QStringLiteral("SHIP_STORE"))
+            label = QStringLiteral("Ship Hold (%1)").arg(st.planetOrShip);
+
+        m_storageList.append(QVariantMap{
+            {QStringLiteral("label"), label},
+            {QStringLiteral("type"), st.type},
+            {QStringLiteral("items"), itemList}
+        });
+    }
+
     // 4. Executive KPIs (respects active faction currency!)
     const double spendableAic = m_company.balances.value(currencyCode(),
                                                          m_metrics.isEmpty() ? 0.0 : m_metrics.last().spendableAic);
@@ -877,11 +926,15 @@ void Backend::recomputeExplorer() {
             const double net = gross - wfCostPerDay - repairPerDay;
             const double perArea = b.areaCost > 0 ? (net / b.areaCost) : 0.0;
 
+            const auto mOut = m_gameData.materialsByTicker.constFind(outTicker);
+            const QString outName = mOut != m_gameData.materialsByTicker.constEnd() ? mOut->name : outTicker;
+
             recs.append(QVariantMap{
                 {QStringLiteral("building"), b.ticker},
                 {QStringLiteral("tier"), tierCode},
                 {QStringLiteral("recipe"), r.name},
                 {QStringLiteral("output"), outTicker},
+                {QStringLiteral("outputName"), outName},
                 {QStringLiteral("inputs"), inList},
                 {QStringLiteral("outputs"), outList},
                 {QStringLiteral("hours"), r.durationHours},
@@ -1428,10 +1481,19 @@ void Backend::searchPlanets(const QString &query, const QString &resourceTicker,
     m_planetResults.clear();
     for (const auto &p : hits) {
         QStringList resSummary;
+        QVariantList resItems;
         for (const auto &r : p.resources) {
-            resSummary << QStringLiteral("%1 %2%").arg(r.ticker.isEmpty() ? r.resourceType.left(3) : r.ticker)
-                                                  .arg(r.factor * 100.0, 0, 'f', 1);
+            const QString rt = r.ticker.isEmpty() ? r.resourceType.left(3) : r.ticker;
+            resSummary << QStringLiteral("%1 %2%").arg(rt).arg(r.factor * 100.0, 0, 'f', 1);
+            resItems.append(QVariantMap{
+                {QStringLiteral("ticker"), rt},
+                {QStringLiteral("pct"), r.factor * 100.0},
+                {QStringLiteral("type"), r.resourceType}
+            });
         }
+        QStringList envMats;
+        for (const auto &em : SimulationEngine::environmentalCosts(p, 10))
+            envMats << em.ticker;
         m_planetResults.append(QVariantMap{
             {QStringLiteral("naturalId"), p.naturalId},
             {QStringLiteral("name"), p.name},
@@ -1444,7 +1506,9 @@ void Backend::searchPlanets(const QString &query, const QString &resourceTicker,
             {QStringLiteral("pressure"), p.pressure},
             {QStringLiteral("surface"), p.surface ? QStringLiteral("Rocky") : QStringLiteral("Gaseous")},
             {QStringLiteral("cogc"), prettyCogc(p.activeCogc)},
-            {QStringLiteral("resources"), resSummary.join(QStringLiteral(" · "))}
+            {QStringLiteral("resources"), resSummary.join(QStringLiteral(" · "))},
+            {QStringLiteral("resourceItems"), resItems},
+            {QStringLiteral("envMats"), envMats.join(QStringLiteral(", "))}
         });
     }
     emit galaxyChanged();

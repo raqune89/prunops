@@ -46,7 +46,6 @@ Item {
                 anchors.fill: parent
                 spacing: 0
 
-                // Slate-blue APEX header
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 23
@@ -68,7 +67,6 @@ Item {
                     }
                 }
 
-                // Sub-tabs + Type-to-search filters
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 28
@@ -169,7 +167,7 @@ Item {
                     Layout.fillHeight: true
                     currentIndex: root.subTab
 
-                    // TAB 0: Visual APEX Recipe Net-Profit Leaderboard
+                    // TAB 0: Visual APEX Recipe Net-Profit Leaderboard (36x36 square tiles + output name + Bat/d + Demand)
                     Item {
                         ColumnLayout {
                             anchors.fill: parent
@@ -180,16 +178,18 @@ Item {
                                 Layout.fillWidth: true
                                 implicitHeight: 20
                                 spacing: 8
-                                Label { Layout.preferredWidth: 34; text: qsTr("Bld"); font.pixelSize: 10; color: theme.muted }
-                                Label { Layout.preferredWidth: 38; text: qsTr("Tier"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
-                                Label { Layout.fillWidth: true; text: qsTr("Recipe"); font.pixelSize: 10; color: theme.muted }
-                                Label { Layout.preferredWidth: 38; text: qsTr("Area"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 46; text: qsTr("Time"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 42; text: qsTr("Bld"); font.pixelSize: 10; color: theme.muted }
+                                Label { Layout.preferredWidth: 36; text: qsTr("Tier"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
+                                Label { Layout.fillWidth: true; text: qsTr("Recipe & Output"); font.pixelSize: 10; color: theme.muted }
+                                Label { Layout.preferredWidth: 36; text: qsTr("Area"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 44; text: qsTr("Time"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 48; text: qsTr("Bat/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 64; text: qsTr("Demand"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                 Label { Layout.preferredWidth: 74; text: qsTr("Rev/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                 Label { Layout.preferredWidth: 74; text: qsTr("Inputs/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 72; text: qsTr("WF+Rep"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 80; text: qsTr("Net/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.preferredWidth: 76; text: qsTr("Net/Area"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 68; text: qsTr("WF+Rep"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 78; text: qsTr("Net/d"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.preferredWidth: 74; text: qsTr("Net/Area"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                             }
                             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
 
@@ -203,7 +203,7 @@ Item {
                                     required property int index
                                     required property var modelData
                                     width: ListView.view.width
-                                    height: 36
+                                    height: 44
                                     color: index % 2 === 1 ? theme.rowAlt : "transparent"
 
                                     Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
@@ -212,42 +212,49 @@ Item {
                                         anchors.fill: parent
                                         spacing: 8
                                         Item {
-                                            Layout.preferredWidth: 34
-                                            implicitHeight: 28
-                                            TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.building; category: "building"; tileSize: 28 }
+                                            Layout.preferredWidth: 42
+                                            implicitHeight: 36
+                                            TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.building; category: "building"; tileSize: 36 }
                                         }
                                         Label {
-                                            Layout.preferredWidth: 38
+                                            Layout.preferredWidth: 36
                                             text: modelData.tier
                                             font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter
                                             color: modelData.tier === "PIO" ? theme.green
                                                  : (modelData.tier === "SET" ? theme.cyan : theme.muted)
                                         }
-                                        // Authentic PrUn square item recipe row!
-                                        Item {
+                                        // 36x36 square PrUn item recipe row + output item name
+                                        RowLayout {
                                             Layout.fillWidth: true
-                                            implicitHeight: 28
-                                            clip: true
+                                            spacing: 10
                                             RecipeChips {
-                                                anchors.verticalCenter: parent.verticalCenter
                                                 inputs: modelData.inputs || []
                                                 outputs: modelData.outputs || []
-                                                tileSize: 28
+                                                tileSize: 36
+                                            }
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: modelData.outputName || ""
+                                                font.pixelSize: 11
+                                                color: theme.muted
+                                                elide: Text.ElideRight
                                             }
                                         }
-                                        Label { Layout.preferredWidth: 38; text: String(modelData.area); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 46; text: root.fmtDec(modelData.hours, 1) + "h"; font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                        Label { Layout.preferredWidth: 36; text: String(modelData.area); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                        Label { Layout.preferredWidth: 44; text: root.fmtDec(modelData.hours, 1) + "h"; font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                        Label { Layout.preferredWidth: 48; text: root.fmtDec(modelData.batchesPerDay, 1); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
+                                        Label { Layout.preferredWidth: 64; text: root.fmtInt(modelData.demand); font.pixelSize: 11; color: theme.cyan; horizontalAlignment: Text.AlignRight }
                                         Label { Layout.preferredWidth: 74; text: root.fmtInt(modelData.revPerDay); font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
                                         Label { Layout.preferredWidth: 74; text: root.fmtInt(modelData.costPerDay); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                        Label { Layout.preferredWidth: 72; text: root.fmtInt(Number(modelData.wfCostPerDay || 0) + Number(modelData.repairPerDay || 0)); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                        Label { Layout.preferredWidth: 68; text: root.fmtInt(Number(modelData.wfCostPerDay || 0) + Number(modelData.repairPerDay || 0)); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                         Label {
-                                            Layout.preferredWidth: 80
+                                            Layout.preferredWidth: 78
                                             text: root.fmtInt(modelData.profitPerDay)
                                             font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignRight
                                             color: Number(modelData.profitPerDay) >= 0 ? theme.green : theme.red
                                         }
                                         Label {
-                                            Layout.preferredWidth: 76
+                                            Layout.preferredWidth: 74
                                             text: root.fmtDec(modelData.profitPerArea, 1)
                                             font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignRight
                                             color: Number(modelData.profitPerArea) >= 0 ? theme.accent : theme.red
@@ -258,7 +265,7 @@ Item {
                         }
                     }
 
-                    // TAB 1: CX Market Browser
+                    // TAB 1: CX Market Browser (34x34 square PrUn tiles)
                     Item {
                         ColumnLayout {
                             anchors.fill: parent
@@ -269,8 +276,8 @@ Item {
                                 Layout.fillWidth: true
                                 implicitHeight: 20
                                 spacing: 8
-                                Label { Layout.preferredWidth: 34; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
-                                Label { Layout.preferredWidth: 170; text: qsTr("Name"); font.pixelSize: 10; color: theme.muted }
+                                Label { Layout.preferredWidth: 42; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
+                                Label { Layout.preferredWidth: 180; text: qsTr("Name"); font.pixelSize: 10; color: theme.muted }
                                 Label { Layout.fillWidth: true; text: qsTr("Category"); font.pixelSize: 10; color: theme.muted }
                                 Label { Layout.preferredWidth: 80; text: qsTr("Ask"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                 Label { Layout.preferredWidth: 80; text: qsTr("Bid"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
@@ -291,7 +298,7 @@ Item {
                                     required property int index
                                     required property var modelData
                                     width: ListView.view.width
-                                    height: 28
+                                    height: 40
                                     color: index % 2 === 1 ? theme.rowAlt : "transparent"
 
                                     Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
@@ -299,8 +306,8 @@ Item {
                                     RowLayout {
                                         anchors.fill: parent
                                         spacing: 8
-                                        Item { Layout.preferredWidth: 34; implicitHeight: 24; TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; category: modelData.category; tileSize: 24 } }
-                                        Label { Layout.preferredWidth: 170; text: modelData.name; font.pixelSize: 11; elide: Text.ElideRight }
+                                        Item { Layout.preferredWidth: 42; implicitHeight: 34; TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; category: modelData.category; tileSize: 34 } }
+                                        Label { Layout.preferredWidth: 180; text: modelData.name; font.pixelSize: 11; elide: Text.ElideRight }
                                         Label { Layout.fillWidth: true; text: modelData.category; font.pixelSize: 10; color: theme.muted; elide: Text.ElideRight }
                                         Label { Layout.preferredWidth: 80; text: Number(modelData.ask) > 0 ? root.fmtDec(modelData.ask, 1) : "—"; font.pixelSize: 11; color: theme.red; horizontalAlignment: Text.AlignRight }
                                         Label { Layout.preferredWidth: 80; text: Number(modelData.bid) > 0 ? root.fmtDec(modelData.bid, 1) : "—"; font.pixelSize: 11; color: theme.green; horizontalAlignment: Text.AlignRight }

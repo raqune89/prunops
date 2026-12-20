@@ -35,6 +35,7 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList burnList READ burnList NOTIFY dataChanged)
     Q_PROPERTY(QVariantList fleetList READ fleetList NOTIFY dataChanged)
     Q_PROPERTY(QVariantList productionList READ productionList NOTIFY dataChanged)
+    Q_PROPERTY(QVariantList storageList READ storageList NOTIFY dataChanged)
     Q_PROPERTY(QVariantList haulItems READ haulItems NOTIFY haulChanged)
     Q_PROPERTY(QVariantMap haulSummary READ haulSummary NOTIFY haulChanged)
 
@@ -87,6 +88,7 @@ public:
     QVariantList burnList() const { return m_burnList; }
     QVariantList fleetList() const { return m_fleetList; }
     QVariantList productionList() const { return m_productionList; }
+    QVariantList storageList() const { return m_storageList; }
     QVariantList haulItems() const { return m_haulItems; }
     QVariantMap haulSummary() const { return m_haulSummary; }
 
@@ -230,6 +232,7 @@ private:
     QVariantList m_burnList;
     QVariantList m_fleetList;
     QVariantList m_productionList;
+    QVariantList m_storageList;
     QVariantList m_haulItems;
     QVariantMap m_haulSummary;
 

@@ -1,14 +1,14 @@
 import QtQuick
 import QtQuick.Controls
 
-// Authentic Prosperous Universe square commodity/building icon tile with
-// category gradient tint and optional bottom-right quantity badge.
+// Authentic Prosperous Universe square commodity/building icon tile (~3.3x body
+// text height, matching real APEX INV / PROD / CX proportions).
 Rectangle {
     id: chip
     property string ticker: ""
     property string category: ""
     property int amount: 0
-    property int tileSize: 28
+    property int tileSize: 36
 
     implicitWidth: tileSize
     implicitHeight: tileSize
@@ -19,36 +19,36 @@ Rectangle {
     border.color: theme.tickerBorder(ticker, category)
 
     gradient: Gradient {
-        GradientStop { position: 0.0; color: Qt.lighter(theme.tickerBg(chip.ticker, chip.category), 1.25) }
-        GradientStop { position: 1.0; color: Qt.darker(theme.tickerBg(chip.ticker, chip.category), 1.2) }
+        GradientStop { position: 0.0; color: Qt.lighter(theme.tickerBg(chip.ticker, chip.category), 1.32) }
+        GradientStop { position: 1.0; color: Qt.darker(theme.tickerBg(chip.ticker, chip.category), 1.25) }
     }
 
     Label {
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: chip.amount > 0 ? -3 : 0
+        anchors.verticalCenterOffset: chip.amount > 0 ? -4 : 0
         text: chip.ticker
-        font.pixelSize: chip.tileSize >= 28 ? 9 : 8
+        font.pixelSize: chip.tileSize >= 34 ? 11 : 10
         font.bold: true
-        color: "#f2f4f6"
+        color: "#f4f6f8"
     }
 
-    // Bottom-right quantity pill (just like APEX inventory & recipe tiles)
+    // Bottom-right quantity badge (exact APEX square tile overlay)
     Rectangle {
         visible: chip.amount > 0
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 1
-        implicitWidth: Math.max(12, qtyLbl.implicitWidth + 4)
-        implicitHeight: 10
-        color: "#d916181c"
+        implicitWidth: Math.max(15, qtyLbl.implicitWidth + 5)
+        implicitHeight: 12
+        color: "#e615171b"
 
         Label {
             id: qtyLbl
             anchors.centerIn: parent
             text: String(chip.amount)
-            font.pixelSize: 8
+            font.pixelSize: 9
             font.bold: true
-            color: "#e6e6e6"
+            color: "#ececec"
         }
     }
 }

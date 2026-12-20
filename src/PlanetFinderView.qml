@@ -6,9 +6,17 @@ Item {
     id: root
     signal planCreated()
 
+    property int selectedRow: 0
+    readonly property var selectedPlanet: {
+        const list = backend.planetSearchResults || []
+        if (list.length === 0) return null
+        return list[Math.min(root.selectedRow, list.length - 1)]
+    }
+
     function focusSearch() { queryField.forceActiveFocus() }
 
     function runSearch() {
+        root.selectedRow = 0
         const jumpsVal = maxJumpsBox.currentIndex === 0 ? 99 : parseInt(maxJumpsBox.currentText)
         const cogcVal = cogcBox.currentIndex === 0 ? "" : cogcBox.currentText
         backend.searchPlanets(
@@ -51,32 +59,11 @@ Item {
                     Layout.fillWidth: true
                     spacing: 6
 
-                    ApexInput {
-                        id: queryField
-                        Layout.preferredWidth: 160
-                        placeholderText: qsTr("Planet name or ID...")
-                        onTextChanged: root.runSearch()
-                    }
-                    ApexInput {
-                        id: resField
-                        Layout.preferredWidth: 96
-                        placeholderText: qsTr("Res (H2O, FEO)")
-                        onTextChanged: root.runSearch()
-                    }
-                    ApexInput {
-                        id: minConcField
-                        Layout.preferredWidth: 64
-                        placeholderText: qsTr("Min %")
-                        inputMethodHints: Qt.ImhFormattedNumbersOnly
-                        onTextChanged: root.runSearch()
-                    }
+                    ApexInput { id: queryField; Layout.preferredWidth: 160; placeholderText: qsTr("Planet name or ID..."); onTextChanged: root.runSearch() }
+                    ApexInput { id: resField; Layout.preferredWidth: 96; placeholderText: qsTr("Res (H2O, FEO)"); onTextChanged: root.runSearch() }
+                    ApexInput { id: minConcField; Layout.preferredWidth: 64; placeholderText: qsTr("Min %"); inputMethodHints: Qt.ImhFormattedNumbersOnly; onTextChanged: root.runSearch() }
                     Label { text: qsTr("Jumps ≤"); font.pixelSize: 10; color: theme.muted }
-                    ApexSelect {
-                        id: maxJumpsBox
-                        Layout.preferredWidth: 64
-                        model: ["Any", "1", "2", "3", "4", "5", "8", "12"]
-                        onActivated: root.runSearch()
-                    }
+                    ApexSelect { id: maxJumpsBox; Layout.preferredWidth: 64; model: ["Any", "1", "2", "3", "4", "5", "8", "12"]; onActivated: root.runSearch() }
                     Label { text: qsTr("COGC"); font.pixelSize: 10; color: theme.muted }
                     ApexSelect {
                         id: cogcBox
@@ -84,20 +71,8 @@ Item {
                         model: ["Any", "AGRICULTURE", "FOOD_INDUSTRIES", "RESOURCE_EXTRACTION", "METALLURGY", "MANUFACTURING", "CHEMISTRY", "CONSTRUCTION", "ELECTRONICS", "FUEL_REFINING"]
                         onActivated: root.runSearch()
                     }
-                    CheckBox {
-                        id: fertileCheck
-                        implicitHeight: 22
-                        text: qsTr("Fertile")
-                        font.pixelSize: 10
-                        onToggled: root.runSearch()
-                    }
-                    CheckBox {
-                        id: normalCheck
-                        implicitHeight: 22
-                        text: qsTr("Normal Env")
-                        font.pixelSize: 10
-                        onToggled: root.runSearch()
-                    }
+                    CheckBox { id: fertileCheck; implicitHeight: 22; text: qsTr("Fertile"); font.pixelSize: 10; onToggled: root.runSearch() }
+                    CheckBox { id: normalCheck; implicitHeight: 22; text: qsTr("Normal Env"); font.pixelSize: 10; onToggled: root.runSearch() }
 
                     Item { Layout.fillWidth: true }
 
@@ -148,59 +123,62 @@ Item {
                     spacing: 0
                     model: backend.planetSearchResults
                     delegate: Rectangle {
+                        id: plRow
                         required property int index
                         required property var modelData
+                        readonly property bool sel: index === root.selectedRow
                         width: ListView.view.width
-                        height: 24
-                        color: index % 2 === 1 ? theme.rowAlt : "transparent"
+                        height: 25
+                        color: sel ? "#332a17" : (index % 2 === 1 ? theme.rowAlt : "transparent")
 
                         Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: root.selectedRow = plRow.index
+                        }
 
                         RowLayout {
                             anchors.fill: parent
                             spacing: 8
-                            Label { Layout.preferredWidth: 68; text: modelData.naturalId; font.pixelSize: 11; font.bold: true; color: theme.cyan }
-                            Label { Layout.preferredWidth: 120; text: modelData.name; font.pixelSize: 11; elide: Text.ElideRight }
+                            Label { Layout.preferredWidth: 68; text: plRow.modelData.naturalId; font.pixelSize: 11; font.bold: true; color: theme.cyan }
+                            Label { Layout.preferredWidth: 120; text: plRow.modelData.name; font.pixelSize: 11; elide: Text.ElideRight }
                             Label {
                                 Layout.preferredWidth: 44
-                                text: Number(modelData.jumps) >= 0 ? String(modelData.jumps) : "—"
+                                text: Number(plRow.modelData.jumps) >= 0 ? String(plRow.modelData.jumps) : "—"
                                 font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignRight
-                                color: Number(modelData.jumps) >= 0 && Number(modelData.jumps) <= 2 ? theme.green : theme.accent
+                                color: Number(plRow.modelData.jumps) >= 0 && Number(plRow.modelData.jumps) <= 2 ? theme.green : theme.accent
                             }
                             Label {
                                 Layout.preferredWidth: 56
-                                text: modelData.fertile ? (root.fmtDec(modelData.fertilityPct, 0) + "%") : "—"
+                                text: plRow.modelData.fertile ? (root.fmtDec(plRow.modelData.fertilityPct, 0) + "%") : "—"
                                 font.pixelSize: 11; horizontalAlignment: Text.AlignRight
-                                color: modelData.fertile ? theme.green : theme.muted
+                                color: plRow.modelData.fertile ? theme.green : theme.muted
                             }
                             Label {
                                 Layout.preferredWidth: 60
-                                text: modelData.normalEnv ? qsTr("NORMAL") : qsTr("HARSH")
+                                text: plRow.modelData.normalEnv ? qsTr("NORMAL") : qsTr("HARSH")
                                 font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter
-                                color: modelData.normalEnv ? theme.green : theme.yellow
+                                color: plRow.modelData.normalEnv ? theme.green : theme.yellow
                             }
                             Label {
                                 Layout.preferredWidth: 138
-                                text: root.fmtDec(modelData.gravity, 2) + "g · " + root.fmtDec(modelData.temperature, 0) + "°C · " + root.fmtDec(modelData.pressure, 1) + "b"
+                                text: root.fmtDec(plRow.modelData.gravity, 2) + "g · " + root.fmtDec(plRow.modelData.temperature, 0) + "°C · " + root.fmtDec(plRow.modelData.pressure, 1) + "b"
                                 font.pixelSize: 10; color: theme.muted
                             }
                             Label {
                                 Layout.preferredWidth: 128
-                                text: modelData.cogc
+                                text: plRow.modelData.cogc
                                 font.pixelSize: 10; elide: Text.ElideRight
-                                color: modelData.cogc !== "None" ? theme.accent : theme.muted
+                                color: plRow.modelData.cogc !== "None" ? theme.accent : theme.muted
                             }
-                            Label {
-                                Layout.fillWidth: true
-                                text: modelData.resources
-                                font.pixelSize: 10; color: theme.foreground; elide: Text.ElideRight
-                            }
+                            Label { Layout.fillWidth: true; text: plRow.modelData.resources; font.pixelSize: 10; color: theme.foreground; elide: Text.ElideRight }
                             ApexButton {
                                 Layout.preferredWidth: 64
                                 primary: true
                                 text: qsTr("+ PLAN")
                                 onClicked: {
-                                    backend.createPlan(modelData.name + " Plan", modelData.naturalId)
+                                    backend.createPlan(plRow.modelData.name + " Plan", plRow.modelData.naturalId)
                                     root.planCreated()
                                 }
                             }
@@ -208,16 +186,118 @@ Item {
                     }
                 }
 
-                Label {
+                // Helpful inline banner when full 4,576 galaxy cache isn't downloaded yet
+                Rectangle {
                     Layout.fillWidth: true
-                    Layout.topMargin: 10
-                    visible: backend.planetSearchResults.length === 0
-                    text: backend.galaxyPlanetCount <= 10
-                          ? qsTr("Click 'SYNC 4,576 PLANETS' above to download & cache the full galaxy index (~2 MB compacted).")
-                          : qsTr("No planets match the current filters.")
-                    color: theme.muted
-                    font.pixelSize: 11
-                    wrapMode: Text.Wrap
+                    Layout.topMargin: 6
+                    visible: backend.galaxyPlanetCount <= 10
+                    implicitHeight: 34
+                    color: "#2a2417"
+                    border.width: 1
+                    border.color: theme.accent
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 10
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Only your synced base planet(s) are cached locally. Click 'SYNC 4,576 PLANETS' once to index the entire galaxy (~2 MB cache) for instant scouting.")
+                            font.pixelSize: 11
+                            color: theme.foreground
+                            elide: Text.ElideRight
+                        }
+                        ApexButton {
+                            primary: true
+                            enabled: !backend.syncingGalaxy
+                            text: qsTr("DOWNLOAD GALAXY INDEX")
+                            onClicked: backend.syncGalaxy()
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom Selected Planet Detail Inspector (eliminates empty void & shows square deposit chips!)
+        ApexTile {
+            Layout.fillWidth: true
+            implicitHeight: 156
+            cmd: "PLI"
+            title: root.selectedPlanet ? qsTr("Planet Details — %1 (%2)").arg(root.selectedPlanet.name).arg(root.selectedPlanet.naturalId) : qsTr("Planet Details")
+            metaText: root.selectedPlanet ? (root.selectedPlanet.surface + " · " + root.selectedPlanet.cogc) : ""
+            metaColor: theme.accent
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 18
+                visible: root.selectedPlanet !== null
+
+                // Environment & Build Reqs
+                ColumnLayout {
+                    Layout.preferredWidth: 320
+                    spacing: 4
+                    Label { text: qsTr("ENVIRONMENT & BUILD REQUIREMENTS"); font.pixelSize: 10; font.bold: true; color: theme.muted }
+                    Label {
+                        text: root.selectedPlanet
+                              ? qsTr("Gravity: %1g  ·  Temp: %2°C  ·  Pressure: %3 bar")
+                                .arg(root.fmtDec(root.selectedPlanet.gravity, 2))
+                                .arg(root.fmtDec(root.selectedPlanet.temperature, 1))
+                                .arg(root.fmtDec(root.selectedPlanet.pressure, 2))
+                              : ""
+                        font.pixelSize: 11
+                    }
+                    Label {
+                        text: root.selectedPlanet
+                              ? qsTr("Fertility: %1  ·  Jumps to %2: %3")
+                                .arg(root.selectedPlanet.fertile ? (root.fmtDec(root.selectedPlanet.fertilityPct, 1) + "%") : "Infertile")
+                                .arg(backend.exchange)
+                                .arg(Number(root.selectedPlanet.jumps) >= 0 ? root.selectedPlanet.jumps : "—")
+                              : ""
+                        font.pixelSize: 11; color: theme.cyan
+                    }
+                    Label {
+                        text: root.selectedPlanet ? qsTr("Extra Build Mats: %1").arg(root.selectedPlanet.envMats || "MCG") : ""
+                        font.pixelSize: 11; color: root.selectedPlanet && root.selectedPlanet.normalEnv ? theme.green : theme.yellow
+                    }
+                }
+
+                Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: theme.divider }
+
+                // Resource Deposits as 36x36 square PrUn tiles!
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Label { text: qsTr("EXTRACTABLE RESOURCE DEPOSITS"); font.pixelSize: 10; font.bold: true; color: theme.muted }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Repeater {
+                            model: root.selectedPlanet ? (root.selectedPlanet.resourceItems || []) : []
+                            delegate: RowLayout {
+                                required property var modelData
+                                spacing: 6
+                                TickerChip { ticker: modelData.ticker; tileSize: 36 }
+                                ColumnLayout {
+                                    spacing: 1
+                                    Label { text: root.fmtDec(modelData.pct, 1) + "%"; font.pixelSize: 11; font.bold: true; color: theme.accent }
+                                    Label { text: modelData.type; font.pixelSize: 9; color: theme.muted }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ApexButton {
+                    primary: true
+                    text: qsTr("+ PLAN BASE HERE")
+                    onClicked: {
+                        if (root.selectedPlanet) {
+                            backend.createPlan(root.selectedPlanet.name + " Plan", root.selectedPlanet.naturalId)
+                            root.planCreated()
+                        }
+                    }
                 }
             }
         }

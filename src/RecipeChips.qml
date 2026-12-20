@@ -2,15 +2,15 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Renders a Prosperous Universe recipe as authentic square APEX item tiles:
+// Renders a Prosperous Universe recipe as authentic 36x36 square APEX item tiles:
 //   [H2O 4] -> [GRN 4]   or   [BEA 1][GRN 1][VEG 1] -> [RAT 10]
 RowLayout {
     id: root
     property var inputs: []   // [{ ticker, amount }]
     property var outputs: []  // [{ ticker, amount }]
-    property int tileSize: 28
+    property int tileSize: 36
 
-    spacing: 3
+    spacing: 4
 
     Repeater {
         model: root.inputs || []
@@ -25,11 +25,11 @@ RowLayout {
     Label {
         visible: (root.inputs || []).length > 0 && (root.outputs || []).length > 0
         text: "→"
-        font.pixelSize: 12
+        font.pixelSize: 13
         font.bold: true
         color: theme.muted
-        Layout.leftMargin: 2
-        Layout.rightMargin: 2
+        Layout.leftMargin: 3
+        Layout.rightMargin: 3
     }
 
     Repeater {

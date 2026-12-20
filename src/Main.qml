@@ -52,7 +52,7 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
-            // Exact APEX Top Chrome Bar (28px, #252629)
+            // Exact APEX Top Chrome Bar (28px, #252629) — balanced horizontal rhythm
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 28
@@ -60,9 +60,9 @@ ApplicationWindow {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 6
-                    anchors.rightMargin: 6
-                    spacing: 6
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 8
 
                     Image {
                         source: "qrc:/prunops.svg"
@@ -77,7 +77,7 @@ ApplicationWindow {
                         color: theme.muted
                     }
 
-                    // APEX Screen Tabs (01. OPS  02. PLAN  03. EMPIRE  04. FINDER  05. MARKET)
+                    // APEX Screen Tabs (01. OPS .. 05. MARKET)
                     RowLayout {
                         spacing: 2
                         Repeater {
@@ -124,9 +124,9 @@ ApplicationWindow {
                         }
                     }
 
-                    Item { Layout.fillWidth: true }
+                    Rectangle { implicitWidth: 1; implicitHeight: 14; color: theme.border }
 
-                    // Right APEX Telemetry & Controls
+                    // Exchange & Sell controls grouped neatly beside screen tabs
                     Label { text: "CX:"; font.pixelSize: 10; color: theme.muted }
                     ApexSelect {
                         Layout.preferredWidth: 58
@@ -143,6 +143,41 @@ ApplicationWindow {
                         model: ["Bid", "Ask", "Avg", "Mid"]
                         currentIndex: Math.max(0, model.indexOf(backend.sellMode))
                         onActivated: backend.sellMode = currentText
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    // Live Company Telemetry Summary Strip
+                    Label {
+                        text: (backend.settingsMap.companyCode || "OPTC")
+                        font.pixelSize: 10
+                        font.bold: true
+                        color: theme.cyan
+                    }
+                    Label {
+                        text: "·"
+                        font.pixelSize: 10
+                        color: theme.muted
+                    }
+                    Label {
+                        text: Math.round(Number(backend.kpis.spendableAic || 0)).toLocaleString(Qt.locale(), 'f', 0) + " " + backend.currencyCode
+                        font.pixelSize: 10
+                        font.bold: true
+                        color: theme.accent
+                    }
+                    Label {
+                        text: "·"
+                        font.pixelSize: 10
+                        color: theme.muted
+                    }
+                    Label {
+                        text: {
+                            const n = Math.round(Number(backend.kpis.dailyCashflow || 0))
+                            return (n >= 0 ? "+" : "") + n.toLocaleString(Qt.locale(), 'f', 0) + "/d"
+                        }
+                        font.pixelSize: 10
+                        font.bold: true
+                        color: Number(backend.kpis.dailyCashflow || 0) >= 0 ? theme.green : theme.red
                     }
 
                     Rectangle { implicitWidth: 1; implicitHeight: 14; color: theme.border }
@@ -164,13 +199,6 @@ ApplicationWindow {
                         compact: true
                         text: "?"
                         onClicked: dialogs.toggleHelp()
-                    }
-
-                    Label {
-                        text: (backend.settingsMap.companyCode || "OPTC")
-                        font.pixelSize: 10
-                        font.bold: true
-                        color: theme.cyan
                     }
                 }
             }
