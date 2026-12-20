@@ -42,7 +42,16 @@ ApplicationWindow {
     Shortcut { sequence: "A"; enabled: !win.typing; onActivated: { backend.refreshGoalSuggestions(); dialogs.openAdvisor() } }
     Shortcut { sequence: ","; enabled: !win.typing; onActivated: dialogs.openSettings() }
     Shortcut { sequence: "?"; enabled: !win.typing; onActivated: dialogs.toggleHelp() }
-    Shortcut { sequence: "Escape"; onActivated: dialogs.closeAll() }
+    Shortcut {
+        sequence: "Escape"
+        onActivated: {
+            if (dialogs.anyOpen) {
+                dialogs.closeAll()
+            } else if (win.activeFocusItem && win.activeFocusItem instanceof TextInput) {
+                win.activeFocusItem.focus = false
+            }
+        }
+    }
     Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: Qt.quit() }
     Shortcut { sequences: [StandardKey.Quit]; onActivated: Qt.quit() }
 

@@ -14,6 +14,7 @@
 #include "advisor.h"
 #include "backend.h"
 #include "fioclient.h"
+#include "focusfilter.h"
 #include "galaxyindex.h"
 #include "planstore.h"
 #include "simulation.h"
@@ -684,11 +685,37 @@ private slots:
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
+        window->installEventFilter(new prun::OutsideClickUnfocusFilter(window));
         QVERIFY(QTest::qWaitForWindowExposed(window));
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
 
-        // Switch across all 5 APEX views via keyboard
+        // Focus a TextInput -> typing blocks number shortcuts; clicking outside clears focus so 1-6 work again
+        std::function<QQuickItem *(QQuickItem *)> findVisibleTextInput = [&](QQuickItem *rootItem) -> QQuickItem * {
+            for (QQuickItem *c : rootItem->childItems()) {
+                if (!c->isVisible())
+                    continue;
+                if (c->inherits("QQuickTextInput"))
+                    return c;
+                if (auto *found = findVisibleTextInput(c))
+                    return found;
+            }
+            return nullptr;
+        };
+        QQuickItem *textInput = findVisibleTextInput(window->contentItem());
+        QVERIFY(textInput);
+        textInput->forceActiveFocus();
+        QVERIFY(window->property("typing").toBool());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(10, 10));
+        QVERIFY(!window->property("typing").toBool());
+
+        // Escape also unfocuses a focused TextInput
+        textInput->forceActiveFocus();
+        QVERIFY(window->property("typing").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!window->property("typing").toBool());
+
+        // Switch across all 6 APEX views via keyboard
         QTest::keyClick(window, Qt::Key_2);
         QCOMPARE(window->property("currentView").toInt(), 1);
         QTest::keyClick(window, Qt::Key_3);
@@ -697,6 +724,8 @@ private slots:
         QCOMPARE(window->property("currentView").toInt(), 3);
         QTest::keyClick(window, Qt::Key_5);
         QCOMPARE(window->property("currentView").toInt(), 4);
+        QTest::keyClick(window, Qt::Key_6);
+        QCOMPARE(window->property("currentView").toInt(), 5);
         QTest::keyClick(window, Qt::Key_1);
         QCOMPARE(window->property("currentView").toInt(), 0);
 

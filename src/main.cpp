@@ -16,6 +16,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "focusfilter.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -172,6 +173,9 @@ int main(int argc, char *argv[]) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+
+    if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()))
+        window->installEventFilter(new prun::OutsideClickUnfocusFilter(window));
 
     if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty()) {
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
