@@ -35,6 +35,8 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList burnList READ burnList NOTIFY dataChanged)
     Q_PROPERTY(QVariantList fleetList READ fleetList NOTIFY dataChanged)
     Q_PROPERTY(QVariantList productionList READ productionList NOTIFY dataChanged)
+    Q_PROPERTY(QVariantList repairList READ repairList NOTIFY dataChanged)
+    Q_PROPERTY(QVariantMap repairSummary READ repairSummary NOTIFY dataChanged)
     Q_PROPERTY(QVariantList storageList READ storageList NOTIFY dataChanged)
     Q_PROPERTY(QVariantList haulItems READ haulItems NOTIFY haulChanged)
     Q_PROPERTY(QVariantMap haulSummary READ haulSummary NOTIFY haulChanged)
@@ -93,6 +95,8 @@ public:
     QVariantList burnList() const { return m_burnList; }
     QVariantList fleetList() const { return m_fleetList; }
     QVariantList productionList() const { return m_productionList; }
+    QVariantList repairList() const { return m_repairList; }
+    QVariantMap repairSummary() const { return m_repairSummary; }
     QVariantList storageList() const { return m_storageList; }
     QVariantList haulItems() const { return m_haulItems; }
     QVariantMap haulSummary() const { return m_haulSummary; }
@@ -158,6 +162,8 @@ public:
     Q_INVOKABLE void addBurnRestockToShopping();
     Q_INVOKABLE void addPlanBuildToShopping();
     Q_INVOKABLE void addBaseFuelToShopping(int targetFf = 200, int targetSf = 500);
+    Q_INVOKABLE void addRepairsToShopping(double thresholdPct = 80.0);
+    Q_INVOKABLE void addRepairRowToShopping(int index);
     Q_INVOKABLE void fitShoppingToBudgetAndHold();
     Q_INVOKABLE void clearActionNotice();
 
@@ -268,6 +274,8 @@ private:
     QVariantList m_burnList;
     QVariantList m_fleetList;
     QVariantList m_productionList;
+    QVariantList m_repairList;
+    QVariantMap m_repairSummary;
     QVariantList m_storageList;
     QVariantList m_haulItems;
     QVariantMap m_haulSummary;

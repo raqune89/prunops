@@ -471,6 +471,78 @@ private slots:
         QCOMPARE(backend.activePlanRecipes().size(), 3);
     }
 
+    void repairsTrackingAndShopping() {
+        QTemporaryDir dir;
+        const QString cacheDir = dir.filePath("cache");
+        QDir().mkpath(cacheDir);
+
+        // One degraded FRM (75% -> REPAIR!), one healthy HB1 (98% -> OK), and one degraded ship (78% -> REPAIR!)
+        QVERIFY(write(cacheDir + "/company_sites.json", R"([
+            {
+                "SiteId": "site-1",
+                "PlanetIdentifier": "ZV-896b",
+                "PlanetName": "Harmonia",
+                "Buildings": [
+                    {
+                        "BuildingTicker": "FRM",
+                        "Condition": 0.75,
+                        "RepairMaterials": [
+                            {"MaterialTicker": "BBH", "MaterialAmount": 2},
+                            {"MaterialTicker": "MCG", "MaterialAmount": 10}
+                        ]
+                    },
+                    {
+                        "BuildingTicker": "HB1",
+                        "Condition": 0.98,
+                        "RepairMaterials": [
+                            {"MaterialTicker": "BDE", "MaterialAmount": 1}
+                        ]
+                    }
+                ]
+            }
+        ])"));
+        QVERIFY(write(cacheDir + "/company_ships.json", R"({
+            "Ships": [
+                {
+                    "ShipId": "ship-1",
+                    "Registration": "AVI-07SJN",
+                    "Name": "Hauler 1",
+                    "Location": "Harmonia",
+                    "Condition": 0.78,
+                    "RepairMaterials": [
+                        {"MaterialTicker": "BHP", "Amount": 3}
+                    ]
+                }
+            ]
+        })"));
+        // Base Store already has 10 MCG (covers FRM's MCG) and 0 BBH
+        QVERIFY(write(cacheDir + "/company_storage.json", R"([
+            {
+                "Type": "STORE",
+                "AddressableId": "site-1",
+                "Name": "ZV-896b",
+                "StorageItems": [{"MaterialTicker": "MCG", "MaterialAmount": 10}]
+            }
+        ])"));
+
+        Backend backend(dir.path(), dir.path() + "/.env", false);
+        QCOMPARE(backend.repairSummary().value("dueCount").toInt(), 2);
+        QCOMPARE(backend.repairList().size(), 3);
+        // Most degraded asset sorted first (FRM at 75%)
+        QCOMPARE(backend.repairList().at(0).toMap().value("asset").toString(), QString("FRM"));
+        QCOMPARE(backend.repairList().at(0).toMap().value("status").toString(), QString("REPAIR!"));
+
+        // Add due repairs (<=80%) -> should add 2 BBH + 3 BHP (MCG covered by base store, BDE skipped at 98%)
+        backend.addRepairsToShopping(80.0);
+        QHash<QString, int> shopped;
+        for (const QVariant &v : backend.shoppingItems())
+            shopped[v.toMap().value("ticker").toString()] = v.toMap().value("qty").toInt();
+        QCOMPARE(shopped.value("BBH"), 2);
+        QCOMPARE(shopped.value("BHP"), 3);
+        QVERIFY(!shopped.contains("MCG"));
+        QVERIFY(!shopped.contains("BDE"));
+    }
+
     void galaxyIndexComputesBfsJumpsAndFilters() {
         using namespace prun;
         GalaxyIndex idx;

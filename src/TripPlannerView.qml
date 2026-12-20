@@ -27,6 +27,7 @@ Item {
     function sourceColor(src) {
         if (src === "FUEL") return theme.accent
         if (src === "BURN") return theme.red
+        if (src === "REPAIR") return theme.yellow
         if (src === "BUILD") return theme.cyan
         if (src === "IMPORT") return theme.yellow
         return theme.muted
@@ -361,6 +362,13 @@ Item {
                             text: qsTr("+ BASE FUEL")
                             compact: true
                             onClicked: backend.addBaseFuelToShopping(200, 500)
+                        }
+                        ApexButton {
+                            text: Number(backend.repairSummary.dueCount || 0) > 0
+                                  ? qsTr("+ REPAIRS (%1)").arg(backend.repairSummary.dueCount)
+                                  : qsTr("+ REPAIRS")
+                            compact: true
+                            onClicked: backend.addRepairsToShopping(80.0)
                         }
                         Item { Layout.fillWidth: true }
                         ApexButton {

@@ -8,6 +8,9 @@ Item {
 
     property string burnSortKey: ""
     property bool burnSortAsc: true
+    property int prodRepTab: 0 // 0 = Production Lines, 1 = Repairs
+    property string repSortKey: ""
+    property bool repSortAsc: true
 
     function sortRows(list, key, asc) {
         if (!list || list.length === 0 || !key) return list || []
@@ -206,7 +209,7 @@ Item {
                 ApexTile {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.preferredHeight: 170
+                    Layout.preferredHeight: 130
                     cmd: "FLT"
                     title: qsTr("Fleet")
 
@@ -304,53 +307,259 @@ Item {
                     }
                 }
 
-                ApexTile {
+                // Tabbed Production Lines & Automated Repair Tracker Tile
+                Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.preferredHeight: 150
-                    cmd: "PROD"
-                    title: qsTr("Production Lines")
+                    Layout.preferredHeight: 260
+                    color: theme.surface
+                    border.width: 1
+                    border.color: theme.border
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: 6
                         spacing: 0
 
-                        ListView {
+                        // APEX Tile Header with PROD | REPAIRS sub-tabs
+                        Rectangle {
                             Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            spacing: 0
-                            model: backend.productionList
-                            delegate: Rectangle {
-                                required property int index
-                                required property var modelData
-                                width: ListView.view.width
-                                height: 24
-                                color: index % 2 === 1 ? theme.rowAlt : "transparent"
+                            implicitHeight: 24
+                            color: theme.header
 
-                                RowLayout {
-                                    anchors.fill: parent
-                                    spacing: 8
-                                    Label { Layout.preferredWidth: 64; text: modelData.planetId; font.pixelSize: 11; color: theme.cyan }
-                                    Label { Layout.preferredWidth: 110; text: modelData.type; font.pixelSize: 11; elide: Text.ElideRight }
-                                    Label { Layout.preferredWidth: 46; text: root.fmtInt(modelData.efficiencyPct) + "%"; font.pixelSize: 11; color: theme.accent; horizontalAlignment: Text.AlignRight }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: qsTr("%1 active / %2 queued").arg(modelData.active).arg(modelData.queued)
-                                        font.pixelSize: 11
-                                        color: modelData.idle ? theme.red : theme.foreground
-                                        horizontalAlignment: Text.AlignRight
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
+                                spacing: 10
+
+                                Repeater {
+                                    model: [
+                                        { idx: 0, label: qsTr("PRODUCTION LINES"), badge: "PROD", urgent: false, watch: false },
+                                        {
+                                            idx: 1,
+                                            label: Number(backend.repairSummary.dueCount || 0) > 0
+                                                   ? qsTr("REPAIRS (%1 DUE)").arg(backend.repairSummary.dueCount)
+                                                   : (Number(backend.repairSummary.watchCount || 0) > 0
+                                                      ? qsTr("REPAIRS (%1 WATCH)").arg(backend.repairSummary.watchCount)
+                                                      : qsTr("REPAIRS")),
+                                            badge: "REP",
+                                            urgent: Number(backend.repairSummary.dueCount || 0) > 0,
+                                            watch: Number(backend.repairSummary.watchCount || 0) > 0
+                                        }
+                                    ]
+                                    delegate: Item {
+                                        required property var modelData
+                                        readonly property bool active: root.prodRepTab === modelData.idx
+                                        implicitWidth: tabRow.implicitWidth + 6
+                                        implicitHeight: 24
+
+                                        RowLayout {
+                                            id: tabRow
+                                            anchors.centerIn: parent
+                                            spacing: 4
+                                            Label {
+                                                text: modelData.label
+                                                font.pixelSize: 10
+                                                font.bold: true
+                                                color: modelData.urgent ? theme.red
+                                                     : (modelData.watch ? theme.yellow
+                                                     : (active ? "#e8eef2" : "#8da1b0"))
+                                            }
+                                            Label {
+                                                text: modelData.badge
+                                                font.pixelSize: 9
+                                                color: "#7f96a6"
+                                            }
+                                        }
+                                        Rectangle {
+                                            visible: active
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.bottom: parent.bottom
+                                            height: 2
+                                            color: modelData.urgent ? theme.red : theme.accent
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.prodRepTab = modelData.idx
+                                        }
                                     }
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                Label {
+                                    visible: root.prodRepTab === 1 && backend.repairList.length > 0
+                                    text: Number(backend.repairSummary.dueCount || 0) > 0
+                                          ? qsTr("Due net: %1 %2").arg(root.fmtInt(backend.repairSummary.dueCostAic)).arg(backend.currencyCode)
+                                          : qsTr("Lowest %1% · Next due ~%2d")
+                                            .arg(root.fmtDec(backend.repairSummary.lowestCondPct, 1))
+                                            .arg(root.fmtInt(backend.repairSummary.nextDueDays))
+                                    font.pixelSize: 10
+                                    color: Number(backend.repairSummary.dueCount || 0) > 0 ? theme.red : theme.cyan
+                                }
+
+                                ApexButton {
+                                    visible: root.prodRepTab === 1
+                                    compact: true
+                                    primary: Number(backend.repairSummary.dueCount || 0) > 0
+                                    text: qsTr("+ DUE → 06. TRIP")
+                                    onClicked: backend.addRepairsToShopping(80.0)
                                 }
                             }
                         }
 
-                        Label {
+                        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.border }
+
+                        StackLayout {
                             Layout.fillWidth: true
-                            visible: backend.productionList.length === 0
-                            text: qsTr("No production lines synced yet.")
-                            color: theme.muted; font.pixelSize: 11
+                            Layout.fillHeight: true
+                            currentIndex: root.prodRepTab
+
+                            // TAB 0: Production Lines
+                            Item {
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    spacing: 0
+
+                                    ListView {
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        clip: true
+                                        spacing: 0
+                                        model: backend.productionList
+                                        delegate: Rectangle {
+                                            required property int index
+                                            required property var modelData
+                                            width: ListView.view.width
+                                            height: 24
+                                            color: index % 2 === 1 ? theme.rowAlt : "transparent"
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                spacing: 8
+                                                Label { Layout.preferredWidth: 64; text: modelData.planetId; font.pixelSize: 11; color: theme.cyan }
+                                                Label { Layout.preferredWidth: 110; text: modelData.type; font.pixelSize: 11; elide: Text.ElideRight }
+                                                Label { Layout.preferredWidth: 46; text: root.fmtInt(modelData.efficiencyPct) + "%"; font.pixelSize: 11; color: theme.accent; horizontalAlignment: Text.AlignRight }
+                                                Label {
+                                                    Layout.fillWidth: true
+                                                    text: qsTr("%1 active / %2 queued").arg(modelData.active).arg(modelData.queued)
+                                                    font.pixelSize: 11
+                                                    color: modelData.idle ? theme.red : theme.foreground
+                                                    horizontalAlignment: Text.AlignRight
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        visible: backend.productionList.length === 0
+                                        text: qsTr("No production lines synced yet.")
+                                        color: theme.muted; font.pixelSize: 11
+                                    }
+                                }
+                            }
+
+                            // TAB 1: Automated Repair Tracker (Buildings & Ships)
+                            Item {
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    spacing: 0
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 20
+                                        spacing: 6
+                                        SortHeader { Layout.preferredWidth: 84; text: qsTr("Asset"); sortKey: "asset"; currentKey: root.repSortKey; ascending: root.repSortAsc; defaultAsc: true; onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
+                                        SortHeader { Layout.preferredWidth: 58; text: qsTr("Loc"); sortKey: "location"; currentKey: root.repSortKey; ascending: root.repSortAsc; defaultAsc: true; onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
+                                        SortHeader { Layout.preferredWidth: 50; text: qsTr("Cond"); sortKey: "conditionPct"; currentKey: root.repSortKey; ascending: root.repSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
+                                        SortHeader { Layout.preferredWidth: 40; text: qsTr("Age"); sortKey: "ageDays"; currentKey: root.repSortKey; ascending: root.repSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
+                                        SortHeader { Layout.preferredWidth: 46; text: qsTr("Due In"); sortKey: "estDaysTo80"; currentKey: root.repSortKey; ascending: root.repSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
+                                        SortHeader { Layout.preferredWidth: 56; text: qsTr("Status"); sortKey: "status"; currentKey: root.repSortKey; ascending: root.repSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignHCenter; onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
+                                        Label { Layout.fillWidth: true; text: qsTr("Repair Mats"); font.pixelSize: 10; color: theme.muted }
+                                        SortHeader { Layout.preferredWidth: 62; text: qsTr("Cost"); sortKey: "costAic"; currentKey: root.repSortKey; ascending: root.repSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
+                                        Label { Layout.preferredWidth: 24; text: ""; font.pixelSize: 10 }
+                                    }
+                                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
+
+                                    ListView {
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        clip: true
+                                        spacing: 0
+                                        model: root.sortRows(backend.repairList, root.repSortKey, root.repSortAsc)
+                                        delegate: Rectangle {
+                                            required property int index
+                                            required property var modelData
+                                            width: ListView.view.width
+                                            height: 24
+                                            color: index % 2 === 1 ? theme.rowAlt : "transparent"
+
+                                            Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                spacing: 6
+                                                Label {
+                                                    Layout.preferredWidth: 84
+                                                    text: modelData.asset
+                                                    font.pixelSize: 11; font.bold: true; elide: Text.ElideRight
+                                                    color: modelData.kind === "SHIP" ? theme.green : theme.foreground
+                                                }
+                                                Label { Layout.preferredWidth: 58; text: modelData.location; font.pixelSize: 10; color: theme.cyan; elide: Text.ElideRight }
+                                                Label {
+                                                    Layout.preferredWidth: 50
+                                                    text: root.fmtDec(modelData.conditionPct, 1) + "%"
+                                                    font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignRight
+                                                    color: Number(modelData.conditionPct) <= 80 ? theme.red
+                                                         : (Number(modelData.conditionPct) <= 85 ? theme.yellow : theme.green)
+                                                }
+                                                Label { Layout.preferredWidth: 40; text: root.fmtInt(modelData.ageDays) + "d"; font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                                Label {
+                                                    Layout.preferredWidth: 46
+                                                    text: Number(modelData.estDaysTo80) <= 0 ? qsTr("NOW") : ("~" + root.fmtInt(modelData.estDaysTo80) + "d")
+                                                    font.pixelSize: 10; font.bold: Number(modelData.estDaysTo80) <= 0; horizontalAlignment: Text.AlignRight
+                                                    color: Number(modelData.estDaysTo80) <= 0 ? theme.red : theme.muted
+                                                }
+                                                Label {
+                                                    Layout.preferredWidth: 56
+                                                    text: modelData.status
+                                                    font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter
+                                                    color: modelData.status === "REPAIR!" ? theme.red
+                                                         : (modelData.status === "WATCH" ? theme.yellow : theme.green)
+                                                }
+                                                Label { Layout.fillWidth: true; text: modelData.materialsText; font.pixelSize: 10; color: theme.muted; elide: Text.ElideRight }
+                                                Label {
+                                                    Layout.preferredWidth: 62
+                                                    text: Number(modelData.costAic || 0) > 0 ? root.fmtInt(modelData.costAic) : "0"
+                                                    font.pixelSize: 10; font.bold: Number(modelData.costAic || 0) > 0; horizontalAlignment: Text.AlignRight
+                                                    color: Number(modelData.costAic || 0) > 0 ? theme.accent : theme.muted
+                                                }
+                                                Item {
+                                                    Layout.preferredWidth: 24; implicitHeight: 20
+                                                    ApexButton {
+                                                        anchors.centerIn: parent
+                                                        visible: (modelData.materials || []).length > 0
+                                                        compact: true; implicitWidth: 22; text: "+"
+                                                        onClicked: backend.addRepairRowToShopping(modelData.index)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        visible: backend.repairList.length === 0
+                                        text: qsTr("No buildings or ships synced yet. Press R to sync FIO.")
+                                        color: theme.muted; font.pixelSize: 11
+                                    }
+                                }
+                            }
                         }
                     }
                 }

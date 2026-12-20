@@ -803,6 +803,178 @@ void Backend::recomputeDashboard() {
         });
     }
 
+    // 3a. Automated Repair Tracker (Buildings grouped by planet+type + Individual Ships)
+    m_repairList.clear();
+    struct RepairRow {
+        QString kind; // "BLD" or "SHIP"
+        QString asset;
+        QString location;
+        int count = 1;
+        double minCondPct = 100.0;
+        double maxAgeDays = 0.0;
+        double estDaysTo80 = 36.0;
+        QString status;
+        QHash<QString, double> mats;
+        double costAic = 0.0;
+        int dueInGroup = 0;
+        int watchInGroup = 0;
+    };
+    QVector<RepairRow> repRows;
+    int totalDue = 0;
+    int totalWatch = 0;
+    double lowestCondPct = 100.0;
+    double soonestDueDays = 999.0;
+    QHash<QString, double> dueBldMats;
+    QHash<QString, double> dueShipMats;
+
+    // Group site buildings by (planetId, ticker)
+    for (const auto &site : m_company.sites) {
+        QHash<QString, RepairRow> byTicker;
+        for (const auto &b : site.buildings) {
+            if (b.ticker == QStringLiteral("CM") && b.repairMaterials.isEmpty())
+                continue;
+            const double condPct = std::clamp(b.condition * 100.0, 0.0, 100.0);
+            const double ageDays = b.lastRepairOrCreatedMs > 0
+                                       ? std::max(0.0, static_cast<double>(nowMs - b.lastRepairOrCreatedMs) / 86400000.0)
+                                       : std::max(0.0, (100.0 - condPct) * 1.8);
+            const double daysTo80 = std::max(0.0, (condPct - 80.0) * 1.8);
+            lowestCondPct = std::min(lowestCondPct, condPct);
+            soonestDueDays = std::min(soonestDueDays, daysTo80);
+
+            auto &row = byTicker[b.ticker];
+            if (row.asset.isEmpty()) {
+                row.kind = QStringLiteral("BLD");
+                row.asset = b.ticker;
+                row.location = site.planetId;
+                row.count = 0;
+                row.minCondPct = 100.0;
+                row.estDaysTo80 = 999.0;
+            }
+            row.count++;
+            row.minCondPct = std::min(row.minCondPct, condPct);
+            row.maxAgeDays = std::max(row.maxAgeDays, ageDays);
+            row.estDaysTo80 = std::min(row.estDaysTo80, daysTo80);
+            for (const auto &rm : b.repairMaterials)
+                row.mats[rm.ticker] += rm.amount;
+
+            if (condPct <= 80.0) {
+                row.dueInGroup++;
+                totalDue++;
+                for (const auto &rm : b.repairMaterials)
+                    dueBldMats[rm.ticker] += rm.amount;
+            } else if (condPct <= 85.0) {
+                row.watchInGroup++;
+                totalWatch++;
+            }
+        }
+        for (auto it = byTicker.begin(); it != byTicker.end(); ++it) {
+            auto &r = it.value();
+            if (r.count > 1)
+                r.asset = QStringLiteral("%1 ×%2").arg(r.asset).arg(r.count);
+            r.status = r.minCondPct <= 80.0 ? QStringLiteral("REPAIR!")
+                     : (r.minCondPct <= 85.0 ? QStringLiteral("WATCH") : QStringLiteral("OK"));
+            for (auto mit = r.mats.cbegin(); mit != r.mats.cend(); ++mit)
+                r.costAic += mit.value() * m_gameData.priceFor(mit.key(), m_settings.exchange, m_settings.buyMode);
+            repRows.push_back(r);
+        }
+    }
+
+    // Individual ships
+    for (const auto &sh : m_company.ships) {
+        const QString reg = sh.registration.toUpper();
+        const QString alias = m_settings.shipAliases.value(reg).trimmed();
+        const QString customName = !alias.isEmpty() ? alias : sh.name.trimmed();
+        const double condPct = std::clamp(sh.condition * 100.0, 0.0, 100.0);
+        const double ageDays = sh.lastRepairOrCreatedMs > 0
+                                   ? std::max(0.0, static_cast<double>(nowMs - sh.lastRepairOrCreatedMs) / 86400000.0)
+                                   : std::max(0.0, (100.0 - condPct) * 1.8);
+        const double daysTo80 = std::max(0.0, (condPct - 80.0) * 1.8);
+        lowestCondPct = std::min(lowestCondPct, condPct);
+        soonestDueDays = std::min(soonestDueDays, daysTo80);
+
+        RepairRow r;
+        r.kind = QStringLiteral("SHIP");
+        r.asset = customName.isEmpty() ? sh.registration : customName;
+        r.location = QStringLiteral("SHIP");
+        r.count = 1;
+        r.minCondPct = condPct;
+        r.maxAgeDays = ageDays;
+        r.estDaysTo80 = daysTo80;
+        r.status = condPct <= 80.0 ? QStringLiteral("REPAIR!")
+                 : (condPct <= 85.0 ? QStringLiteral("WATCH") : QStringLiteral("OK"));
+        for (const auto &rm : sh.repairMaterials) {
+            r.mats[rm.ticker] += rm.amount;
+            r.costAic += rm.amount * m_gameData.priceFor(rm.ticker, m_settings.exchange, m_settings.buyMode);
+        }
+        if (condPct <= 80.0) {
+            r.dueInGroup = 1;
+            totalDue++;
+            for (const auto &rm : sh.repairMaterials)
+                dueShipMats[rm.ticker] += rm.amount;
+        } else if (condPct <= 85.0) {
+            r.watchInGroup = 1;
+            totalWatch++;
+        }
+        repRows.push_back(r);
+    }
+
+    std::sort(repRows.begin(), repRows.end(), [](const RepairRow &a, const RepairRow &b) {
+        if (std::abs(a.minCondPct - b.minCondPct) > 0.05) return a.minCondPct < b.minCondPct;
+        return a.asset < b.asset;
+    });
+
+    for (int i = 0; i < repRows.size(); ++i) {
+        const auto &r = repRows[i];
+        QStringList matParts;
+        QVariantList matList;
+        QStringList keys = r.mats.keys();
+        std::sort(keys.begin(), keys.end());
+        for (const QString &k : keys) {
+            const int amt = static_cast<int>(qCeil(r.mats.value(k)));
+            if (amt > 0) {
+                matParts << QStringLiteral("%1 %2").arg(amt).arg(k);
+                matList.append(QVariantMap{{QStringLiteral("ticker"), k}, {QStringLiteral("amount"), amt}});
+            }
+        }
+        m_repairList.append(QVariantMap{
+            {QStringLiteral("index"), i},
+            {QStringLiteral("kind"), r.kind},
+            {QStringLiteral("asset"), r.asset},
+            {QStringLiteral("location"), r.location},
+            {QStringLiteral("conditionPct"), r.minCondPct},
+            {QStringLiteral("ageDays"), r.maxAgeDays},
+            {QStringLiteral("estDaysTo80"), r.estDaysTo80},
+            {QStringLiteral("status"), r.status},
+            {QStringLiteral("materialsText"), matParts.isEmpty() ? QStringLiteral("—") : matParts.join(QStringLiteral(", "))},
+            {QStringLiteral("materials"), matList},
+            {QStringLiteral("costAic"), r.costAic}
+        });
+    }
+
+    // Net due repair cost (building due mats minus base store stock + ship due mats)
+    double dueNetCost = 0.0;
+    QHash<QString, int> netDueMats;
+    for (auto it = dueBldMats.cbegin(); it != dueBldMats.cend(); ++it) {
+        const int missing = std::max(0, static_cast<int>(qCeil(it.value() - baseStock.value(it.key(), 0.0))));
+        if (missing > 0)
+            netDueMats[it.key()] += missing;
+    }
+    for (auto it = dueShipMats.cbegin(); it != dueShipMats.cend(); ++it) {
+        const int need = static_cast<int>(qCeil(it.value()));
+        if (need > 0)
+            netDueMats[it.key()] += need;
+    }
+    for (auto it = netDueMats.cbegin(); it != netDueMats.cend(); ++it)
+        dueNetCost += it.value() * m_gameData.priceFor(it.key(), m_settings.exchange, m_settings.buyMode);
+
+    m_repairSummary = {
+        {QStringLiteral("dueCount"), totalDue},
+        {QStringLiteral("watchCount"), totalWatch},
+        {QStringLiteral("lowestCondPct"), repRows.isEmpty() ? 100.0 : lowestCondPct},
+        {QStringLiteral("nextDueDays"), repRows.isEmpty() ? 0.0 : soonestDueDays},
+        {QStringLiteral("dueCostAic"), dueNetCost}
+    };
+
     // 3b. Live Storage Inventories (for authentic APEX square-tile INV panel)
     m_storageList.clear();
     for (const auto &st : m_company.storages) {
@@ -1716,6 +1888,117 @@ void Backend::addBaseFuelToShopping(int targetFf, int targetSf) {
     setActionNotice(added > 0
                         ? QStringLiteral("Added base fuel top-up (%1 FF, %2 SF) to 06. TRIP").arg(needFf).arg(needSf)
                         : QStringLiteral("Base fuel reserve already meets %1 FF / %2 SF target").arg(targetFf).arg(targetSf));
+}
+
+void Backend::addRepairsToShopping(double thresholdPct) {
+    QHash<QString, double> baseStock;
+    for (const auto &st : m_company.storages) {
+        if (st.type == QStringLiteral("STORE")) {
+            for (const auto &it : st.items)
+                baseStock[it.ticker] += it.amount;
+        }
+    }
+
+    QHash<QString, double> bldNeed;
+    QHash<QString, double> shipNeed;
+    int dueAssets = 0;
+
+    for (const auto &site : m_company.sites) {
+        for (const auto &b : site.buildings) {
+            if (b.condition * 100.0 <= thresholdPct) {
+                dueAssets++;
+                for (const auto &rm : b.repairMaterials)
+                    bldNeed[rm.ticker] += rm.amount;
+            }
+        }
+    }
+    for (const auto &sh : m_company.ships) {
+        if (sh.condition * 100.0 <= thresholdPct) {
+            dueAssets++;
+            for (const auto &rm : sh.repairMaterials)
+                shipNeed[rm.ticker] += rm.amount;
+        }
+    }
+
+    if (dueAssets == 0) {
+        const double low = m_repairSummary.value(QStringLiteral("lowestCondPct"), 100.0).toDouble();
+        const int days = static_cast<int>(std::round(m_repairSummary.value(QStringLiteral("nextDueDays"), 0.0).toDouble()));
+        setActionNotice(QStringLiteral("No repairs due (≤%1%) — lowest asset %2%, next due in ~%3 d")
+                            .arg(static_cast<int>(thresholdPct))
+                            .arg(low, 0, 'f', 1)
+                            .arg(days));
+        return;
+    }
+
+    QHash<QString, int> toBuy;
+    for (auto it = bldNeed.cbegin(); it != bldNeed.cend(); ++it) {
+        const int missing = std::max(0, static_cast<int>(qCeil(it.value() - baseStock.value(it.key(), 0.0))));
+        if (missing > 0)
+            toBuy[it.key()] += missing;
+    }
+    for (auto it = shipNeed.cbegin(); it != shipNeed.cend(); ++it) {
+        const int need = static_cast<int>(qCeil(it.value()));
+        if (need > 0)
+            toBuy[it.key()] += need;
+    }
+
+    int added = 0;
+    for (auto it = toBuy.cbegin(); it != toBuy.cend(); ++it) {
+        bool found = false;
+        for (auto &s : m_shopping) {
+            if (s.ticker == it.key()) {
+                s.qty = std::max(s.qty, static_cast<double>(it.value()));
+                s.priority = std::min(s.priority, 1);
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+            m_shopping.push_back({it.key(), static_cast<double>(it.value()), QStringLiteral("REPAIR"), 1});
+        added++;
+    }
+    m_store.saveShopping(m_shopping);
+    recomputeHaul();
+    setActionNotice(added > 0
+                        ? QStringLiteral("Added %1 repair material(s) for %2 due asset(s) to 06. TRIP").arg(added).arg(dueAssets)
+                        : QStringLiteral("All repair materials for %1 due asset(s) are already in Base Store").arg(dueAssets));
+}
+
+void Backend::addRepairRowToShopping(int index) {
+    if (index < 0 || index >= m_repairList.size())
+        return;
+    const auto row = m_repairList.at(index).toMap();
+    const QVariantList mats = row.value(QStringLiteral("materials")).toList();
+    int added = 0;
+    for (const QVariant &v : mats) {
+        const auto m = v.toMap();
+        const QString t = m.value(QStringLiteral("ticker")).toString();
+        const int amt = m.value(QStringLiteral("amount")).toInt();
+        if (t.isEmpty() || amt <= 0)
+            continue;
+        bool found = false;
+        for (auto &s : m_shopping) {
+            if (s.ticker == t) {
+                s.qty += amt;
+                s.priority = std::min(s.priority, 1);
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+            m_shopping.push_back({t, static_cast<double>(amt), QStringLiteral("REPAIR"), 1});
+        added++;
+    }
+    if (added > 0) {
+        m_store.saveShopping(m_shopping);
+        recomputeHaul();
+        setActionNotice(QStringLiteral("Added %1 repair mat(s) for %2 to 06. TRIP")
+                            .arg(added)
+                            .arg(row.value(QStringLiteral("asset")).toString()));
+    } else {
+        setActionNotice(QStringLiteral("%1 has no repair materials needed right now")
+                            .arg(row.value(QStringLiteral("asset")).toString()));
+    }
 }
 
 void Backend::fitShoppingToBudgetAndHold() {

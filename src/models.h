@@ -148,6 +148,8 @@ struct PlanetInfo {
 struct SiteBuilding {
     QString ticker;
     double condition = 1.0;
+    qint64 lastRepairOrCreatedMs = 0;
+    QVector<MaterialAmount> repairMaterials;
 };
 
 struct SiteInfo {
@@ -200,6 +202,9 @@ struct ShipInfo {
     qint64 arrivalMs = 0;
     double stlFuel = 0.0;
     double ftlFuel = 0.0;
+    double condition = 1.0;
+    qint64 lastRepairOrCreatedMs = 0;
+    QVector<MaterialAmount> repairMaterials;
 };
 
 struct BurnRateRow {

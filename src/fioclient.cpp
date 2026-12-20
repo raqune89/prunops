@@ -349,7 +349,20 @@ void FioClient::parseSitesJson(const QByteArray &bytes, CompanySnapshot &company
             const QString t = bo.value(QStringLiteral("BuildingTicker")).toString();
             const double cond = bo.value(QStringLiteral("Condition")).toDouble(1.0);
             if (!t.isEmpty()) {
-                s.buildings.push_back({t, cond});
+                SiteBuilding sb;
+                sb.ticker = t;
+                sb.condition = cond;
+                const qint64 lastRep = static_cast<qint64>(bo.value(QStringLiteral("BuildingLastRepair")).toDouble(0.0));
+                const qint64 created = static_cast<qint64>(bo.value(QStringLiteral("BuildingCreated")).toDouble(0.0));
+                sb.lastRepairOrCreatedMs = lastRep > 0 ? lastRep : created;
+                for (const QJsonValue &rv : bo.value(QStringLiteral("RepairMaterials")).toArray()) {
+                    const QJsonObject ro = rv.toObject();
+                    const QString rt = ro.value(QStringLiteral("MaterialTicker")).toString();
+                    const double ramt = ro.value(QStringLiteral("MaterialAmount")).toDouble();
+                    if (!rt.isEmpty() && ramt > 0.0)
+                        sb.repairMaterials.push_back({rt, ramt});
+                }
+                s.buildings.push_back(sb);
                 s.buildingCounts[t] += 1;
             }
         }
@@ -462,8 +475,20 @@ void FioClient::parseShipsAndFlightsJson(const QByteArray &shipsBytes, const QBy
         ShipInfo sh;
         sh.shipId = so.value(QStringLiteral("ShipId")).toString();
         sh.registration = so.value(QStringLiteral("Registration")).toString();
-        sh.name = so.value(QStringLiteral("Name")).toString(sh.registration);
+        sh.name = so.value(QStringLiteral("Name")).toString();
         sh.location = so.value(QStringLiteral("Location")).toString();
+        sh.condition = so.value(QStringLiteral("Condition")).toDouble(1.0);
+        const qint64 lastRep = static_cast<qint64>(so.value(QStringLiteral("LastRepairEpochMs")).toDouble(0.0));
+        const qint64 comm = static_cast<qint64>(so.value(QStringLiteral("CommissioningTimeEpochMs")).toDouble(0.0));
+        sh.lastRepairOrCreatedMs = lastRep > 0 ? lastRep : comm;
+        for (const QJsonValue &rv : so.value(QStringLiteral("RepairMaterials")).toArray()) {
+            const QJsonObject ro = rv.toObject();
+            const QString rt = ro.value(QStringLiteral("MaterialTicker")).toString();
+            const double ramt = ro.value(QStringLiteral("Amount")).toDouble(
+                ro.value(QStringLiteral("MaterialAmount")).toDouble());
+            if (!rt.isEmpty() && ramt > 0.0)
+                sh.repairMaterials.push_back({rt, ramt});
+        }
         if (flightByShip.contains(sh.shipId)) {
             const QJsonObject fo = flightByShip.value(sh.shipId);
             const qint64 arrMs = static_cast<qint64>(fo.value(QStringLiteral("ArrivalTimeEpochMs")).toDouble());
