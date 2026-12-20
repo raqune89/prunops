@@ -542,6 +542,18 @@ Item {
                                             Layout.fillWidth: true
                                             spacing: 6
                                             Label { text: qsTr("Active Recipe Mix"); font.bold: true; font.pixelSize: 11; color: theme.accent }
+                                            CheckBox {
+                                                implicitHeight: 20
+                                                text: qsTr("Auto-sync")
+                                                font.pixelSize: 10
+                                                checked: Boolean(backend.activePlan.syncLiveRecipes)
+                                                onToggled: backend.setPlanSyncLiveRecipes(checked)
+                                            }
+                                            ApexButton {
+                                                compact: true
+                                                text: qsTr("SYNC LIVE")
+                                                onClicked: backend.syncActivePlanRecipesFromLive()
+                                            }
                                             Item { Layout.fillWidth: true }
                                             ApexSelect {
                                                 id: recBldBox

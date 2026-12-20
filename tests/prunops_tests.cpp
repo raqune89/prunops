@@ -397,6 +397,76 @@ private slots:
         QCOMPARE(reloaded.shoppingItems().at(0).toMap().value("qty").toDouble(), 100.0);
     }
 
+    void liveProductionAutoFillsPlanRecipes() {
+        QTemporaryDir dir;
+        const QString cacheDir = dir.filePath("cache");
+        QDir().mkpath(cacheDir);
+        QVERIFY(write(cacheDir + "/company_production.json", R"([
+            {
+                "PlanetNaturalId": "ZV-896b",
+                "PlanetName": "Harmonia",
+                "Type": "foodProcessor",
+                "Capacity": 1,
+                "Efficiency": 1.07,
+                "Orders": [
+                    {
+                        "StartedEpochMs": 1700000000000,
+                        "DurationMs": 8100000,
+                        "Inputs": [{"MaterialTicker": "H2O", "MaterialAmount": 10}],
+                        "Outputs": [{"MaterialTicker": "DW", "MaterialAmount": 7}]
+                    },
+                    {
+                        "StartedEpochMs": null,
+                        "DurationMs": 20200000,
+                        "Inputs": [
+                            {"MaterialTicker": "BEA", "MaterialAmount": 1},
+                            {"MaterialTicker": "GRN", "MaterialAmount": 1},
+                            {"MaterialTicker": "VEG", "MaterialAmount": 1}
+                        ],
+                        "Outputs": [{"MaterialTicker": "RAT", "MaterialAmount": 10}]
+                    }
+                ]
+            },
+            {
+                "PlanetNaturalId": "ZV-896b",
+                "PlanetName": "Harmonia",
+                "Type": "rig",
+                "Capacity": 2,
+                "Efficiency": 1.0,
+                "Orders": [
+                    {
+                        "StartedEpochMs": 1700000000000,
+                        "DurationMs": 20160000,
+                        "Inputs": [],
+                        "Outputs": [{"MaterialTicker": "H2O", "MaterialAmount": 6}]
+                    }
+                ]
+            }
+        ])"));
+
+        Backend backend(dir.path(), dir.path() + "/.env", false);
+        // Active plan (Harmonia - Current) starts with activeInEmpire=true -> auto-sync enabled on migration
+        backend.setPlanSyncLiveRecipes(true);
+        const auto recs = backend.activePlanRecipes();
+        QCOMPARE(recs.size(), 3); // FP DW + FP RAT + RIG H2O
+        QStringList ids;
+        for (const QVariant &v : recs)
+            ids << v.toMap().value("recipeId").toString();
+        QVERIFY(ids.contains("FP:10xH2O=>7xDW"));
+        QVERIFY(ids.contains("FP:1xBEA-1xGRN-1xVEG=>10xRAT"));
+        QVERIFY(ids.contains("RIG:H2O"));
+        QVERIFY(!ids.contains("FP:10xH2O-1xPG=>10xDW"));
+
+        // Manual edit automatically pauses auto-sync so future syncs don't overwrite user tweaks
+        backend.removePlanRecipe(0);
+        QCOMPARE(backend.activePlan().value("syncLiveRecipes").toBool(), false);
+        QCOMPARE(backend.activePlanRecipes().size(), 2);
+
+        // One-click SYNC LIVE restores exact live mix on demand
+        backend.syncActivePlanRecipesFromLive();
+        QCOMPARE(backend.activePlanRecipes().size(), 3);
+    }
+
     void galaxyIndexComputesBfsJumpsAndFilters() {
         using namespace prun;
         GalaxyIndex idx;

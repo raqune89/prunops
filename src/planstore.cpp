@@ -180,6 +180,9 @@ QVector<BasePlan> PlanStore::loadPlans() const {
         p.name = o.value(QStringLiteral("name")).toString();
         p.planetId = o.value(QStringLiteral("planetId")).toString(QStringLiteral("ZV-896b"));
         p.activeInEmpire = o.value(QStringLiteral("activeInEmpire")).toBool(true);
+        p.syncLiveRecipes = o.contains(QStringLiteral("syncLiveRecipes"))
+                                ? o.value(QStringLiteral("syncLiveRecipes")).toBool(false)
+                                : p.activeInEmpire;
         p.areaLimit = o.value(QStringLiteral("areaLimit")).toInt(500);
         p.cogcProgram = o.value(QStringLiteral("cogcProgram")).toString(QStringLiteral("AUTO"));
         p.corpBonusPct = o.value(QStringLiteral("corpBonusPct")).toDouble(0.0);
@@ -227,6 +230,7 @@ bool PlanStore::savePlans(const QVector<BasePlan> &plans) const {
         o[QStringLiteral("name")] = p.name;
         o[QStringLiteral("planetId")] = p.planetId;
         o[QStringLiteral("activeInEmpire")] = p.activeInEmpire;
+        o[QStringLiteral("syncLiveRecipes")] = p.syncLiveRecipes;
         o[QStringLiteral("areaLimit")] = p.areaLimit;
         o[QStringLiteral("cogcProgram")] = p.cogcProgram;
         o[QStringLiteral("corpBonusPct")] = p.corpBonusPct;

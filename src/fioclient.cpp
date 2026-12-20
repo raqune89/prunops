@@ -396,40 +396,42 @@ void FioClient::parseProductionJson(const QByteArray &bytes, CompanySnapshot &co
         double totalDurationMs = 0.0;
         for (const QJsonValue &ov : orders) {
             const QJsonObject oo = ov.toObject();
-            totalDurationMs += std::max(0.0, oo.value(QStringLiteral("DurationMs")).toDouble());
-            if (oo.value(QStringLiteral("StartedEpochMs")).toDouble() > 0.0) {
+            ProductionOrderInfo ord;
+            ord.active = oo.value(QStringLiteral("StartedEpochMs")).toDouble() > 0.0;
+            ord.durationMs = std::max(0.0, oo.value(QStringLiteral("DurationMs")).toDouble());
+            totalDurationMs += ord.durationMs;
+            for (const QJsonValue &iv : oo.value(QStringLiteral("Inputs")).toArray()) {
+                const QJsonObject io = iv.toObject();
+                const QString t = io.value(QStringLiteral("MaterialTicker")).toString();
+                const double amt = io.value(QStringLiteral("MaterialAmount")).toDouble();
+                if (!t.isEmpty() && amt > 0.0)
+                    ord.inputs.push_back({t, amt});
+            }
+            for (const QJsonValue &outv : oo.value(QStringLiteral("Outputs")).toArray()) {
+                const QJsonObject outo = outv.toObject();
+                const QString t = outo.value(QStringLiteral("MaterialTicker")).toString();
+                const double amt = outo.value(QStringLiteral("MaterialAmount")).toDouble();
+                if (!t.isEmpty() && amt > 0.0)
+                    ord.outputs.push_back({t, amt});
+            }
+            if (ord.active) {
                 pl.activeOrders++;
             } else {
                 pl.queuedOrders++;
-                for (const QJsonValue &iv : oo.value(QStringLiteral("Inputs")).toArray()) {
-                    const QJsonObject io = iv.toObject();
-                    const QString t = io.value(QStringLiteral("MaterialTicker")).toString();
-                    const double amt = io.value(QStringLiteral("MaterialAmount")).toDouble();
-                    if (!t.isEmpty() && amt > 0.0)
-                        pl.queuedInputs[t] += amt;
-                }
+                for (const auto &in : ord.inputs)
+                    pl.queuedInputs[in.ticker] += in.amount;
             }
+            pl.orders.push_back(ord);
         }
         // Compute live daily production input/output rates directly from real FIO orders
         // (duration-weighted across the line's orders scaled to 24h * capacity, matching XIT BURN)
         if (totalDurationMs > 0.0 && pl.capacity > 0) {
             const double scale = (86400000.0 * static_cast<double>(pl.capacity)) / totalDurationMs;
-            for (const QJsonValue &ov : orders) {
-                const QJsonObject oo = ov.toObject();
-                for (const QJsonValue &iv : oo.value(QStringLiteral("Inputs")).toArray()) {
-                    const QJsonObject io = iv.toObject();
-                    const QString t = io.value(QStringLiteral("MaterialTicker")).toString();
-                    const double amt = io.value(QStringLiteral("MaterialAmount")).toDouble();
-                    if (!t.isEmpty() && amt > 0.0)
-                        pl.dailyInputs[t] += amt * scale;
-                }
-                for (const QJsonValue &outv : oo.value(QStringLiteral("Outputs")).toArray()) {
-                    const QJsonObject outo = outv.toObject();
-                    const QString t = outo.value(QStringLiteral("MaterialTicker")).toString();
-                    const double amt = outo.value(QStringLiteral("MaterialAmount")).toDouble();
-                    if (!t.isEmpty() && amt > 0.0)
-                        pl.dailyOutputs[t] += amt * scale;
-                }
+            for (const auto &ord : pl.orders) {
+                for (const auto &in : ord.inputs)
+                    pl.dailyInputs[in.ticker] += in.amount * scale;
+                for (const auto &out : ord.outputs)
+                    pl.dailyOutputs[out.ticker] += out.amount * scale;
             }
         }
         company.productionLines.push_back(pl);

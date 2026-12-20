@@ -133,7 +133,9 @@ void Backend::seedFallbackGameDataIfEmpty() {
                             {QStringLiteral("FP:1xBEA-1xGRN-1xVEG=>10xRAT"), QStringLiteral("FP"), QStringLiteral("1xBEA 1xGRN 1xVEG=>10xRAT"), 6.0,
                              {{QStringLiteral("BEA"), 1}, {QStringLiteral("GRN"), 1}, {QStringLiteral("VEG"), 1}}, {{QStringLiteral("RAT"), 10}}},
                             {QStringLiteral("FP:10xH2O-1xPG=>10xDW"), QStringLiteral("FP"), QStringLiteral("10xH2O 1xPG=>10xDW"), 4.8,
-                             {{QStringLiteral("H2O"), 10}, {QStringLiteral("PG"), 1}}, {{QStringLiteral("DW"), 10}}}
+                             {{QStringLiteral("H2O"), 10}, {QStringLiteral("PG"), 1}}, {{QStringLiteral("DW"), 10}}},
+                            {QStringLiteral("FP:10xH2O=>7xDW"), QStringLiteral("FP"), QStringLiteral("10xH2O=>7xDW"), 2.4,
+                             {{QStringLiteral("H2O"), 10}}, {{QStringLiteral("DW"), 7}}}
                         }};
         BuildingInfo rig{QStringLiteral("RIG"), QStringLiteral("rig"), 10, QStringLiteral("RESOURCE_EXTRACTION"), {30, 0, 0, 0, 0},
                          {{QStringLiteral("BSE"), 12}}, {}};
@@ -196,6 +198,7 @@ void Backend::reloadFromCache() {
         });
     }
 
+    applyLiveRecipesToSyncedPlans();
     recomputeAll();
 }
 
@@ -482,6 +485,7 @@ void Backend::recomputePlans() {
         {QStringLiteral("planetId"), sel.planetId},
         {QStringLiteral("planetName"), selSim.planetName},
         {QStringLiteral("activeInEmpire"), sel.activeInEmpire},
+        {QStringLiteral("syncLiveRecipes"), sel.syncLiveRecipes},
         {QStringLiteral("areaLimit"), sel.areaLimit},
         {QStringLiteral("cogcProgram"), sel.cogcProgram},
         {QStringLiteral("corpBonusPct"), sel.corpBonusPct},
@@ -1761,6 +1765,7 @@ void Backend::cloneSelectedPlan() {
     copy.id = QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
     copy.name += QStringLiteral(" (Copy)");
     copy.activeInEmpire = false;
+    copy.syncLiveRecipes = false;
     m_plans.push_back(copy);
     m_selectedPlanIndex = m_plans.size() - 1;
     m_store.savePlans(m_plans);
@@ -1777,10 +1782,12 @@ void Backend::importLiveBaseAsPlan(const QString &planetId) {
     p.name = QStringLiteral("%1 - Live Import").arg(resolvePlanet(targetPid).name);
     p.planetId = targetPid;
     p.activeInEmpire = false;
+    p.syncLiveRecipes = true;
     for (auto it = live.cbegin(); it != live.cend(); ++it) {
         if (it.key() != QStringLiteral("CM") && it.value() > 0)
             p.buildings[it.key()] = it.value();
     }
+    p.recipes = liveRecipesForPlanet(targetPid);
     m_plans.push_back(p);
     m_selectedPlanIndex = m_plans.size() - 1;
     m_store.savePlans(m_plans);
@@ -1819,10 +1826,12 @@ void Backend::importAllLiveBases() {
         p.name = QStringLiteral("%1 - Live").arg(site.planetName);
         p.planetId = site.planetId;
         p.activeInEmpire = true;
+        p.syncLiveRecipes = true;
         for (auto it = site.buildingCounts.cbegin(); it != site.buildingCounts.cend(); ++it) {
             if (it.key() != QStringLiteral("CM") && it.value() > 0)
                 p.buildings[it.key()] = it.value();
         }
+        p.recipes = liveRecipesForPlanet(site.planetId);
         m_plans.push_back(p);
         if (!m_gameData.planetsById.contains(p.planetId))
             m_fio.fetchPlanet(p.planetId);
@@ -1901,7 +1910,12 @@ void Backend::setPlanLuxury(int tier, int slot, bool enabled) {
 void Backend::addPlanRecipe(const QString &buildingTicker, const QString &recipeId, double share) {
     if (m_plans.isEmpty() || buildingTicker.isEmpty() || recipeId.isEmpty())
         return;
-    m_plans[m_selectedPlanIndex].recipes.push_back({buildingTicker, recipeId, std::max(0.1, share)});
+    auto &plan = m_plans[m_selectedPlanIndex];
+    if (plan.syncLiveRecipes) {
+        plan.syncLiveRecipes = false;
+        setActionNotice(QStringLiteral("Manual recipe edit — Auto-sync paused for '%1'").arg(plan.name));
+    }
+    plan.recipes.push_back({buildingTicker, recipeId, std::max(0.1, share)});
     m_store.savePlans(m_plans);
     recomputeAll();
 }
@@ -1909,9 +1923,14 @@ void Backend::addPlanRecipe(const QString &buildingTicker, const QString &recipe
 void Backend::removePlanRecipe(int index) {
     if (m_plans.isEmpty())
         return;
-    auto &recs = m_plans[m_selectedPlanIndex].recipes;
+    auto &plan = m_plans[m_selectedPlanIndex];
+    auto &recs = plan.recipes;
     if (index < 0 || index >= recs.size())
         return;
+    if (plan.syncLiveRecipes) {
+        plan.syncLiveRecipes = false;
+        setActionNotice(QStringLiteral("Manual recipe edit — Auto-sync paused for '%1'").arg(plan.name));
+    }
     recs.removeAt(index);
     m_store.savePlans(m_plans);
     recomputeAll();
@@ -1920,12 +1939,162 @@ void Backend::removePlanRecipe(int index) {
 void Backend::updatePlanRecipeShare(int index, double share) {
     if (m_plans.isEmpty())
         return;
-    auto &recs = m_plans[m_selectedPlanIndex].recipes;
+    auto &plan = m_plans[m_selectedPlanIndex];
+    auto &recs = plan.recipes;
     if (index < 0 || index >= recs.size())
         return;
+    if (plan.syncLiveRecipes) {
+        plan.syncLiveRecipes = false;
+        setActionNotice(QStringLiteral("Manual recipe edit — Auto-sync paused for '%1'").arg(plan.name));
+    }
     recs[index].share = std::max(0.1, share);
     m_store.savePlans(m_plans);
     recomputeAll();
+}
+
+void Backend::setPlanSyncLiveRecipes(bool enabled) {
+    if (m_plans.isEmpty())
+        return;
+    auto &plan = m_plans[m_selectedPlanIndex];
+    plan.syncLiveRecipes = enabled;
+    if (enabled) {
+        const auto live = liveRecipesForPlanet(plan.planetId);
+        if (!live.isEmpty()) {
+            plan.recipes = live;
+            setActionNotice(QStringLiteral("Auto-sync ON: loaded %1 live recipe(s) for %2")
+                                .arg(live.size())
+                                .arg(plan.planetId));
+        }
+    }
+    m_store.savePlans(m_plans);
+    recomputeAll();
+}
+
+void Backend::syncActivePlanRecipesFromLive() {
+    if (m_plans.isEmpty())
+        return;
+    auto &plan = m_plans[m_selectedPlanIndex];
+    const auto live = liveRecipesForPlanet(plan.planetId);
+    if (live.isEmpty()) {
+        setActionNotice(QStringLiteral("No live FIO production orders found for %1").arg(plan.planetId));
+        return;
+    }
+    plan.recipes = live;
+    m_store.savePlans(m_plans);
+    recomputeAll();
+    setActionNotice(QStringLiteral("Synced %1 live recipe(s) from FIO /production for %2")
+                        .arg(live.size())
+                        .arg(plan.planetId));
+}
+
+QVector<RecipeAllocation> Backend::liveRecipesForPlanet(const QString &planetId) const {
+    QVector<RecipeAllocation> out;
+    if (planetId.isEmpty() || m_company.productionLines.isEmpty())
+        return out;
+
+    // Case-insensitive map from FIO building Name (e.g. "foodProcessor", "farm", "rig") -> BuildingInfo
+    QHash<QString, const BuildingInfo *> bldByName;
+    for (auto it = m_gameData.buildings.cbegin(); it != m_gameData.buildings.cend(); ++it) {
+        bldByName[it.value().name.toLower()] = &it.value();
+        bldByName[it.key().toLower()] = &it.value();
+    }
+
+    auto makeSig = [](const QVector<MaterialAmount> &ins, const QVector<MaterialAmount> &outs) {
+        auto fmtList = [](QVector<MaterialAmount> list) {
+            std::sort(list.begin(), list.end(), [](const MaterialAmount &a, const MaterialAmount &b) {
+                return a.ticker < b.ticker;
+            });
+            QStringList parts;
+            for (const auto &m : list)
+                parts << QStringLiteral("%1:%2").arg(m.ticker).arg(static_cast<int>(std::llround(m.amount)));
+            return parts.join(',');
+        };
+        return fmtList(ins) + QStringLiteral("=>") + fmtList(outs);
+    };
+
+    const PlanetInfo planet = resolvePlanet(planetId);
+
+    for (const auto &pl : m_company.productionLines) {
+        if (pl.planetId.compare(planetId, Qt::CaseInsensitive) != 0 || pl.orders.isEmpty())
+            continue;
+        const BuildingInfo *b = bldByName.value(pl.type.toLower(), nullptr);
+        if (!b)
+            continue;
+        const QString bt = b->ticker;
+        const auto avail = SimulationEngine::recipesForBuildingOnPlanet(*b, planet);
+        if (avail.isEmpty())
+            continue;
+
+        // Index available recipes by exact input=>output signature
+        QHash<QString, QString> sigToRecipeId;
+        for (const auto &r : avail)
+            sigToRecipeId[makeSig(r.inputs, r.outputs)] = r.id;
+
+        double totalMs = 0.0;
+        QHash<QString, double> msByRecipeId;
+        for (const auto &ord : pl.orders) {
+            const double w = ord.durationMs > 0.0 ? ord.durationMs : 1.0;
+            QString matchedId = sigToRecipeId.value(makeSig(ord.inputs, ord.outputs));
+            // Extraction lines (RIG/EXT/COL): match by single output ticker (amount varies by planet factor)
+            if (matchedId.isEmpty() && ord.inputs.isEmpty() && ord.outputs.size() == 1) {
+                const QString candId = QStringLiteral("%1:%2").arg(bt, ord.outputs.first().ticker);
+                for (const auto &r : avail) {
+                    if (r.id.compare(candId, Qt::CaseInsensitive) == 0) {
+                        matchedId = r.id;
+                        break;
+                    }
+                }
+            }
+            if (!matchedId.isEmpty()) {
+                msByRecipeId[matchedId] += w;
+                totalMs += w;
+            }
+        }
+
+        if (totalMs <= 0.0)
+            continue;
+        const double cap = std::max(1, pl.capacity);
+        for (auto it = msByRecipeId.cbegin(); it != msByRecipeId.cend(); ++it) {
+            const double rawShare = (it.value() / totalMs) * cap;
+            const double rounded = std::max(0.1, std::round(rawShare * 100.0) / 100.0);
+            out.push_back({bt, it.key(), rounded});
+        }
+    }
+
+    std::sort(out.begin(), out.end(), [](const RecipeAllocation &a, const RecipeAllocation &b) {
+        if (a.buildingTicker != b.buildingTicker) return a.buildingTicker < b.buildingTicker;
+        if (std::abs(a.share - b.share) > 0.001) return a.share > b.share;
+        return a.recipeId < b.recipeId;
+    });
+    return out;
+}
+
+void Backend::applyLiveRecipesToSyncedPlans() {
+    bool changed = false;
+    for (auto &plan : m_plans) {
+        if (!plan.syncLiveRecipes)
+            continue;
+        const auto live = liveRecipesForPlanet(plan.planetId);
+        if (live.isEmpty())
+            continue;
+        bool same = (plan.recipes.size() == live.size());
+        if (same) {
+            for (int i = 0; i < live.size(); ++i) {
+                if (plan.recipes[i].buildingTicker != live[i].buildingTicker
+                    || plan.recipes[i].recipeId != live[i].recipeId
+                    || std::abs(plan.recipes[i].share - live[i].share) > 0.01) {
+                    same = false;
+                    break;
+                }
+            }
+        }
+        if (!same) {
+            plan.recipes = live;
+            changed = true;
+        }
+    }
+    if (changed)
+        m_store.savePlans(m_plans);
 }
 
 QVariantList Backend::recipesForBuilding(const QString &buildingTicker) const {

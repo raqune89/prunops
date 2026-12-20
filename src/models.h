@@ -170,6 +170,13 @@ struct StorageInfo {
     QVector<StorageItem> items;
 };
 
+struct ProductionOrderInfo {
+    bool active = false;
+    double durationMs = 0.0;
+    QVector<MaterialAmount> inputs;
+    QVector<MaterialAmount> outputs;
+};
+
 struct ProductionLineInfo {
     QString planetId;
     QString type;
@@ -180,6 +187,7 @@ struct ProductionLineInfo {
     QHash<QString, double> queuedInputs; // ticker -> total amount needed by unstarted queued orders
     QHash<QString, double> dailyInputs;  // ticker -> live daily input consumption across line orders
     QHash<QString, double> dailyOutputs; // ticker -> live daily output production across line orders
+    QVector<ProductionOrderInfo> orders;
 };
 
 struct ShipInfo {
@@ -266,6 +274,7 @@ struct BasePlan {
     QString name;
     QString planetId = QStringLiteral("ZV-896b");
     bool activeInEmpire = true;
+    bool syncLiveRecipes = false;
     int areaLimit = 500;
     QString cogcProgram = QStringLiteral("AUTO"); // "AUTO" uses planet active COGC, "NONE", or program name
     QHash<QString, int> experts;                  // expertise -> 0..5

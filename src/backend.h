@@ -177,6 +177,8 @@ public:
     Q_INVOKABLE void addPlanRecipe(const QString &buildingTicker, const QString &recipeId, double share = 1.0);
     Q_INVOKABLE void removePlanRecipe(int index);
     Q_INVOKABLE void updatePlanRecipeShare(int index, double share);
+    Q_INVOKABLE void setPlanSyncLiveRecipes(bool enabled);
+    Q_INVOKABLE void syncActivePlanRecipesFromLive();
     Q_INVOKABLE QVariantList recipesForBuilding(const QString &buildingTicker) const;
 
     // Goals & Daily Metrics actions
@@ -239,6 +241,8 @@ private:
     prun::PlanetInfo resolvePlanet(const QString &planetId) const;
     QHash<QString, double> aggregateOwnedInventory() const;
     QHash<QString, int> liveBuildingsForPlanet(const QString &planetId) const;
+    QVector<prun::RecipeAllocation> liveRecipesForPlanet(const QString &planetId) const;
+    void applyLiveRecipesToSyncedPlans();
     QVariantMap simulationToVariant(const prun::SimulationResult &sim) const;
 
     prun::PlanStore m_store;
