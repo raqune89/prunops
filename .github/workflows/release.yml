@@ -30,6 +30,7 @@ jobs:
             mingw-w64-ucrt-x86_64-qt6-base
             mingw-w64-ucrt-x86_64-qt6-declarative
             mingw-w64-ucrt-x86_64-qt6-svg
+            mingw-w64-ucrt-x86_64-qt6-tools
 
       - name: Build and Test
         run: |
@@ -42,15 +43,19 @@ jobs:
           mkdir -p dist/prunops
           cp build/prunops.exe dist/prunops/
           cp README.md LICENSE dist/prunops/
-          windeployqt-qt6 --release --qmldir src --no-translations --no-compiler-runtime dist/prunops/prunops.exe
+          WINDEPLOY=$(command -v windeployqt-qt6 || command -v windeployqt6 || command -v windeployqt)
+          "$WINDEPLOY" --release --qmldir src --no-translations --no-compiler-runtime dist/prunops/prunops.exe
           # Ensure MinGW UCRT64 runtime + Qt6 TLS (HTTPS for FIO) + SVG plugins are bundled
           for dll in libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll; do
             if [ -f "/ucrt64/bin/$dll" ]; then cp "/ucrt64/bin/$dll" dist/prunops/; fi
           done
-          # Copy any remaining direct UCRT64 DLL dependencies of prunops.exe & deployed Qt DLLs
-          ldd dist/prunops/prunops.exe dist/prunops/*.dll dist/prunops/*/*.dll 2>/dev/null \
-            | awk '/\/ucrt64\/bin\// {print $3}' | sort -u \
-            | xargs -r -I{} cp -n {} dist/prunops/
+          # Two-pass copy of all transitive UCRT64 DLL dependencies (including QML & TLS plugins)
+          for pass in 1 2; do
+            find dist/prunops -type f \( -name '*.exe' -o -name '*.dll' \) -print0 \
+              | xargs -0 ldd 2>/dev/null \
+              | awk '/\/ucrt64\/bin\// {print $3}' | sort -u \
+              | xargs -r -I{} cp -n {} dist/prunops/
+          done
           ls -la dist/prunops/
 
       - name: Create Zip Archive
