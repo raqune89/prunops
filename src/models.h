@@ -277,7 +277,7 @@ struct RecipeAllocation {
 struct BasePlan {
     QString id;
     QString name;
-    QString planetId = QStringLiteral("ZV-896b");
+    QString planetId;
     bool activeInEmpire = true;
     bool syncLiveRecipes = false;
     int areaLimit = 500;
@@ -334,8 +334,8 @@ struct ShoppingItem {
 struct AppSettings {
     QString fioUsername;
     QString fioApiKey;
-    QString companyCode = QStringLiteral("OPTC");
-    QString homePlanet = QStringLiteral("ZV-896b");
+    QString companyCode;
+    QString homePlanet;
     QString exchange = QStringLiteral("AI1");
     QString buyMode = QStringLiteral("Ask");
     QString sellMode = QStringLiteral("Bid");
@@ -343,6 +343,7 @@ struct AppSettings {
     double shipVolumeCap = 500.0;
     double roundTripSf = 252.0;
     double roundTripFf = 136.0;
+    bool onboardingSeen = false;
     QHash<QString, QString> shipAliases; // ship registration -> custom display name
 };
 

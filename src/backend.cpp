@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "demodata.h"
 
 #include <QDate>
 #include <QDateTime>
@@ -57,7 +58,7 @@ Backend::Backend(const QString &dataDir, const QString &envImportPath, bool auto
 
     reloadFromCache();
 
-    if (autoSync)
+    if (autoSync && (hasApiKey() || m_settings.onboardingSeen))
         syncNow();
 }
 
@@ -89,32 +90,36 @@ void Backend::seedFallbackGameDataIfEmpty() {
     }
 
     if (m_gameData.pricesByExchange[m_settings.exchange].isEmpty()) {
-        auto addP = [&](const QString &t, double ask, double bid, double avg) {
+        auto addP = [&](const QString &t, double ask, double bid, double avg,
+                        int supply, int demand, int traded) {
             PriceInfo p;
             p.ticker = t;
             p.exchange = m_settings.exchange;
             p.ask = ask;
             p.bid = bid;
             p.avg = avg;
+            p.supply = supply;
+            p.demand = demand;
+            p.traded = traded;
             m_gameData.pricesByExchange[m_settings.exchange][t] = p;
         };
-        addP(QStringLiteral("RAT"), 239, 237, 239);
-        addP(QStringLiteral("DW"), 144, 142, 144);
-        addP(QStringLiteral("OVE"), 204, 186, 204);
-        addP(QStringLiteral("COF"), 1300, 1230, 1300);
-        addP(QStringLiteral("PWO"), 899, 598, 899);
-        addP(QStringLiteral("H2O"), 65.9, 63.9, 66.0);
-        addP(QStringLiteral("PG"), 63.9, 62.5, 63.9);
-        addP(QStringLiteral("GRN"), 470, 459, 465);
-        addP(QStringLiteral("VEG"), 571, 502, 572);
-        addP(QStringLiteral("BEA"), 517, 453, 460);
-        addP(QStringLiteral("MCG"), 47.7, 45.0, 47.0);
-        addP(QStringLiteral("BBH"), 4780, 4500, 4700);
-        addP(QStringLiteral("BSE"), 3730, 3500, 3650);
-        addP(QStringLiteral("BDE"), 3900, 3700, 3800);
-        addP(QStringLiteral("BTA"), 2080, 1950, 2000);
-        addP(QStringLiteral("SF"), 25.8, 25.5, 25.8);
-        addP(QStringLiteral("FF"), 25.0, 24.8, 25.0);
+        addP(QStringLiteral("RAT"), 239, 237, 239, 48000, 32000, 14500);
+        addP(QStringLiteral("DW"),  144, 142, 144, 52000, 36000, 16200);
+        addP(QStringLiteral("OVE"), 204, 186, 204, 12400,  8900,  2800);
+        addP(QStringLiteral("COF"), 1300, 1230, 1300, 4200, 3100,  940);
+        addP(QStringLiteral("PWO"), 899, 598, 899,  6100,  2400,  510);
+        addP(QStringLiteral("H2O"), 65.9, 63.9, 66.0, 125000, 94000, 42000);
+        addP(QStringLiteral("PG"),  63.9, 62.5, 63.9, 34000, 21000, 6400);
+        addP(QStringLiteral("GRN"), 470, 459, 465, 11200,  7800,  2600);
+        addP(QStringLiteral("VEG"), 571, 502, 572,  8400,  6200,  2100);
+        addP(QStringLiteral("BEA"), 517, 453, 460,  7900,  5400,  1850);
+        addP(QStringLiteral("MCG"), 47.7, 45.0, 47.0, 96000, 68000, 22000);
+        addP(QStringLiteral("BBH"), 4780, 4500, 4700, 1420,  980,  310);
+        addP(QStringLiteral("BSE"), 3730, 3500, 3650, 1860, 1240,  420);
+        addP(QStringLiteral("BDE"), 3900, 3700, 3800, 1640, 1100,  360);
+        addP(QStringLiteral("BTA"), 2080, 1950, 2000, 2250, 1520,  480);
+        addP(QStringLiteral("SF"),  25.8, 25.5, 25.8, 240000, 185000, 65000);
+        addP(QStringLiteral("FF"),  25.0, 24.8, 25.0, 190000, 140000, 48000);
     }
 
     if (m_gameData.buildings.isEmpty()) {
@@ -125,6 +130,7 @@ void Backend::seedFallbackGameDataIfEmpty() {
                          {
                              {QStringLiteral("FRM:4xH2O=>4xGRN"), QStringLiteral("FRM"), QStringLiteral("4xH2O=>4xGRN"), 9.0, {{QStringLiteral("H2O"), 4}}, {{QStringLiteral("GRN"), 4}}},
                              {QStringLiteral("FRM:3xH2O=>4xVEG"), QStringLiteral("FRM"), QStringLiteral("3xH2O=>4xVEG"), 10.8, {{QStringLiteral("H2O"), 3}}, {{QStringLiteral("VEG"), 4}}},
+                             {QStringLiteral("FRM:1xH2O=>2xBEA"), QStringLiteral("FRM"), QStringLiteral("1xH2O=>2xBEA"), 6.0, {{QStringLiteral("H2O"), 1}}, {{QStringLiteral("BEA"), 2}}},
                              {QStringLiteral("FRM:6xH2O=>4xBEA"), QStringLiteral("FRM"), QStringLiteral("6xH2O=>4xBEA"), 9.6, {{QStringLiteral("H2O"), 6}}, {{QStringLiteral("BEA"), 4}}}
                          }};
         BuildingInfo fp{QStringLiteral("FP"), QStringLiteral("foodProcessor"), 12, QStringLiteral("FOOD_INDUSTRIES"), {40, 0, 0, 0, 0},
@@ -164,8 +170,12 @@ void Backend::seedFallbackGameDataIfEmpty() {
 }
 
 void Backend::reloadFromCache() {
+    if (m_demoMode)
+        return;
+
     QVector<StarSystem> systems;
     QVector<PlanetInfo> galaxyPlanets;
+    m_company = CompanySnapshot{};
     m_fio.loadFromCache(m_gameData, m_company, systems, galaxyPlanets);
     seedFallbackGameDataIfEmpty();
 
@@ -198,6 +208,12 @@ void Backend::reloadFromCache() {
         });
     }
 
+    // First FIO sync on a clean install: auto-import live bases, exchange & company code!
+    if (m_plans.isEmpty() && !m_company.sites.isEmpty()) {
+        importAllLiveBases();
+        return;
+    }
+
     applyLiveRecipesToSyncedPlans();
     recomputeAll();
 }
@@ -227,11 +243,13 @@ QString Backend::syncStatus() const {
 }
 
 QString Backend::companyLabel() const {
+    if (m_demoMode)
+        return QStringLiteral("Demo Logistics Corp (DEMO) [SAMPLE DATA]");
     if (!m_company.companyName.isEmpty())
         return QStringLiteral("%1 (%2)").arg(m_company.companyName, m_company.companyCode);
     if (!m_settings.companyCode.isEmpty())
         return m_settings.companyCode;
-    return QStringLiteral("No Company Synced");
+    return QStringLiteral("Not connected — open SET or TOUR");
 }
 
 QString Backend::currencyCode() const {
@@ -409,14 +427,29 @@ QVariantMap Backend::simulationToVariant(const SimulationResult &sim) const {
 }
 
 void Backend::recomputePlans() {
-    if (m_plans.isEmpty())
-        m_plans = PlanStore::defaultPlans();
+    m_plansList.clear();
+    m_planComparison.clear();
+
+    if (m_plans.isEmpty()) {
+        m_selectedPlanIndex = 0;
+        m_activePlanMap.clear();
+        m_activeSimMap.clear();
+        m_activePlanRecipes.clear();
+        m_empireSummary = {
+            {QStringLiteral("activePlans"), 0},
+            {QStringLiteral("totalArea"), 0},
+            {QStringLiteral("dailyNetProfit"), 0.0},
+            {QStringLiteral("totalCapEx"), 0.0},
+            {QStringLiteral("paybackDays"), 0.0},
+            {QStringLiteral("materialIo"), QVariantList{}}
+        };
+        emit plansChanged();
+        return;
+    }
+
     m_selectedPlanIndex = std::clamp(m_selectedPlanIndex, 0, static_cast<int>(m_plans.size()) - 1);
 
     const QHash<QString, double> ownedInv = m_subtractInventory ? aggregateOwnedInventory() : QHash<QString, double>();
-
-    m_plansList.clear();
-    m_planComparison.clear();
 
     double empireNetProfit = 0.0;
     double empireCapEx = 0.0;
@@ -1595,6 +1628,10 @@ void Backend::setDiffAgainstLiveBase(bool v) {
 }
 
 void Backend::syncNow() {
+    if (m_demoMode) {
+        setActionNotice(QStringLiteral("Exit Demo Mode to sync your real FIO account"));
+        return;
+    }
     QStringList planPlanets;
     for (const auto &p : m_plans)
         planPlanets << p.planetId;
@@ -1602,7 +1639,108 @@ void Backend::syncNow() {
 }
 
 void Backend::syncGalaxy() {
+    if (m_demoMode) {
+        setActionNotice(QStringLiteral("Exit Demo Mode to download the full 4,576-planet galaxy index"));
+        return;
+    }
     m_fio.syncGalaxyIndex();
+}
+
+void Backend::startDemoMode() {
+    if (m_demoMode)
+        return;
+    m_demoMode = true;
+    m_store.setReadOnly(true);
+
+    const DemoBundle demo = buildDemoBundle();
+    m_settings = demo.settings;
+    m_company = demo.company;
+    m_plans = demo.plans;
+    m_goals = demo.goals;
+    m_metrics = demo.metrics;
+    m_haul = demo.haul;
+    m_shopping = demo.shopping;
+    m_selectedPlanIndex = 0;
+
+    seedFallbackGameDataIfEmpty();
+    // Populate realistic sample market & recipe catalog for Demo Mode when no live FIO cache is loaded
+    if (m_gameData.buildings.size() < 15) {
+        for (const auto &m : demo.extraMaterials)
+            m_gameData.materialsByTicker.insert(m.ticker, m);
+        for (const auto &p : demo.extraPrices)
+            m_gameData.pricesByExchange[m_settings.exchange].insert(p.ticker, p);
+        for (const auto &b : demo.extraBuildings)
+            m_gameData.buildings.insert(b.ticker, b);
+    }
+    for (const auto &p : demo.planets)
+        m_gameData.planetsById[p.naturalId] = p;
+    if (m_galaxy.planetCount() < demo.planets.size()) {
+        m_galaxy.setSystems(demo.systems);
+        m_galaxy.setPlanets(demo.planets);
+    }
+
+    emit demoModeChanged();
+    emit settingsChanged();
+    recomputeAll();
+    setActionNotice(QStringLiteral("Demo Mode active — exploring sample company data (nothing saved to disk)"));
+}
+
+void Backend::exitDemoMode() {
+    if (!m_demoMode)
+        return;
+    m_demoMode = false;
+    m_store.setReadOnly(false);
+
+    // Reload clean/real state from disk
+    m_settings = m_store.loadSettings();
+    m_plans = m_store.loadPlans();
+    m_goals = m_store.loadGoals();
+    m_metrics = m_store.loadMetrics();
+    m_haul = m_store.loadHaul();
+    m_shopping = m_store.loadShopping();
+    m_selectedPlanIndex = 0;
+    m_company = CompanySnapshot{};
+    m_gameData = GameData{};
+    m_galaxy = GalaxyIndex{};
+
+    emit demoModeChanged();
+    emit settingsChanged();
+    reloadFromCache();
+    setActionNotice(QStringLiteral("Exited Demo Mode — restored your workspace"));
+}
+
+void Backend::markOnboardingSeen() {
+    const bool wasDemo = m_demoMode;
+    if (wasDemo) {
+        // Persist onboardingSeen directly on the real settings file without touching demo state
+        m_store.setReadOnly(false);
+        AppSettings real = m_store.loadSettings();
+        real.onboardingSeen = true;
+        m_store.saveSettings(real);
+        m_store.setReadOnly(true);
+    } else {
+        m_settings.onboardingSeen = true;
+        m_store.saveSettings(m_settings);
+    }
+    emit settingsChanged();
+}
+
+void Backend::connectFioFromWalkthrough(const QString &username, const QString &apiKey, const QString &exchange) {
+    if (m_demoMode)
+        exitDemoMode();
+
+    m_settings.fioUsername = username.trimmed();
+    m_settings.fioApiKey = apiKey.trimmed();
+    if (!exchange.trimmed().isEmpty())
+        m_settings.exchange = exchange.trimmed().toUpper();
+    m_settings.onboardingSeen = true;
+    m_store.saveSettings(m_settings);
+    emit settingsChanged();
+    recomputeAll();
+    if (!m_settings.fioUsername.isEmpty()) {
+        syncNow();
+        setActionNotice(QStringLiteral("Saved FIO credentials for %1 — syncing live data...").arg(m_settings.fioUsername));
+    }
 }
 
 void Backend::saveSettings(const QString &username, const QString &apiKey, const QString &companyCode,
@@ -1610,6 +1748,8 @@ void Backend::saveSettings(const QString &username, const QString &apiKey, const
                            const QString &buyMode, const QString &sellMode,
                            double shipWeightCap, double shipVolumeCap,
                            double roundTripSf, double roundTripFf) {
+    if (m_demoMode)
+        exitDemoMode();
     m_settings.fioUsername = username.trimmed();
     m_settings.fioApiKey = apiKey.trimmed();
     m_settings.companyCode = companyCode.trimmed().toUpper();
@@ -1621,6 +1761,7 @@ void Backend::saveSettings(const QString &username, const QString &apiKey, const
     m_settings.shipVolumeCap = std::max(1.0, shipVolumeCap);
     m_settings.roundTripSf = std::max(0.0, roundTripSf);
     m_settings.roundTripFf = std::max(0.0, roundTripFf);
+    m_settings.onboardingSeen = true;
     m_store.saveSettings(m_settings);
     emit settingsChanged();
     recomputeAll();

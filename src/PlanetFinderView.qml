@@ -9,6 +9,12 @@ Item {
     property int selectedRow: 0
     property string sortKey: ""
     property bool sortAsc: true
+    readonly property alias normalEnvChecked: normalCheck.checked
+
+    function resetNormalEnv() {
+        normalCheck.checked = false
+        runSearch()
+    }
 
     readonly property var sortedPlanets: {
         const list = backend.planetSearchResults || []
@@ -74,6 +80,7 @@ Item {
 
         // Top Filter Tile
         ApexTile {
+            objectName: "finderFilterTile"
             Layout.fillWidth: true
             implicitHeight: filterBody.implicitHeight + 34
             cmd: "PLI"
@@ -104,7 +111,7 @@ Item {
                         onActivated: root.runSearch()
                     }
                     CheckBox { id: fertileCheck; implicitHeight: 22; text: qsTr("Fertile"); font.pixelSize: 10; onToggled: root.runSearch() }
-                    CheckBox { id: normalCheck; implicitHeight: 22; text: qsTr("Normal Env"); font.pixelSize: 10; onToggled: root.runSearch() }
+                    CheckBox { id: normalCheck; objectName: "finderNormalEnvCheck"; implicitHeight: 22; text: qsTr("Normal Env"); font.pixelSize: 10; onToggled: root.runSearch() }
 
                     Item { Layout.fillWidth: true }
 

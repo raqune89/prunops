@@ -153,6 +153,21 @@ int main(int argc, char *argv[]) {
     app.setApplicationName("prunops");
     app.setApplicationVersion("0.2.0");
 
+    QString customDataDir;
+    QString customTitle = QStringLiteral("PRUN OPS // APEX");
+    const QStringList args = app.arguments();
+    for (int i = 1; i < args.size(); ++i) {
+        if (args[i] == QStringLiteral("--data-dir") && i + 1 < args.size()) {
+            customDataDir = args[++i];
+        } else if (args[i].startsWith(QStringLiteral("--data-dir="))) {
+            customDataDir = args[i].mid(11);
+        } else if (args[i] == QStringLiteral("--title") && i + 1 < args.size()) {
+            customTitle = args[++i];
+        } else if (args[i].startsWith(QStringLiteral("--title="))) {
+            customTitle = args[i].mid(8);
+        }
+    }
+
     app.setDesktopFileName("prunops");
     app.setWindowIcon(QIcon::fromTheme("prunops", QIcon(":/prunops.svg")));
 
@@ -163,13 +178,16 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     const bool isLookShot = !qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT").isEmpty();
-    Backend backend({}, {}, !isLookShot);
+    const bool allowAutoOnboarding = !isLookShot || qEnvironmentVariableIntValue("PRUNOPS_LOOK_ONBOARDING") == 1;
+    Backend backend(customDataDir, {}, !isLookShot);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
+    engine.rootContext()->setContextProperty("appWindowTitle", customTitle);
+    engine.rootContext()->setContextProperty("allowAutoOnboarding", allowAutoOnboarding);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;

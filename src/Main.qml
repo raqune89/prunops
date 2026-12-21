@@ -10,7 +10,7 @@ ApplicationWindow {
     minimumWidth: 960
     minimumHeight: 600
     visible: true
-    title: "PRUN OPS // APEX"
+    title: typeof appWindowTitle !== "undefined" ? appWindowTitle : "PRUN OPS // APEX"
     color: theme.background
 
     Material.theme: Material.Dark
@@ -20,7 +20,53 @@ ApplicationWindow {
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     property int currentView: 0
-    readonly property bool typing: dialogs.anyOpen || (activeFocusItem !== null && activeFocusItem instanceof TextInput)
+    readonly property bool typing: dialogs.anyOpen || walkthrough.modalOpen || walkthrough.tourActive || (activeFocusItem !== null && activeFocusItem instanceof TextInput)
+    property var dirtyTabs: ({})
+    property bool readyForTabFlash: false
+
+    function markTabDirty(idx) {
+        if (!readyForTabFlash || win.currentView === idx || backend.syncing)
+            return
+        const next = Object.assign({}, dirtyTabs)
+        next[idx] = true
+        dirtyTabs = next
+    }
+
+    function clearTabDirty(idx) {
+        if (!dirtyTabs[idx])
+            return
+        const next = Object.assign({}, dirtyTabs)
+        delete next[idx]
+        dirtyTabs = next
+    }
+
+    onCurrentViewChanged: clearTabDirty(currentView)
+
+    Timer {
+        id: flashEnableTimer
+        interval: 250
+        repeat: false
+        onTriggered: win.readyForTabFlash = true
+    }
+
+    Connections {
+        target: backend
+        function onHaulChanged() { win.markTabDirty(5) }
+        function onGoalsChanged() { win.markTabDirty(2) }
+        function onPlansChanged() { win.markTabDirty(1) }
+        function onDemoModeChanged() {
+            win.dirtyTabs = ({})
+            win.readyForTabFlash = false
+            flashEnableTimer.restart()
+        }
+    }
+
+    Component.onCompleted: {
+        flashEnableTimer.restart()
+        if (backend.needsOnboarding && (typeof allowAutoOnboarding !== "undefined" && allowAutoOnboarding)) {
+            walkthrough.openWelcome()
+        }
+    }
 
     Shortcut { sequence: "1"; enabled: !win.typing; onActivated: win.currentView = 0 }
     Shortcut { sequence: "2"; enabled: !win.typing; onActivated: win.currentView = 1 }
@@ -47,6 +93,8 @@ ApplicationWindow {
         onActivated: {
             if (dialogs.anyOpen) {
                 dialogs.closeAll()
+            } else if (walkthrough.modalOpen) {
+                walkthrough.closeTour(false)
             } else if (win.activeFocusItem && win.activeFocusItem instanceof TextInput) {
                 win.activeFocusItem.focus = false
             }
@@ -56,6 +104,7 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Quit]; onActivated: Qt.quit() }
 
     Item {
+        id: appRoot
         anchors.fill: parent
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
@@ -106,18 +155,37 @@ ApplicationWindow {
                             delegate: Rectangle {
                                 id: screenTab
                                 required property var modelData
+                                objectName: "screenTab" + modelData.idx
                                 readonly property bool active: win.currentView === modelData.idx
+                                readonly property bool dirty: Boolean(win.dirtyTabs[modelData.idx]) && !active
                                 implicitHeight: 26
                                 implicitWidth: tabLbl.implicitWidth + 14
                                 color: active ? "#2f3237" : (tabMouse.containsMouse ? "#2c2e32" : "transparent")
 
+                                // Burp Suite-style subtle amber pulse when an unfocused tab has new updates
                                 Rectangle {
-                                    visible: screenTab.active
+                                    id: dirtyGlow
+                                    visible: screenTab.dirty
+                                    anchors.fill: parent
+                                    color: theme.accent
+                                    opacity: 0.28
+
+                                    SequentialAnimation on opacity {
+                                        running: screenTab.dirty
+                                        loops: Animation.Infinite
+                                        NumberAnimation { from: 0.14; to: 0.38; duration: 750; easing.type: Easing.InOutSine }
+                                        NumberAnimation { from: 0.38; to: 0.14; duration: 750; easing.type: Easing.InOutSine }
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: screenTab.active || screenTab.dirty
                                     anchors.left: parent.left
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
                                     height: 2
                                     color: theme.accent
+                                    opacity: screenTab.active ? 1.0 : 0.85
                                 }
 
                                 Label {
@@ -125,8 +193,8 @@ ApplicationWindow {
                                     anchors.centerIn: parent
                                     text: modelData.label
                                     font.pixelSize: 10
-                                    font.bold: screenTab.active
-                                    color: screenTab.active ? "#ececec" : "#9aa1a8"
+                                    font.bold: screenTab.active || screenTab.dirty
+                                    color: screenTab.active ? "#ececec" : (screenTab.dirty ? theme.accent : "#9aa1a8")
                                 }
 
                                 MouseArea {
@@ -164,10 +232,10 @@ ApplicationWindow {
 
                     // Live Company Telemetry Summary Strip
                     Label {
-                        text: (backend.settingsMap.companyCode || "OPTC")
+                        text: backend.demoMode ? "DEMO" : (backend.settingsMap.companyCode || "—")
                         font.pixelSize: 10
                         font.bold: true
-                        color: theme.cyan
+                        color: backend.demoMode ? theme.accent : theme.cyan
                     }
                     Label {
                         text: "·"
@@ -206,14 +274,64 @@ ApplicationWindow {
                     }
 
                     ApexButton {
+                        objectName: "topSetBtn"
                         text: qsTr("SET")
                         onClicked: dialogs.openSettings()
+                    }
+
+                    ApexButton {
+                        text: qsTr("TOUR")
+                        onClicked: walkthrough.openWelcome()
                     }
 
                     ApexButton {
                         compact: true
                         text: "?"
                         onClicked: dialogs.toggleHelp()
+                    }
+                }
+            }
+
+            // Unmistakable Amber Demo Mode Banner (only visible in Demo Mode)
+            Rectangle {
+                visible: backend.demoMode
+                Layout.fillWidth: true
+                implicitHeight: 24
+                color: "#3d2e11"
+
+                Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: theme.accent }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 8
+
+                    Label {
+                        text: qsTr("DEMO MODE")
+                        font.pixelSize: 10; font.bold: true; color: theme.accent
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Exploring sample company data (Demo Logistics Corp). Nothing is saved to disk.")
+                        font.pixelSize: 10; color: "#e6d4ad"; elide: Text.ElideRight
+                    }
+                    ApexButton {
+                        visible: !walkthrough.tourActive
+                        compact: true
+                        text: qsTr("RESUME TOUR")
+                        onClicked: walkthrough.startTour(true, walkthrough.stepIndex)
+                    }
+                    ApexButton {
+                        compact: true
+                        primary: true
+                        text: qsTr("CONNECT FIO")
+                        onClicked: walkthrough.openConnectStep()
+                    }
+                    ApexButton {
+                        compact: true
+                        text: qsTr("EXIT DEMO")
+                        onClicked: walkthrough.closeTour(true)
                     }
                 }
             }
@@ -227,11 +345,13 @@ ApplicationWindow {
                 currentIndex: win.currentView
 
                 DashboardView {
+                    id: dashboardView
                     objectName: "dashboardView"
                     onOpenTripPlanner: win.currentView = 5
                 }
 
                 BasePlannerView {
+                    id: basePlannerView
                     objectName: "basePlannerView"
                     onRequestNewPlan: dialogs.openNewPlan("")
                 }
@@ -304,7 +424,7 @@ ApplicationWindow {
                         color: theme.muted
                     }
                     Label {
-                        text: "v. 0.1.0"
+                        text: "v. 0.1.1"
                         font.pixelSize: 9
                         color: "#666b70"
                     }
@@ -315,6 +435,20 @@ ApplicationWindow {
         AppDialogs {
             id: dialogs
             rightToLeft: win.rightToLeft
+            onRequestLaunchTour: walkthrough.openWelcome()
+        }
+
+        WalkthroughOverlay {
+            id: walkthrough
+            targetRoot: appRoot
+            currentViewIndex: win.currentView
+            opsView: dashboardView
+            planView: basePlannerView
+            finderView: planetFinderView
+            marketView: marketRecipesView
+            rightToLeft: win.rightToLeft
+            onRequestView: function(idx) { win.currentView = idx }
+            onRequestOpenSettings: dialogs.openSettings()
         }
     }
 }

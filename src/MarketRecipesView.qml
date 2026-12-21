@@ -92,6 +92,7 @@ Item {
                 }
 
                 Rectangle {
+                    objectName: "marketToolbar"
                     Layout.fillWidth: true
                     implicitHeight: 28
                     color: theme.subHeader
@@ -110,6 +111,7 @@ Item {
                             delegate: Item {
                                 id: expTab
                                 required property var modelData
+                                objectName: modelData.idx === 1 ? "marketBrowserTabBtn" : ""
                                 readonly property bool active: root.subTab === modelData.idx
                                 implicitHeight: 28
                                 implicitWidth: expLbl.implicitWidth + 4

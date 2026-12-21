@@ -79,6 +79,7 @@ Item {
 
             // Base Plans Tile
             ApexTile {
+                objectName: "planPlansTile"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 196
                 cmd: "PLAN"
@@ -96,10 +97,18 @@ Item {
                         clip: true
                         spacing: 1
                         model: backend.plansList
+                        Label {
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                            anchors.margins: 4
+                            visible: backend.plansList.length === 0
+                            text: qsTr("No plans yet. Connect FIO & click SYNC BASES, click + NEW, or open TOUR.")
+                            font.pixelSize: 10; color: theme.muted; wrapMode: Text.Wrap
+                        }
                         delegate: Rectangle {
                             id: planItem
                             required property int index
                             required property var modelData
+                            objectName: index === 1 ? "planWave2Row" : ""
                             readonly property bool selected: index === backend.selectedPlanIndex
                             width: ListView.view.width
                             height: 36
@@ -360,6 +369,7 @@ Item {
 
             // APEX Slate-Blue Headered Multi-Tab Buffer
             Rectangle {
+                objectName: "planSimTile"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 color: theme.surface
@@ -404,6 +414,7 @@ Item {
 
                     // APEX sub-tab bar (exact INV style underline tabs!)
                     Rectangle {
+                        objectName: "planSubTabBar"
                         Layout.fillWidth: true
                         implicitHeight: 24
                         color: theme.subHeader
@@ -424,6 +435,7 @@ Item {
                                 delegate: Item {
                                     id: subTabItem
                                     required property var modelData
+                                    objectName: modelData.idx === 2 ? "planShoppingTabBtn" : ""
                                     readonly property bool active: root.subTab === modelData.idx
                                     implicitHeight: 24
                                     implicitWidth: subLbl.implicitWidth + 4
@@ -578,6 +590,7 @@ Item {
 
                                     // Left: Active Recipe Mix with 36x36 square PrUn recipe tiles
                                     ColumnLayout {
+                                        objectName: "planRecipeSection"
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true
                                         Layout.preferredWidth: 640

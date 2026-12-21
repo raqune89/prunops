@@ -88,6 +88,7 @@ Item {
             spacing: 4
 
             ApexTile {
+                objectName: "opsBurnTile"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredWidth: 740
@@ -127,6 +128,7 @@ Item {
                         delegate: Rectangle {
                             required property int index
                             required property var modelData
+                            objectName: modelData.ticker === "COF" ? "opsBurnCofRow" : ""
                             width: ListView.view.width
                             height: 40
                             color: index % 2 === 1 ? theme.rowAlt : "transparent"
@@ -207,6 +209,7 @@ Item {
                 spacing: 4
 
                 ApexTile {
+                    objectName: "opsFleetTile"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.preferredHeight: 130
@@ -309,6 +312,7 @@ Item {
 
                 // Tabbed Production Lines & Automated Repair Tracker Tile
                 Rectangle {
+                    objectName: "opsProdRepairsTile"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.preferredHeight: 260
@@ -349,6 +353,7 @@ Item {
                                     ]
                                     delegate: Item {
                                         required property var modelData
+                                        objectName: modelData.idx === 1 ? "opsRepairsTabBtn" : "opsProdTabBtn"
                                         readonly property bool active: root.prodRepTab === modelData.idx
                                         implicitWidth: tabRow.implicitWidth + 6
                                         implicitHeight: 24
@@ -575,6 +580,7 @@ Item {
 
             // HAUL Calculator
             ApexTile {
+                objectName: "opsHaulTile"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredWidth: 580
@@ -613,6 +619,7 @@ Item {
                             }
                         }
                         ApexButton {
+                            objectName: "opsPackSurplusBtn"
                             text: qsTr("PACK SURPLUS")
                             compact: true
                             onClicked: backend.packSurplusIntoHaul()
@@ -648,6 +655,7 @@ Item {
                         delegate: Rectangle {
                             required property int index
                             required property var modelData
+                            objectName: modelData.ticker === "COF" ? "opsBurnCofRow" : ""
                             width: ListView.view.width
                             height: 42
                             color: index % 2 === 1 ? theme.rowAlt : "transparent"
@@ -680,6 +688,7 @@ Item {
 
             // Live Storage Inventory Tile (Authentic APEX Square Item Grid!)
             ApexTile {
+                objectName: "opsInvTile"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredWidth: 740

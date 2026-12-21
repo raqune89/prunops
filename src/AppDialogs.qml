@@ -6,12 +6,13 @@ Item {
     id: dialogs
     property bool rightToLeft: false
     readonly property bool anyOpen: settingsDialog.opened || newPlanDialog.opened || editGoalDialog.opened || advisorPopup.opened || helpPopup.opened
+    signal requestLaunchTour()
 
     property int editingGoalIndex: -1
 
     function openSettings() { settingsDialog.open() }
     function openNewPlan(defaultPlanet) {
-        newPlanPlanetField.text = defaultPlanet || backend.settingsMap.homePlanet || "ZV-896b"
+        newPlanPlanetField.text = defaultPlanet || backend.settingsMap.homePlanet || ""
         newPlanNameField.text = ""
         newPlanDialog.open()
     }
@@ -60,8 +61,8 @@ Item {
             const s = backend.settingsMap
             userField.text = s.fioUsername || ""
             keyField.text = s.fioApiKey || ""
-            codeField.text = s.companyCode || "OPTC"
-            planetField.text = s.homePlanet || "ZV-896b"
+            codeField.text = s.companyCode || ""
+            planetField.text = s.homePlanet || ""
             exBox.currentIndex = Math.max(0, exBox.model.indexOf(s.exchange || "AI1"))
             buyBox.currentIndex = Math.max(0, buyBox.model.indexOf(s.buyMode || "Ask"))
             sellBox.currentIndex = Math.max(0, sellBox.model.indexOf(s.sellMode || "Bid"))
@@ -148,7 +149,7 @@ Item {
             ApexInput {
                 id: newPlanPlanetField
                 Layout.fillWidth: true
-                placeholderText: qsTr("Planet Natural ID (e.g. ZV-896b)")
+                placeholderText: qsTr("Planet Natural ID (e.g. OT-580b)")
                 onAccepted: newPlanDialog.accept()
             }
         }
@@ -345,7 +346,7 @@ Item {
         objectName: "help"
         anchors.centerIn: Overlay.overlay
         width: 340
-        height: 230
+        height: 266
         modal: true
         focus: true
         Overlay.modal: Rectangle { color: "#aa0d0f12" }
@@ -402,6 +403,22 @@ Item {
                 Label { text: qsTr("Close dialog"); font.pixelSize: 11 }
                 Label { text: "Q"; font.pixelSize: 11; font.bold: true; color: theme.accent }
                 Label { text: qsTr("Quit"); font.pixelSize: 11 }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 12
+                Layout.rightMargin: 12
+                Layout.bottomMargin: 10
+                ApexButton {
+                    Layout.fillWidth: true
+                    primary: true
+                    text: qsTr("LAUNCH GUIDED WALKTHROUGH")
+                    onClicked: {
+                        helpPopup.close()
+                        dialogs.requestLaunchTour()
+                    }
+                }
             }
         }
     }

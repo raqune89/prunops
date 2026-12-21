@@ -28,6 +28,8 @@ class Backend : public QObject {
     Q_PROPERTY(QString sellMode READ sellMode WRITE setSellMode NOTIFY settingsChanged)
     Q_PROPERTY(QString fioUsername READ fioUsername NOTIFY settingsChanged)
     Q_PROPERTY(bool hasApiKey READ hasApiKey NOTIFY settingsChanged)
+    Q_PROPERTY(bool demoMode READ demoMode NOTIFY demoModeChanged)
+    Q_PROPERTY(bool needsOnboarding READ needsOnboarding NOTIFY settingsChanged)
     Q_PROPERTY(QVariantMap settingsMap READ settingsMap NOTIFY settingsChanged)
 
     // Dashboard (View 1)
@@ -89,6 +91,8 @@ public:
     QString sellMode() const { return m_settings.sellMode; }
     QString fioUsername() const { return m_settings.fioUsername; }
     bool hasApiKey() const { return !m_settings.fioApiKey.isEmpty(); }
+    bool demoMode() const { return m_demoMode; }
+    bool needsOnboarding() const { return !m_settings.onboardingSeen && !hasApiKey() && m_plans.isEmpty() && !m_demoMode; }
     QVariantMap settingsMap() const;
 
     QVariantMap kpis() const { return m_kpis; }
@@ -137,9 +141,13 @@ public:
     void setSubtractInventory(bool v);
     void setDiffAgainstLiveBase(bool v);
 
-    // Sync & Settings actions
+    // Sync, Settings & Onboarding / Demo Mode actions
     Q_INVOKABLE void syncNow();
     Q_INVOKABLE void syncGalaxy();
+    Q_INVOKABLE void startDemoMode();
+    Q_INVOKABLE void exitDemoMode();
+    Q_INVOKABLE void markOnboardingSeen();
+    Q_INVOKABLE void connectFioFromWalkthrough(const QString &username, const QString &apiKey, const QString &exchange);
     Q_INVOKABLE void saveSettings(const QString &username, const QString &apiKey, const QString &companyCode,
                                   const QString &homePlanet, const QString &exchange,
                                   const QString &buyMode, const QString &sellMode,
@@ -226,6 +234,7 @@ public:
 signals:
     void syncChanged();
     void settingsChanged();
+    void demoModeChanged();
     void dataChanged();
     void haulChanged();
     void actionNoticeChanged();
@@ -268,6 +277,7 @@ private:
     int m_selectedPlanIndex = 0;
     bool m_subtractInventory = true;
     bool m_diffAgainstLiveBase = true;
+    bool m_demoMode = false;
 
     // Cached QML-ready properties
     QVariantMap m_kpis;

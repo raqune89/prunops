@@ -44,6 +44,7 @@ Item {
 
         // Top KPI Row: Round-Trip Verdict, Buying Power at CX, Outbound Hold, Return Hold
         RowLayout {
+            objectName: "tripTopKpis"
             Layout.fillWidth: true
             spacing: 4
 
@@ -327,6 +328,7 @@ Item {
 
             // RIGHT TILE: Return Shopping List (Buy at CX)
             ApexTile {
+                objectName: "tripRightTile"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredWidth: 760
@@ -346,6 +348,7 @@ Item {
 
                     // Row 1: Smart Fill & Affordability Fit Toolbar
                     RowLayout {
+                        objectName: "tripShopToolbar"
                         Layout.fillWidth: true
                         spacing: 4
                         ApexButton {
@@ -364,6 +367,7 @@ Item {
                             onClicked: backend.addBaseFuelToShopping(200, 500)
                         }
                         ApexButton {
+                            objectName: "tripAddRepairsBtn"
                             text: Number(backend.repairSummary.dueCount || 0) > 0
                                   ? qsTr("+ REPAIRS (%1)").arg(backend.repairSummary.dueCount)
                                   : qsTr("+ REPAIRS")

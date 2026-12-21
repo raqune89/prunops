@@ -15,6 +15,8 @@ public:
     explicit PlanStore(const QString &dataDir = {}, const QString &envImportPath = {});
 
     QString dataDir() const { return m_dataDir; }
+    void setReadOnly(bool ro) { m_readOnly = ro; }
+    bool isReadOnly() const { return m_readOnly; }
 
     AppSettings loadSettings() const;
     bool saveSettings(const AppSettings &settings) const;
@@ -45,6 +47,7 @@ public:
 private:
     QString m_dataDir;
     QString m_envImportPath;
+    bool m_readOnly = false;
 };
 
 } // namespace prun

@@ -26,7 +26,7 @@ In Prosperous Universe, making money comes down to four questions:
 1. Go to the **[Releases](https://github.com/raqune89/prunops/releases)** page and download **`prunops-windows-x64.zip`**.
 2. Right-click the `.zip` → **Extract All...** to any folder (e.g. `C:\Apps\prunops\`).
 3. Open the extracted folder and double-click **`prunops.exe`**.
-   - *Note:* Because this is an unsigned open-source hobby build, Windows SmartScreen may show a warning on first launch—click **More info → Run anyway**. Every release `.zip` is built directly from this repository by GitHub Actions (never uploaded manually), or you can build from source below.
+   - *Note:* Because this is an unsigned open-source hobby build, Windows SmartScreen may show a warning on first launch—click **More info → Run anyway**. Every release `.zip` is built directly from this repository by GitHub Actions with a published `SHA256SUMS.txt` checksum and GitHub Build Provenance attestation (never uploaded manually), or you can build from source below.
 
 #### Windows (Build from Source via MSYS2)
 1. Install **[MSYS2](https://www.msys2.org/)** and open the **MSYS2 UCRT64** terminal.
@@ -64,24 +64,31 @@ Run `prunops` from your terminal or launch **PrUn Ops** from your app launcher.
 
 ---
 
-## First-Time Setup: Connecting FIO (5 Minutes)
+## First-Time Setup: Optional Walkthrough & Connecting FIO (5 Minutes)
 
-**PrUn Ops** uses the community **[FIO](https://fio.fnar.net/)** API (**100% read-only**). It never asks for your Prosperous Universe password, never executes in-game actions, makes zero telemetry calls, and only talks to `rest.fnar.net`.
+**PrUn Ops** starts completely blank on a fresh install—zero pre-loaded company data, goals, or plans—and uses the community **[FIO](https://fio.fnar.net/)** API (**100% read-only**). It never asks for your Prosperous Universe password, never executes in-game actions, makes zero telemetry calls, and only talks to `rest.fnar.net`.
+
+- **Optional Two-Phase Interactive Tutorial (`TOUR`):** On first launch (or anytime via the **`TOUR`** button in the top bar), you can take a guided walkthrough powered by an in-memory **Demo Mode** company (*Demo Logistics Corp* — nothing is written to disk):
+  1. **Phase 1 — Quick Screen Overview:** Non-interactive tour of all 6 tabs explaining what each screen is for.
+  2. **Phase 2 — Guided Simulated Scenario:** Hands-on APEX-style spotlight mission walking you through repairs, burn restocks, surplus packing, round-trip shopping verdicts, expansion planning, auto-assessed goals, planet scouting, and CX market browsing.
+
+To connect your own Prosperous Universe account:
 
 1. **Enable FIO in APEX** (if you haven't already):
    - Install the **FIO** browser extension (or **Refined PrUn** with FIO enabled) and log into Prosperous Universe so FIO captures your company state.
    - Log into the FIO web portal → **API Keys** → create a new key with **Allow Writes unchecked** (read-only).
 2. **Enter your credentials in PrUn Ops:**
-   - Launch `prunops` and click **`SET`** in the top-right bar (or press **`,`**).
+   - Click **`CONNECT FIO NOW`** in the welcome prompt (or **`SET`** in the top-right bar / press **`,`**).
    - Enter your **FIO Username** and **FIO Read-Only API Key**.
    - Select your **Exchange** (`AI1`, `CI1`, `NC1`, `IC1`, `CI2`, or `NC2`), **Ship Hold Cap** (default `500t / 500m³` for starter ships), and **Round-Trip Fuel** (`SF` / `FF` for your home planet ↔ CX route).
-   - Click **`SAVE`**.
-3. **Pull your live empire:**
-   - Click **`SYNC`** (or press **`R`**) to download live balances, storage inventories, burn rates, ships, production queues, building/ship condition, and live CX prices.
-   - Switch to **`02. PLAN`** (press **`2`**) and click **`SYNC BASES`** to automatically import your real bases, buildings, and live recipes.
-   - *(Optional)* Switch to **`04. FINDER`** (press **`4`**) and click **`DOWNLOAD GALAXY INDEX`** once (~2 MB cached locally) to search all 4,576 planets offline.
+   - Click **`CONNECT & SYNC LIVE`** (or **`SAVE`** → **`SYNC`**).
+3. **Automatic live base import:**
+   - Your first live sync automatically detects your exchange, downloads balances, storage inventories, burn rates, ships, production queues, building/ship condition, and live CX prices, and imports all your active bases & live recipes into **`02. PLAN`**!
+   - *(Optional)* Switch to **`04. FINDER`** (press **`4`**) and click **`SYNC 4,576 PLANETS`** once (~2 MB cached locally) to search all 4,576 planets offline.
 
-> **Tip:** Click the **`CX`** and **`SELL`** dropdowns in the top bar anytime to switch exchanges or pricing modes (`Bid` = instant sell to buy orders, `Ask` = sell orders, `Avg`, or `Mid`).
+> **Tips:**
+> - Click the **`CX`** and **`SELL`** dropdowns in the top bar anytime to switch exchanges or pricing modes (`Bid` = instant sell to buy orders, `Ask` = sell orders, `Avg`, or `Mid`).
+> - Whenever an unfocused tab updates in the background (e.g. adding restock items to `06. TRIP` from `01. OPS`), that tab subtly pulses amber until you switch to it.
 
 ---
 

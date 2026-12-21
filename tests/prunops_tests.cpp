@@ -187,17 +187,27 @@ private slots:
         QTemporaryDir dir;
         Backend backend(dir.path(), dir.path() + "/.env", false);
 
-        // Default plans loaded: Harmonia - Current (137 Area) and Wave 1 (207 Area)
-        QCOMPARE(backend.plansList().size(), 2);
+        // Clean install starts with 0 plans
+        QCOMPARE(backend.plansList().size(), 0);
+
+        // Create a Harmonia plan (CM 25 + HB1x2 20 + FRMx2 60 + FPx1 12 + RIGx2 20 = 137 Area)
+        backend.createPlan("Harmonia - Current", "ZV-896b");
+        backend.setPlanBuildingCount("HB1", 2);
+        backend.setPlanBuildingCount("FRM", 2);
+        backend.setPlanBuildingCount("FP", 1);
+        backend.setPlanBuildingCount("RIG", 2);
+        QCOMPARE(backend.plansList().size(), 1);
         QCOMPARE(backend.activeSimulation().value("areaUsed").toInt(), 137);
         QVERIFY(backend.activeSimulation().value("dailyNetProfit").toDouble() > 5000.0);
 
-        // Switch to Wave 1 and verify +70 Area and higher profit
-        backend.setSelectedPlanIndex(1);
+        // Clone to Wave 1 (+1 HB1, +2 FRM -> 207 Area) and verify higher profit
+        backend.cloneSelectedPlan();
+        backend.adjustPlanBuildingCount("HB1", 1);
+        backend.adjustPlanBuildingCount("FRM", 2);
         QCOMPARE(backend.activeSimulation().value("areaUsed").toInt(), 207);
         QVERIFY(backend.activeSimulation().value("dailyNetProfit").toDouble() > 10000.0);
 
-        // Adjust building count and verify persistence across reload
+        // Adjust building count, rename, and verify persistence across reload
         backend.adjustPlanBuildingCount("FRM", 1);
         backend.renameSelectedPlan("Harmonia - Wave 2");
         backend.setShipAlias("AVI-07SJN", "Hauler Alpha");
@@ -208,6 +218,63 @@ private slots:
         reloaded.setSelectedPlanIndex(1);
         QCOMPARE(reloaded.activeSimulation().value("areaUsed").toInt(), 237);
         QCOMPARE(reloaded.activePlan().value("name").toString(), QString("Harmonia - Wave 2"));
+    }
+
+    void cleanInstallAndDemoModeIsolation() {
+        QTemporaryDir dir;
+        Backend backend(dir.path(), {}, false);
+
+        // Brand-new clean install has ZERO prior user data
+        QCOMPARE(backend.plansList().size(), 0);
+        QCOMPARE(backend.goalsList().size(), 0);
+        QCOMPARE(backend.metricsList().size(), 0);
+        QCOMPARE(backend.haulItems().size(), 0);
+        QCOMPARE(backend.shoppingItems().size(), 0);
+        QVERIFY(backend.settingsMap().value("companyCode").toString().isEmpty());
+        QVERIFY(backend.settingsMap().value("homePlanet").toString().isEmpty());
+        QVERIFY(backend.needsOnboarding());
+        QVERIFY(!backend.demoMode());
+
+        // Start in-memory Demo Mode -> rich mock company across all 6 screens
+        backend.startDemoMode();
+        QVERIFY(backend.demoMode());
+        QCOMPARE(backend.plansList().size(), 2);
+        QVERIFY(backend.goalsList().size() >= 3);
+        QVERIFY(backend.completedGoalsList().size() >= 1);
+        QVERIFY(backend.metricsList().size() >= 3);
+        QCOMPARE(backend.haulItems().size(), 0);
+        QVERIFY(backend.shoppingItems().size() > 0);
+        QVERIFY(backend.repairSummary().value("dueCount").toInt() >= 1);
+        QVERIFY(backend.recipeLeaderboard().size() >= 15);
+        QVERIFY(backend.marketList().size() >= 25);
+
+        // Mutating demo data must NOT write any files to disk
+        backend.adjustPlanBuildingCount("FRM", 2);
+        backend.addGoal("Phase 9", "Temp Demo Goal", "Milestone", 1, 0, false, "");
+        backend.packSurplusIntoHaul();
+        QVERIFY(backend.haulItems().size() > 0);
+        backend.fitShoppingToBudgetAndHold();
+        backend.logTodaySnapshot("Demo note");
+        QVERIFY(!QFileInfo::exists(dir.filePath("plans.json")));
+        QVERIFY(!QFileInfo::exists(dir.filePath("goals.json")));
+        QVERIFY(!QFileInfo::exists(dir.filePath("metrics.json")));
+        QVERIFY(!QFileInfo::exists(dir.filePath("haul.json")));
+        QVERIFY(!QFileInfo::exists(dir.filePath("shopping.json")));
+
+        // Exiting Demo Mode restores clean blank workspace
+        backend.exitDemoMode();
+        QVERIFY(!backend.demoMode());
+        QCOMPARE(backend.plansList().size(), 0);
+        QCOMPARE(backend.goalsList().size(), 0);
+        QCOMPARE(backend.metricsList().size(), 0);
+        QCOMPARE(backend.haulItems().size(), 0);
+        QCOMPARE(backend.shoppingItems().size(), 0);
+
+        // Marking onboarding seen persists across reload
+        backend.markOnboardingSeen();
+        QVERIFY(!backend.needsOnboarding());
+        Backend reloaded(dir.path(), {}, false);
+        QVERIFY(!reloaded.needsOnboarding());
     }
 
     void planStoreImportsDotEnvReadOnly() {
@@ -229,6 +296,10 @@ private slots:
 
         QTemporaryDir dir;
         Backend backend(dir.path(), dir.path() + "/.env", false);
+        backend.createPlan("Harmonia", "ZV-896b");
+        backend.setPlanMeta("Harmonia", "ZV-896b", 500, true, "AUTO", 0.0, "");
+        backend.setPlanBuildingCount("HB1", 2);
+        backend.setPlanBuildingCount("FRM", 2);
         // Goals are NEVER auto-generated until requested by the user
         QCOMPARE(backend.goalsList().size(), 0);
 
@@ -450,7 +521,9 @@ private slots:
         ])"));
 
         Backend backend(dir.path(), dir.path() + "/.env", false);
-        // Active plan (Harmonia - Current) starts with activeInEmpire=true -> auto-sync enabled on migration
+        backend.createPlan("Harmonia", "ZV-896b");
+        backend.setPlanBuildingCount("FP", 1);
+        backend.setPlanBuildingCount("RIG", 2);
         backend.setPlanSyncLiveRecipes(true);
         const auto recs = backend.activePlanRecipes();
         QCOMPARE(recs.size(), 3); // FP DW + FP RAT + RIG H2O

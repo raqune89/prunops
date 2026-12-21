@@ -182,6 +182,7 @@ Item {
 
             // Goals & Expansion Roadmap Tile (with Active / Completed sub-tabs + AUTO-ASSESS)
             Rectangle {
+                objectName: "empireGoalsTile"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 color: theme.surface
@@ -255,6 +256,7 @@ Item {
                             Item { Layout.fillWidth: true }
 
                             ApexButton {
+                                objectName: "empireAutoAssessBtn"
                                 primary: true
                                 text: qsTr("AUTO-ASSESS (≤10)")
                                 onClicked: {
@@ -324,7 +326,7 @@ Item {
                                     SortHeader { Layout.preferredWidth: 102; text: qsTr("Progress"); sortKey: "pct"; currentKey: root.goalSortKey; ascending: root.goalSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.goalSortKey = k; root.goalSortAsc = a } }
                                     Label { Layout.preferredWidth: 44; text: qsTr("ETA"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                     SortHeader { Layout.preferredWidth: 72; text: qsTr("Status"); sortKey: "status"; currentKey: root.goalSortKey; ascending: root.goalSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignHCenter; onToggled: function(k, a) { root.goalSortKey = k; root.goalSortAsc = a } }
-                                    Label { Layout.preferredWidth: 124; text: qsTr("Actions"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                    Label { Layout.preferredWidth: 104; text: qsTr("Actions"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
                                 }
                                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
 
@@ -381,21 +383,14 @@ Item {
 
                                             RowLayout {
                                                 Layout.fillWidth: false
-                                                Layout.preferredWidth: 124; Layout.minimumWidth: 124; Layout.maximumWidth: 124
-                                                spacing: 2
+                                                Layout.preferredWidth: 104; Layout.minimumWidth: 104; Layout.maximumWidth: 104
+                                                spacing: 3
                                                 ApexButton {
                                                     Layout.preferredWidth: 44
                                                     primary: Boolean(modelData.readyToAck)
                                                     text: qsTr("✓ ACK")
                                                     onClicked: backend.acknowledgeGoal(modelData.index)
                                                 }
-                                                ApexButton {
-                                                    compact: true
-                                                    visible: !modelData.autoLink
-                                                    text: "+"
-                                                    onClicked: backend.adjustGoalCurrent(modelData.index, 1)
-                                                }
-                                                Item { Layout.fillWidth: true; visible: Boolean(modelData.autoLink) }
                                                 ApexButton { Layout.preferredWidth: 34; text: qsTr("EDIT"); onClicked: root.requestEditGoal(modelData) }
                                                 ApexButton { compact: true; danger: true; text: "×"; onClicked: backend.deleteGoal(modelData.index) }
                                             }
@@ -497,7 +492,7 @@ Item {
                     ApexInput {
                         id: logNoteField
                         Layout.fillWidth: true
-                        placeholderText: qsTr("Snapshot note (optional, e.g. Built Wave 1 on Harmonia)...")
+                        placeholderText: qsTr("Snapshot note (optional, e.g. Built Wave 1 expansion)...")
                         onAccepted: logSnapBtn.clicked()
                     }
                     ApexButton {

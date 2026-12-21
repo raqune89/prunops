@@ -18,10 +18,6 @@ QString defaultDataDirectory() {
     return base.isEmpty() ? (QDir::homePath() + QStringLiteral("/.local/share/prunops")) : base;
 }
 
-QString defaultDotEnvPath() {
-    return QDir::homePath() + QStringLiteral("/Work/Games/PU/.env");
-}
-
 QJsonDocument readJsonFile(const QString &path, bool *ok = nullptr) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
@@ -38,7 +34,7 @@ QJsonDocument readJsonFile(const QString &path, bool *ok = nullptr) {
 
 PlanStore::PlanStore(const QString &dataDir, const QString &envImportPath)
     : m_dataDir(dataDir.isEmpty() ? defaultDataDirectory() : dataDir)
-    , m_envImportPath(envImportPath.isEmpty() ? defaultDotEnvPath() : envImportPath) {
+    , m_envImportPath(envImportPath) {
     QDir().mkpath(m_dataDir);
 }
 
@@ -94,6 +90,9 @@ AppSettings PlanStore::loadSettings() const {
         s.shipVolumeCap = o.value(QStringLiteral("shipVolumeCap")).toDouble(s.shipVolumeCap);
         s.roundTripSf = o.value(QStringLiteral("roundTripSf")).toDouble(s.roundTripSf);
         s.roundTripFf = o.value(QStringLiteral("roundTripFf")).toDouble(s.roundTripFf);
+        s.onboardingSeen = o.contains(QStringLiteral("onboardingSeen"))
+                               ? o.value(QStringLiteral("onboardingSeen")).toBool(false)
+                               : !s.fioUsername.isEmpty();
         const QJsonObject aliases = o.value(QStringLiteral("shipAliases")).toObject();
         for (auto it = aliases.begin(); it != aliases.end(); ++it) {
             const QString val = it.value().toString().trimmed();
@@ -103,20 +102,24 @@ AppSettings PlanStore::loadSettings() const {
         return s;
     }
 
-    // First run: import credentials read-only from Games/PU/.env if present.
-    const auto env = parseDotEnv(m_envImportPath);
-    if (!env.isEmpty()) {
-        s.fioUsername = env.value(QStringLiteral("FIO_USERNAME"));
-        s.fioApiKey = env.value(QStringLiteral("FIO_API_KEY"));
-        s.companyCode = env.value(QStringLiteral("COMPANY_CODE"), s.companyCode);
-        s.homePlanet = env.value(QStringLiteral("HOME_PLANET"), s.homePlanet);
-        s.exchange = env.value(QStringLiteral("EXCHANGE"), s.exchange);
-        saveSettings(s);
+    // Optional explicit .env import (used in tests or when caller explicitly supplies a path).
+    if (!m_envImportPath.isEmpty()) {
+        const auto env = parseDotEnv(m_envImportPath);
+        if (!env.isEmpty()) {
+            s.fioUsername = env.value(QStringLiteral("FIO_USERNAME"));
+            s.fioApiKey = env.value(QStringLiteral("FIO_API_KEY"));
+            s.companyCode = env.value(QStringLiteral("COMPANY_CODE"), s.companyCode);
+            s.homePlanet = env.value(QStringLiteral("HOME_PLANET"), s.homePlanet);
+            s.exchange = env.value(QStringLiteral("EXCHANGE"), s.exchange);
+            saveSettings(s);
+        }
     }
     return s;
 }
 
 bool PlanStore::saveSettings(const AppSettings &s) const {
+    if (m_readOnly)
+        return true;
     QJsonObject o;
     o[QStringLiteral("fioUsername")] = s.fioUsername;
     o[QStringLiteral("fioApiKey")] = s.fioApiKey;
@@ -129,6 +132,7 @@ bool PlanStore::saveSettings(const AppSettings &s) const {
     o[QStringLiteral("shipVolumeCap")] = s.shipVolumeCap;
     o[QStringLiteral("roundTripSf")] = s.roundTripSf;
     o[QStringLiteral("roundTripFf")] = s.roundTripFf;
+    o[QStringLiteral("onboardingSeen")] = s.onboardingSeen;
     if (!s.shipAliases.isEmpty()) {
         QJsonObject aliases;
         for (auto it = s.shipAliases.cbegin(); it != s.shipAliases.cend(); ++it) {
@@ -141,50 +145,17 @@ bool PlanStore::saveSettings(const AppSettings &s) const {
 }
 
 QVector<BasePlan> PlanStore::defaultPlans() {
-    BasePlan current;
-    current.id = QStringLiteral("harmonia-current");
-    current.name = QStringLiteral("Harmonia - Current");
-    current.planetId = QStringLiteral("ZV-896b");
-    current.activeInEmpire = true;
-    current.areaLimit = 500;
-    current.cogcProgram = QStringLiteral("AUTO");
-    current.buildings = {
-        {QStringLiteral("HB1"), 2},
-        {QStringLiteral("FRM"), 2},
-        {QStringLiteral("FP"), 1},
-        {QStringLiteral("RIG"), 2}
-    };
-    current.recipes = {
-        {QStringLiteral("FRM"), QStringLiteral("FRM:4xH2O=>4xGRN"), 1.0},
-        {QStringLiteral("FRM"), QStringLiteral("FRM:3xH2O=>4xVEG"), 1.0},
-        {QStringLiteral("FP"),  QStringLiteral("FP:1xBEA-1xGRN-1xVEG=>10xRAT"), 0.5},
-        {QStringLiteral("FP"),  QStringLiteral("FP:10xH2O-1xPG=>10xDW"), 0.5},
-        {QStringLiteral("RIG"), QStringLiteral("RIG:H2O"), 1.0}
-    };
-    current.notes = QStringLiteral("Starter Harmonia base (137/500 Area, 100% Pioneer sat).");
-
-    BasePlan wave1 = current;
-    wave1.id = QStringLiteral("harmonia-wave1");
-    wave1.name = QStringLiteral("Harmonia - Wave 1");
-    wave1.activeInEmpire = false;
-    wave1.buildings[QStringLiteral("HB1")] = 3;
-    wave1.buildings[QStringLiteral("FRM")] = 4;
-    wave1.notes = QStringLiteral("Wave 1 expansion (+1 HB1, +2 FRM -> 207/500 Area).");
-
-    return {current, wave1};
+    // Clean-slate install: users import live bases from FIO, create custom plans,
+    // or explore the optional in-memory Demo Mode walkthrough.
+    return {};
 }
 
 QVector<BasePlan> PlanStore::loadPlans() const {
     const QString path = m_dataDir + QStringLiteral("/plans.json");
     bool ok = false;
     const QJsonDocument doc = readJsonFile(path, &ok);
-    if (!ok || !doc.isArray()) {
-        // Seed starter example plans only on first run; syncNow() will auto-import
-        // the user's real live bases from FIO once connected.
-        const auto seeded = defaultPlans();
-        savePlans(seeded);
-        return seeded;
-    }
+    if (!ok || !doc.isArray())
+        return {};
 
     QVector<BasePlan> out;
     for (const QJsonValue &v : doc.array()) {
@@ -192,7 +163,7 @@ QVector<BasePlan> PlanStore::loadPlans() const {
         BasePlan p;
         p.id = o.value(QStringLiteral("id")).toString();
         p.name = o.value(QStringLiteral("name")).toString();
-        p.planetId = o.value(QStringLiteral("planetId")).toString(QStringLiteral("ZV-896b"));
+        p.planetId = o.value(QStringLiteral("planetId")).toString();
         p.activeInEmpire = o.value(QStringLiteral("activeInEmpire")).toBool(true);
         p.syncLiveRecipes = o.contains(QStringLiteral("syncLiveRecipes"))
                                 ? o.value(QStringLiteral("syncLiveRecipes")).toBool(false)
@@ -233,10 +204,12 @@ QVector<BasePlan> PlanStore::loadPlans() const {
         if (!p.id.isEmpty())
             out.push_back(p);
     }
-    return out.isEmpty() ? defaultPlans() : out;
+    return out;
 }
 
 bool PlanStore::savePlans(const QVector<BasePlan> &plans) const {
+    if (m_readOnly)
+        return true;
     QJsonArray arr;
     for (const auto &p : plans) {
         QJsonObject o;
@@ -315,6 +288,8 @@ QVector<GoalItem> PlanStore::loadGoals() const {
 }
 
 bool PlanStore::saveGoals(const QVector<GoalItem> &goals) const {
+    if (m_readOnly)
+        return true;
     QJsonArray arr;
     for (const auto &g : goals) {
         arr.append(QJsonObject{
@@ -343,11 +318,8 @@ QVector<DailyMetric> PlanStore::loadMetrics() const {
     const QString path = m_dataDir + QStringLiteral("/metrics.json");
     bool ok = false;
     const QJsonDocument doc = readJsonFile(path, &ok);
-    if (!ok || !doc.isArray()) {
-        const auto seeded = defaultMetrics();
-        saveMetrics(seeded);
-        return seeded;
-    }
+    if (!ok || !doc.isArray())
+        return {};
     QVector<DailyMetric> out;
     for (const QJsonValue &v : doc.array()) {
         const QJsonObject o = v.toObject();
@@ -368,6 +340,8 @@ QVector<DailyMetric> PlanStore::loadMetrics() const {
 }
 
 bool PlanStore::saveMetrics(const QVector<DailyMetric> &metrics) const {
+    if (m_readOnly)
+        return true;
     QJsonArray arr;
     for (const auto &m : metrics) {
         arr.append(QJsonObject{
@@ -386,23 +360,15 @@ bool PlanStore::saveMetrics(const QVector<DailyMetric> &metrics) const {
 }
 
 QVector<HaulItem> PlanStore::defaultHaul() {
-    return {
-        {QStringLiteral("RAT"), 200},
-        {QStringLiteral("VEG"), 100},
-        {QStringLiteral("GRN"), 100},
-        {QStringLiteral("DW"), 100}
-    };
+    return {};
 }
 
 QVector<HaulItem> PlanStore::loadHaul() const {
     const QString path = m_dataDir + QStringLiteral("/haul.json");
     bool ok = false;
     const QJsonDocument doc = readJsonFile(path, &ok);
-    if (!ok || !doc.isArray()) {
-        const auto seeded = defaultHaul();
-        saveHaul(seeded);
-        return seeded;
-    }
+    if (!ok || !doc.isArray())
+        return {};
     QVector<HaulItem> out;
     for (const QJsonValue &v : doc.array()) {
         const QJsonObject o = v.toObject();
@@ -416,6 +382,8 @@ QVector<HaulItem> PlanStore::loadHaul() const {
 }
 
 bool PlanStore::saveHaul(const QVector<HaulItem> &haul) const {
+    if (m_readOnly)
+        return true;
     QJsonArray arr;
     for (const auto &h : haul) {
         arr.append(QJsonObject{
@@ -447,6 +415,8 @@ QVector<ShoppingItem> PlanStore::loadShopping() const {
 }
 
 bool PlanStore::saveShopping(const QVector<ShoppingItem> &items) const {
+    if (m_readOnly)
+        return true;
     QJsonArray arr;
     for (const auto &s : items) {
         if (s.ticker.isEmpty() || s.qty <= 0.0)
