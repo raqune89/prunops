@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.1.4] - 2026-12-22
+
+### Added
+- **Active & Fulfilled In-Game Contracts in `03. EMPIRE` (`CONTR` / `CONTD`):**
+  - Syncs live in-game contracts via FIO `GET /contract/allcontracts/{UserName}` (`cache/company_contracts.json`).
+  - Active contracts (`CLOSED`, `PARTIALLY_FULFILLED`, `OPEN`) are pinned at the top of the **`Active`** goals tab with a distinct cyan left accent stripe, **`CONTR`** badge, full 7-char contract ID, due countdown, and condition progress bar.
+  - Fulfilled contracts (`FULFILLED`) automatically move into the **`Completed`** tab while `CANCELLED` / `TERMINATED` / `BREACHED` contracts stay hidden.
+- **Authentic In-Game `CONTD` Inspector Buffer & Cross-Page Deep-Links:**
+  - Clicking any contract row (or **`CONTD ↗`**) opens a floating **`CONTD`** buffer displaying conditions in real Prosperous Universe phrasing (`Explore <planet>`, `Pick up N × MAT (X/N picked up)`, `Deliver`, `Provide/Pick up/Deliver shipment`, `Receive/Pay`, `Fulfill a faction contract`), ordered by `ConditionIndex` with **`Requires #N`** dependency pills and deadlines/durations.
+  - Clickable cross-page jump pills inside **`CONTD`**, **`MAT`**, and **`PLI`** buffers: click a planet/address pill to jump directly to **`04. FINDER`** with that planet selected, click a material pill to jump straight to **`05. MARKET`** filtered to that commodity, or click action conditions to jump to **`01. OPS`** / **`02. PLAN`** / **`05. MARKET`**.
+- **Universal Custom & Stepper Shopping Controls (`QtyStepper.qml`, `ShoppingQtyPopup.qml`):**
+  - Everywhere you can add an item to the **`06. TRIP`** shopping list (`+` in `01. OPS` `XIT BURN`, `+ SHOP` in `02. PLAN` / `05. MARKET` / `CONTD`, `+14d` in `03. EMPIRE` `EMP IO`, `MAT` Inspector, and `06. TRIP`), you can now enter any custom amount or step with **`-100`**, **`-10`**, **`-1`**, **`+1`**, **`+10`**, and **`+100`** with live CX Ask cost, hold weight/volume, and current `In 06. TRIP` total preview.
+  - Every row in **`06. TRIP`** Return Shopping List now supports inline **`-100 / -10 / -1`**, direct editable custom Qty input, and **`+1 / +10 / +100`**.
+
+### Changed & Fixed
+- **Preserved Completed Goals During `AUTO-ASSESS (≤10)`:** Green completed goals (`100% · Ready ✓`) are never automatically removed when running `AUTO-ASSESS (≤10)` — they remain visible until you explicitly click **`✓ ACK`** or **`×`** (only in-game contracts auto-archive to `Completed` once fulfilled in PrUn).
+- **Focused `06. TRIP`-Only Tab Pulse:** Removed unfocused tab flashing from `02. PLAN` and `03. EMPIRE`; **`06. TRIP`** now pulses amber strictly when items are added to, removed from, or changed in quantity in **Outbound Haul** or **Return Shopping** while unfocused (never on sync, startup, or market price updates).
+
+---
+
 ## [0.1.3] - 2026-12-22
 
 ### Added

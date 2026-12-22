@@ -91,7 +91,7 @@ To connect your own Prosperous Universe account:
 
 > **Tips:**
 > - Click the **`CX`** and **`SELL`** dropdowns in the top bar anytime to switch exchanges or pricing modes (`Bid` = instant sell to buy orders, `Ask` = sell orders, `Avg`, or `Mid`).
-> - Whenever an unfocused tab updates in the background (e.g. adding restock items to `06. TRIP` from `01. OPS`), that tab subtly pulses amber until you switch to it.
+> - Whenever items are added to, removed from, or updated in **`06. TRIP`** while you are on another tab (e.g. adding restock items from `01. OPS` or `05. MARKET`), the **`06. TRIP`** tab subtly pulses amber until you switch to it.
 
 ---
 
@@ -116,7 +116,7 @@ Your daily cockpit—everything happening across your live bases and fleet right
   - Combines your live **workforce burn** (`WF`) and **live production line inputs** (`PROD`) parsed directly from your real in-game FIO queues.
   - **`Queued`:** In Prosperous Universe, *running* orders deduct inputs immediately, while *queued* orders leave inputs sitting in your Base Store until they start. This column tells you how much of your stock is already spoken for by queued orders—turning red (**`SHORT Q!`**) if stock drops below what your queue needs.
   - **`Safe Sell`:** How many units you can **safely ship out and sell right now** without starving your workers or stalling your queues. Locally-produced goods hold back a safety reserve (`7d` local workforce consumables + `max(Queued, 1d)` local production inputs); imported or net-deficit items always stay at `0`.
-  - **`14d Buy` / `Buy Cost` + `+` button:** Flags net-imported materials running below a 14-day buffer. Click **`+`** on any row to drop that exact quantity straight into your **`06. TRIP`** shopping list.
+  - **`14d Buy` / `Buy Cost` + `+` button:** Flags net-imported materials running below a 14-day buffer. Click **`+`** on any row to open the shopping quantity picker (enter a custom amount or adjust with **`-100 / -10 / -1 / +1 / +10 / +100`**) and send it straight to **`06. TRIP`**.
 - **`FLEET` (`FLT`):**
   - Live `SF` (STL) and `FF` (FTL) fuel gauges, jump count, flight ETA, and base fuel reserve.
   - Automatically displays any custom ship names you set in APEX (`FLT`), or click **`EDIT`** to set a local nickname directly in PrUn Ops.
@@ -164,7 +164,8 @@ Zooms out across **all** plans marked *Include in Empire Rollup*:
 
 - **`EMPIRE MATERIAL BALANCE` (`EMP IO`):** Combined net daily exports and imports across your entire empire. Click **`+14d`** on any `IMPORT` row to send a 14-day supply straight to **`06. TRIP`**.
 - **`GOALS & EXPANSION ROADMAP` (`GOALS`):**
-  - Click **`AUTO-ASSESS (≤10)`** whenever you want PrUn Ops to analyze your live FIO state and generate up to 10 prioritized goals (fuel reserves, consumable buffers, idle queues, best-ROI next building, War Chest targets, Base #2 milestones).
+  - **Active & Fulfilled In-Game Contracts (`CONTR`):** Live active contracts from FIO (`CLOSED` / `PARTIALLY_FULFILLED` / `OPEN`) are pinned at the top of **`Active`** with a cyan accent stripe, **`CONTR`** badge, due countdown, and condition progress bar. Once fulfilled in-game, contracts automatically move to the **`Completed`** tab. Click any contract row (or **`CONTD ↗`**) to inspect real in-game PrUn conditions and click planet/material pills to jump directly to **`04. FINDER`** or **`05. MARKET`**.
+  - Click **`AUTO-ASSESS (≤10)`** whenever you want PrUn Ops to analyze your live FIO state and generate up to 10 prioritized goals (fuel reserves, consumable buffers, idle queues, best-ROI next building, War Chest targets, Base #2 milestones). Completed green goals (`Ready ✓`) are **never** removed by `AUTO-ASSESS` — they remain until you explicitly click **`✓ ACK`** or **`×`**.
   - Click **`SUGGEST`** to review individual advisor recommendations before adding them, or add custom goals manually.
   - **Universal Live Updates:** Every advisor-generated goal updates automatically every time you press **`R`** — numeric metrics (`AIC`, `AIC/d`, `Area`, `Bases`, fuel reserves, burn buffers, housing, queues) display live fractional progress bars and refreshed telemetry labels, and operational milestones (including Experts, Repairs, Luxuries, Settler Tier, and Corp/PRO) automatically flip to green **`100% · Ready ✓`** as soon as resolved in-game.
   - **Click Any Goal Row:** Opens a floating **`GOAL`** Inspector Buffer showing the full untruncated title, complete rationale notes, live telemetry breakdown, and quick **`✓ ACK`** / **`EDIT`** / **`DELETE`** buttons.
@@ -201,7 +202,7 @@ Helps you decide **what is actually profitable to manufacture** on your exchange
   - **`Net/d`** already deducts input costs, workforce consumables, and 180-day building repair amortization.
   - Filter by item/recipe search, **`Bld`** (type-to-search e.g. `FRM`, `FP`, `BMP`), workforce **`Tier`** (`PIO`, `SET`, `TECH`, `ENG`, `SCI`), **`Liquid Only`** (hides illiquid items with inflated fake prices and zero buyers), and custom **`Eff%`** (e.g. `121` to test a `+25%` CoGC planet!).
 - **`CX Market Browser`:**
-  - Search all **370 materials** for live `Ask`, `Bid`, `Avg`, bid/ask `Spread %`, `Supply`, and `Demand`, with a **`+10`** button on every row to add materials straight to **`06. TRIP`**.
+  - Search all **370 materials** for live `Ask`, `Bid`, `Avg`, bid/ask `Spread %`, `Supply`, and `Demand`, with a **`+ SHOP`** button on every row to pick a custom or **`-100 / -10 / -1 / +1 / +10 / +100`** amount straight into **`06. TRIP`**.
 
 ---
 
@@ -221,7 +222,7 @@ Every flight to the CX burns real fuel (`SF` + `FF`). **`06. TRIP`** evaluates y
   - **`RETURN HEADROOM`:** Shows exactly how much extra budget (`AIC`), weight (`t`), and volume (`m³`) you still have left on the return leg.
 - **Left (`HAUL OUT`):** Click **`PACK SURPLUS`** to load all safe-to-sell base stock, or add/adjust items with `-10 / - / + / +10`.
 - **Right (`SHOP IN`):**
-  - Build your shopping list with one-click buttons: **`+ BURN RESTOCK`**, **`+ PLAN BUILD`**, **`+ BASE FUEL`**, **`+ REPAIRS`**, manual autocomplete search, or `+ SHOP` buttons from any other tab.
+  - Build your shopping list with one-click buttons (**`+ BURN RESTOCK`**, **`+ PLAN BUILD`**, **`+ BASE FUEL`**, **`+ REPAIRS`**), the manual add bar, or **`+` / `+ SHOP` / `+14d`** buttons anywhere in the app — every shopping input supports typing a custom amount or stepping by **`-100 / -10 / -1 / +1 / +10 / +100`** (both in the add popup and inline on every shopping list row).
   - Each row's **`Fit`** column shows live **`OK`**, **`OVER CASH (max N)`**, or **`OVER HOLD (max N)`** in priority order (**`FUEL → BURN → REPAIR → BUILD / MANUAL`**).
   - Click **`FIT BUDGET & HOLD`** to automatically scale your shopping list down to the exact maximum you can afford and fit in your ship!
 
@@ -233,11 +234,12 @@ Just like real **APEX** in Prosperous Universe, almost every item and asset acro
 
 ![Floating APEX Inspector Buffer — MAT COF](docs/screenshots/07_inspector.png)
 
+- **`CONTD`** *(click any cyan `CONTR` row in `03. EMPIRE` Active or Completed)*: Authentic in-game PrUn contract conditions (`Explore <planet>`, `Pick up N × MAT`, `Deliver`, `Provide/Deliver shipment`, `Receive/Pay`, `Fulfill a faction contract`) with `Requires #N` dependency tags and clickable pills that jump straight to **`04. FINDER`** (selected on that planet), **`05. MARKET`** (filtered to that material), **`01. OPS`**, or **`02. PLAN`**, plus `+ SHOP` on player delivery/provision obligations.
 - **`GOAL`** *(click any Active or Completed goal row on `03. EMPIRE`)*: Full untruncated title, full notes/rationale, live progress bar, ETA, live telemetry context, and quick **`✓ ACK & ARCHIVE`** / **`EDIT GOAL`** / **`DELETE`** controls.
-- **`MAT`** *(click any square material chip anywhere in the app)*: Weight/volume, live CX Order Book (`Ask`/`Bid`/`Avg`/`Spread`/`Supply`/`Demand`/`Traded`), live Base Burn & Safe-Sell (`+ ADD 14d TO TRIP`), Holdings across bases/warehouses/ships, Produced By & Used In recipes (with clickable chips!), and quick **`+ BUY IN 06. TRIP`** / **`+ SELL IN HAUL OUT`** actions.
+- **`MAT`** *(click any square material chip anywhere in the app)*: Weight/volume, live CX Order Book (`Ask`/`Bid`/`Avg`/`Spread`/`Supply`/`Demand`/`Traded`), live Base Burn & Safe-Sell (`+ ADD 14d TO TRIP`), Holdings across bases/warehouses/ships, Produced By & Used In recipes (with clickable chips!), **`05. MARKET ↗`** jump, and quick **`-100/-10/-1/+1/+10/+100`** **`+ BUY IN 06. TRIP`** / **`− REMOVE FROM TRIP`** / **`+ SELL IN HAUL OUT`** actions.
 - **`BLD`** *(click any square building chip or building repair row)*: Plot area, industry expertise, workforce, Base CapEx, 180d Repair/day, live condition & repair mats, Construction Materials, and Production Recipes.
 - **`SHP`** *(click any ship row in `01. OPS` `FLEET` or `REPAIRS`)*: Location/ETA, `SF`/`FF` fuel, condition/age/due days, inline local nickname `SAVE`, live Cargo Hold chips, and Repair Materials.
-- **`PLI`** *(click planet subtitle in `02. PLAN`, or double-click / **`OPEN BUFFER`** in `04. FINDER`)*: Jumps, `NORMAL ENV`/`HARSH ENV`, COGC, fertility/G/T/P, clickable Resource Deposits & Environmental Mats, and **`+ CREATE BASE PLAN`**.
+- **`PLI`** *(click planet subtitle in `02. PLAN`, or double-click / **`OPEN BUFFER`** in `04. FINDER`)*: Jumps, `NORMAL ENV`/`HARSH ENV`, COGC, fertility/G/T/P, clickable Resource Deposits & Environmental Mats, **`OPEN IN 04. FINDER ↗`**, and **`+ CREATE BASE PLAN`**.
 
 Click **`HELP`** in the top bar (or press **`?`**) anytime to open the floating, searchable **Help & Feature Guide** window with 9 categorized sections and embedded screen snippets:
 

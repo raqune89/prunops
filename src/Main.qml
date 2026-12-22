@@ -20,12 +20,25 @@ ApplicationWindow {
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     property int currentView: 0
-    readonly property bool typing: dialogs.anyOpen || walkthrough.modalOpen || walkthrough.tourActive || (activeFocusItem !== null && activeFocusItem instanceof TextInput)
+    readonly property bool typing: dialogs.anyOpen || shopQtyPopup.opened || walkthrough.modalOpen || walkthrough.tourActive || (activeFocusItem !== null && activeFocusItem instanceof TextInput)
     property var dirtyTabs: ({})
     property bool readyForTabFlash: false
+    property string lastTripSig: ""
+
+    function tripListSignature() {
+        const h = backend.haulItems || []
+        const s = backend.shoppingItems || []
+        let sig = "H:" + h.length + ":"
+        for (let i = 0; i < h.length; ++i)
+            sig += (h[i].ticker || "") + "=" + Math.round(Number(h[i].qty || 0)) + ","
+        sig += "|S:" + s.length + ":"
+        for (let j = 0; j < s.length; ++j)
+            sig += (s[j].ticker || "") + "=" + Math.round(Number(s[j].qty || 0)) + ","
+        return sig
+    }
 
     function markTabDirty(idx) {
-        if (!readyForTabFlash || win.currentView === idx || backend.syncing)
+        if (!readyForTabFlash || idx !== 5 || win.currentView === idx || backend.syncing)
             return
         const next = Object.assign({}, dirtyTabs)
         next[idx] = true
@@ -46,22 +59,61 @@ ApplicationWindow {
         id: flashEnableTimer
         interval: 250
         repeat: false
-        onTriggered: win.readyForTabFlash = true
+        onTriggered: {
+            win.lastTripSig = win.tripListSignature()
+            win.readyForTabFlash = true
+        }
     }
 
     Connections {
         target: backend
-        function onHaulChanged() { win.markTabDirty(5) }
-        function onGoalsChanged() { win.markTabDirty(2) }
-        function onPlansChanged() { win.markTabDirty(1) }
+        function onHaulChanged() {
+            const nextSig = win.tripListSignature()
+            if (win.readyForTabFlash && !backend.syncing && win.lastTripSig.length > 0 && nextSig !== win.lastTripSig) {
+                win.markTabDirty(5)
+            }
+            win.lastTripSig = nextSig
+        }
+        function onSyncChanged() {
+            if (!backend.syncing)
+                win.lastTripSig = win.tripListSignature()
+        }
         function onDemoModeChanged() {
             win.dirtyTabs = ({})
             win.readyForTabFlash = false
+            win.lastTripSig = ""
             flashEnableTimer.restart()
         }
         function onInspectRequested(kind, id) {
             if (!walkthrough.tourActive)
                 inspectorWindow.loadEntity(kind, id, true)
+        }
+        function onNavigateRequested(page, query) {
+            if (walkthrough.tourActive)
+                return
+            if (page === "OPS") {
+                win.currentView = 0
+            } else if (page === "PLAN") {
+                win.currentView = 1
+            } else if (page === "EMPIRE") {
+                win.currentView = 2
+            } else if (page === "FINDER") {
+                win.currentView = 3
+                planetFinderView.openPlanet(query)
+            } else if (page === "MARKET") {
+                win.currentView = 4
+                marketRecipesView.openMaterial(query)
+            } else if (page === "MARKET_BLD") {
+                win.currentView = 4
+                marketRecipesView.openBuilding(query)
+            } else if (page === "TRIP") {
+                win.currentView = 5
+            }
+            win.raise()
+            win.requestActivate()
+        }
+        function onShopPickerRequested(ticker, suggestedQty, source, priority) {
+            shopQtyPopup.openFor(ticker, suggestedQty, source, priority)
         }
     }
 
@@ -96,7 +148,9 @@ ApplicationWindow {
         sequence: "Escape"
         enabled: !helpWindow.active && !inspectorWindow.active
         onActivated: {
-            if (inspectorWindow.visible) {
+            if (shopQtyPopup.opened) {
+                shopQtyPopup.close()
+            } else if (inspectorWindow.visible) {
                 inspectorWindow.closeWindow()
             } else if (helpWindow.visible) {
                 helpWindow.closeWindow()
@@ -437,7 +491,7 @@ ApplicationWindow {
                         color: theme.muted
                     }
                     Label {
-                        text: "v. 0.1.3"
+                        text: "v. 0.1.4"
                         font.pixelSize: 9
                         color: "#666b70"
                     }
@@ -449,6 +503,10 @@ ApplicationWindow {
             id: dialogs
             rightToLeft: win.rightToLeft
             onRequestLaunchTour: walkthrough.openWelcome()
+        }
+
+        ShoppingQtyPopup {
+            id: shopQtyPopup
         }
 
         HelpWindow {

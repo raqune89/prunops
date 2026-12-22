@@ -32,11 +32,17 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
 
     QVector<SuggestedGoal> out;
     QSet<QString> existingTitles;
-    for (const auto &g : existingGoals)
+    QSet<QString> existingActiveKeys;
+    for (const auto &g : existingGoals) {
         existingTitles.insert(g.title.trimmed().toLower());
+        if (!g.archived && !g.checkKey.isEmpty())
+            existingActiveKeys.insert(g.checkKey);
+    }
 
     auto push = [&](const SuggestedGoal &s) {
         if (existingTitles.contains(s.title.trimmed().toLower()))
+            return;
+        if (existingActiveKeys.contains(s.key))
             return;
         for (const auto &prev : out) {
             if (prev.key == s.key)

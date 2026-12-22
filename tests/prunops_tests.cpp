@@ -373,6 +373,17 @@ private slots:
         QCOMPARE(resolved.value("pct").toDouble(), 100.0);
         QCOMPARE(resolved.value("status").toString(), QString("Ready ✓"));
 
+        // Running AUTO-ASSESS again must PRESERVE the green Ready ✓ goal until user clicks ACK or X!
+        const QString resolvedId = resolved.value("id").toString();
+        backend.autoAssessGoals(true);
+        bool stillPresentAndReady = false;
+        for (const auto &v : backend.goalsList()) {
+            const auto m = v.toMap();
+            if (m.value("id").toString() == resolvedId && m.value("readyToAck").toBool())
+                stillPresentAndReady = true;
+        }
+        QVERIFY(stillPresentAndReady);
+
         // Verify live FIO production efficiency accurately infers exact active experts (0-5)
         prun::CompanySnapshot snap;
         prun::ProductionLineInfo frm;
@@ -459,6 +470,37 @@ private slots:
         QCOMPARE(pl.value("naturalId").toString(), QString("ZV-896b"));
         QVERIFY(pl.value("hasLiveBase").toBool());
         QVERIFY(!pl.value("resources").toList().isEmpty());
+
+        // Active contract appears differentiated at top of Goals and opens CONTD inspector
+        QVERIFY(backend.activeContractCount() >= 1);
+        const auto firstGoalRow = backend.goalsList().at(0).toMap();
+        QCOMPARE(firstGoalRow.value("isContract").toBool(), true);
+        QCOMPARE(firstGoalRow.value("phase").toString(), QString("CONTRACT"));
+        const auto cont = backend.inspectContract(firstGoalRow.value("contractId").toString());
+        QCOMPARE(cont.value("contractLocalId").toString(), QString("401"));
+        QCOMPARE(cont.value("totalCount").toInt(), 3);
+        QCOMPARE(cont.value("fulfilledCount").toInt(), 1);
+
+        // Verify FioClient::parseContractsJson parses PrUn CLOSED (active) + fulfilled contracts accurately
+        prun::CompanySnapshot cSnap;
+        const QByteArray sampleJson = R"JSON([
+            {"ContractLocalId":"EJMUQDM","Name":null,"Party":"CUSTOMER","Status":"CLOSED",
+             "PartnerName":"Antares Chief Scientist","DueDateEpochMs":1999999999000,
+             "Conditions":[
+                {"ConditionIndex":2,"Type":"COMEX_PURCHASE_PICKUP","Party":"CUSTOMER","Status":"PENDING","MaterialTicker":"BTA","MaterialAmount":7,"Address":"Harmonia (ZV-896b)"},
+                {"ConditionIndex":0,"Type":"EXPLORATION","Party":"CUSTOMER","Status":"PENDING","Address":"Halcyon (YK-005d)"}
+             ]},
+            {"ContractLocalId":"776","Name":"Old Done","Party":"PROVIDER","Status":"FULFILLED","Conditions":[]}
+        ])JSON";
+        prun::FioClient::parseContractsJson(sampleJson, cSnap);
+        QCOMPARE(cSnap.contracts.size(), 2);
+        QCOMPARE(cSnap.contracts.at(0).contractLocalId, QString("EJMUQDM"));
+        QCOMPARE(cSnap.contracts.at(0).status, QString("CLOSED"));
+        // Conditions must be sorted by ConditionIndex ascending (0 before 2)
+        QCOMPARE(cSnap.contracts.at(0).conditions.at(0).conditionIndex, 0);
+        QCOMPARE(cSnap.contracts.at(0).conditions.at(0).type, QString("EXPLORATION"));
+        QCOMPARE(cSnap.contracts.at(0).conditions.at(1).materialTicker, QString("BTA"));
+        QCOMPARE(cSnap.contracts.at(0).conditions.at(1).materialAmount, 7);
 
         backend.exitDemoMode();
     }
@@ -657,6 +699,17 @@ private slots:
         QVERIFY(reloaded.shoppingItems().size() >= 1);
         QCOMPARE(reloaded.shoppingItems().at(0).toMap().value("ticker").toString(), QString("FF"));
         QCOMPARE(reloaded.shoppingItems().at(0).toMap().value("qty").toDouble(), 100.0);
+
+        // Verify ticker-based +1/+10/+100 and -1/-10/-100 shopping adjustments & quick info
+        reloaded.adjustShoppingTicker("FF", 10.0, "MANUAL", 2);
+        QCOMPARE(reloaded.shoppingQtyForTicker("FF"), 110.0);
+        reloaded.adjustShoppingTicker("FF", -100.0, "MANUAL", 2);
+        QCOMPARE(reloaded.shoppingQtyForTicker("FF"), 10.0);
+        const QVariantMap qinfo = reloaded.materialQuickInfo("FF");
+        QCOMPARE(qinfo.value("ticker").toString(), QString("FF"));
+        QCOMPARE(qinfo.value("inShopping").toDouble(), 10.0);
+        reloaded.adjustShoppingTicker("FF", -10.0, "MANUAL", 2);
+        QCOMPARE(reloaded.shoppingQtyForTicker("FF"), 0.0);
     }
 
     void liveProductionAutoFillsPlanRecipes() {

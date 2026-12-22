@@ -65,6 +65,7 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantMap empireSummary READ empireSummary NOTIFY plansChanged)
     Q_PROPERTY(QVariantList goalsList READ goalsList NOTIFY goalsChanged)
     Q_PROPERTY(QVariantList completedGoalsList READ completedGoalsList NOTIFY goalsChanged)
+    Q_PROPERTY(int activeContractCount READ activeContractCount NOTIFY goalsChanged)
     Q_PROPERTY(QVariantList suggestedGoals READ suggestedGoals NOTIFY goalsChanged)
     Q_PROPERTY(QVariantList metricsList READ metricsList NOTIFY metricsChanged)
 
@@ -126,6 +127,7 @@ public:
     QVariantMap empireSummary() const { return m_empireSummary; }
     QVariantList goalsList() const { return m_goalsList; }
     QVariantList completedGoalsList() const { return m_completedGoalsList; }
+    int activeContractCount() const { return m_activeContractCount; }
     QVariantList suggestedGoals() const { return m_suggestedGoals; }
     QVariantList metricsList() const { return m_metricsList; }
 
@@ -165,6 +167,12 @@ public:
 
     Q_INVOKABLE void addShoppingItem(const QString &ticker, double qty,
                                      const QString &source = QStringLiteral("MANUAL"), int priority = 2);
+    Q_INVOKABLE void adjustShoppingTicker(const QString &ticker, double delta,
+                                          const QString &source = QStringLiteral("MANUAL"), int priority = 2);
+    Q_INVOKABLE double shoppingQtyForTicker(const QString &ticker) const;
+    Q_INVOKABLE QVariantMap materialQuickInfo(const QString &ticker) const;
+    Q_INVOKABLE void requestShopPicker(const QString &ticker, double suggestedQty = 10.0,
+                                       const QString &source = QStringLiteral("MANUAL"), int priority = 2);
     Q_INVOKABLE void setShoppingItemQty(int index, double qty);
     Q_INVOKABLE void adjustShoppingItemQty(int index, double delta);
     Q_INVOKABLE void removeShoppingItem(int index);
@@ -231,7 +239,9 @@ public:
     // Floating APEX Inspector Buffer lookups (Goals, Materials, Buildings, Ships, Planets)
     Q_INVOKABLE void requestInspect(const QString &kind, const QString &id);
     Q_INVOKABLE void requestInspectGoal(int goalIndex);
+    Q_INVOKABLE void navigateTo(const QString &page, const QString &query = {});
     Q_INVOKABLE QVariantMap inspectGoal(int goalIndex) const;
+    Q_INVOKABLE QVariantMap inspectContract(const QString &contractLocalId) const;
     Q_INVOKABLE QVariantMap inspectMaterial(const QString &ticker) const;
     Q_INVOKABLE QVariantMap inspectBuilding(const QString &ticker) const;
     Q_INVOKABLE QVariantMap inspectShip(const QString &registration) const;
@@ -255,6 +265,8 @@ signals:
     void galaxyChanged();
     void explorerChanged();
     void inspectRequested(const QString &kind, const QString &id);
+    void navigateRequested(const QString &page, const QString &query);
+    void shopPickerRequested(const QString &ticker, double suggestedQty, const QString &source, int priority);
 
 private:
     void seedFallbackGameDataIfEmpty();
@@ -342,6 +354,7 @@ private:
 
     QVariantList m_goalsList;
     QVariantList m_completedGoalsList;
+    int m_activeContractCount = 0;
     QVector<prun::SuggestedGoal> m_rawSuggestions;
     QVariantList m_suggestedGoals;
     QVariantList m_metricsList;

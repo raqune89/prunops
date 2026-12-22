@@ -49,6 +49,7 @@ public:
     static void parseStorageJson(const QByteArray &bytes, CompanySnapshot &company);
     static void parseProductionJson(const QByteArray &bytes, CompanySnapshot &company);
     static void parseShipsAndFlightsJson(const QByteArray &shipsBytes, const QByteArray &flightsBytes, CompanySnapshot &company);
+    static void parseContractsJson(const QByteArray &bytes, CompanySnapshot &company);
     static void parseBalancesCsv(const QByteArray &bytes, CompanySnapshot &company);
     static void parseBurnRateCsv(const QByteArray &bytes, CompanySnapshot &company);
 

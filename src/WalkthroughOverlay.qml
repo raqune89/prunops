@@ -207,7 +207,7 @@ Item {
             interactive: true,
             needsDemo: true,
             taskKey: "add_cof",
-            taskText: qsTr("Click the '+' button on the highlighted COF row to queue 14d restock."),
+            taskText: qsTr("Click '+' on the highlighted COF row, then confirm in the shopping popup."),
             doneText: qsTr("COF is queued! Look at 06. TRIP in the top bar — it's pulsing amber to tell you that screen just updated. Click NEXT →."),
             autoAdvance: false,
             body: qsTr("Next, check XIT BURN on the left. It merges workforce consumption (WF) with your live queued production inputs (PROD) so you never run dry.\n\nCOF only has 6.0 days left (RESTOCK!). Queue 14 days of COF for your next CX run.")
@@ -344,7 +344,7 @@ Item {
             needsDemo: true,
             taskKey: "open_market_browser",
             taskText: qsTr("Click 'CX Market Browser' to inspect live Ask/Bid/Spread & quick-buy."),
-            doneText: qsTr("Here you can inspect live spreads across every commodity and click +10 on any row to add it straight to 06. TRIP! Click NEXT → to finish."),
+            doneText: qsTr("Here you can inspect live spreads across every commodity and click + SHOP on any row to pick a custom or +1/+10/+100 amount for 06. TRIP! Click NEXT → to finish."),
             autoAdvance: false,
             body: qsTr("Finally, 05. MARKET ranks every recipe by Net Profit/Area (keep Liquid Only checked to filter out thin/stale listings).\n\nSwitch to the CX Market Browser tab to see live order-book prices.")
         },

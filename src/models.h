@@ -208,6 +208,39 @@ struct ShipInfo {
     QVector<MaterialAmount> repairMaterials;
 };
 
+struct ContractConditionInfo {
+    int conditionIndex = 0;
+    QString conditionId;
+    QVector<int> dependencyIndices;
+    QString type;           // DELIVERY, PROVISION, PAYMENT, PICKUP_SHIPMENT, DELIVERY_SHIPMENT, etc.
+    QString party;          // PROVIDER or CUSTOMER
+    QString status;         // PENDING, FULFILLED, PARTIALLY_FULFILLED, FAILED
+    QString materialTicker; // optional material ticker
+    int materialAmount = 0;
+    int pickedUpAmount = 0;
+    double amount = 0.0;    // currency amount for PAYMENT/LOAN
+    QString currency;
+    QString address;
+    QString destination;
+    double weight = 0.0;
+    double volume = 0.0;
+    qint64 deadlineMs = 0;
+    qint64 deadlineDurationMs = 0;
+};
+
+struct ContractInfo {
+    QString contractLocalId;
+    QString name;
+    QString preamble;
+    QString party;          // PROVIDER or CUSTOMER (the player's role)
+    QString status;         // OPEN, PARTIALLY_FULFILLED, FULFILLED, CANCELLED, TERMINATED, BREACHED, ...
+    QString partnerName;
+    QString partnerCode;
+    qint64 dateMs = 0;
+    qint64 dueDateMs = 0;
+    QVector<ContractConditionInfo> conditions;
+};
+
 struct BurnRateRow {
     QString planetId;
     QString planetName;
@@ -229,6 +262,7 @@ struct CompanySnapshot {
     QVector<StorageInfo> storages;
     QVector<ProductionLineInfo> productionLines;
     QVector<ShipInfo> ships;
+    QVector<ContractInfo> contracts;
     QVector<BurnRateRow> burnRows;
 };
 

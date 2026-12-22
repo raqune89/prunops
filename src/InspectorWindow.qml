@@ -27,6 +27,7 @@ Window {
     property string entityId: ""
     property var dataMap: ({})
     property var history: []
+    property int matInShopping: 0
     readonly property bool opened: visible
 
     signal requestEditGoal(var goalRow)
@@ -67,6 +68,8 @@ Window {
     function refreshData() {
         if (kind === "GOAL")
             dataMap = backend.inspectGoal(parseInt(entityId, 10))
+        else if (kind === "CONTD")
+            dataMap = backend.inspectContract(entityId)
         else if (kind === "MAT")
             dataMap = backend.inspectMaterial(entityId)
         else if (kind === "BLD")
@@ -80,6 +83,10 @@ Window {
 
         if (kind === "SHP" && dataMap && dataMap.registration)
             shipAliasInput.text = dataMap.customAlias || ""
+        if (kind === "MAT" && dataMap && dataMap.ticker)
+            matInShopping = Math.round(backend.shoppingQtyForTicker(dataMap.ticker))
+        else
+            matInShopping = 0
     }
 
     function goBack() {
@@ -98,7 +105,7 @@ Window {
     Connections {
         target: backend
         function onDataChanged() { if (inspectorWin.visible) inspectorWin.refreshData() }
-        function onGoalsChanged() { if (inspectorWin.visible && inspectorWin.kind === "GOAL") inspectorWin.refreshData() }
+        function onGoalsChanged() { if (inspectorWin.visible && (inspectorWin.kind === "GOAL" || inspectorWin.kind === "CONTD")) inspectorWin.refreshData() }
         function onPlansChanged() { if (inspectorWin.visible) inspectorWin.refreshData() }
         function onHaulChanged() { if (inspectorWin.visible && inspectorWin.kind === "MAT") inspectorWin.refreshData() }
     }
@@ -107,7 +114,9 @@ Window {
         sequence: "Escape"
         enabled: inspectorWin.visible && inspectorWin.active
         onActivated: {
-            if (activeFocusItem && activeFocusItem instanceof TextInput)
+            if (inspectorShopPopup.opened)
+                inspectorShopPopup.close()
+            else if (activeFocusItem && activeFocusItem instanceof TextInput)
                 activeFocusItem.focus = false
             else
                 inspectorWin.hide()
@@ -144,14 +153,15 @@ Window {
                 Rectangle {
                     implicitWidth: kindLbl.implicitWidth + 10
                     implicitHeight: 18
-                    color: "#332a17"
+                    color: inspectorWin.kind === "CONTD" ? "#103242" : "#332a17"
                     border.width: 1
-                    border.color: theme.accent
+                    border.color: inspectorWin.kind === "CONTD" ? theme.cyan : theme.accent
                     Label {
                         id: kindLbl
                         anchors.centerIn: parent
                         text: inspectorWin.kind || "INFO"
-                        font.pixelSize: 9; font.bold: true; color: theme.accent
+                        font.pixelSize: 9; font.bold: true
+                        color: inspectorWin.kind === "CONTD" ? theme.cyan : theme.accent
                     }
                 }
 
@@ -160,6 +170,7 @@ Window {
                     text: {
                         const d = inspectorWin.dataMap || {}
                         if (inspectorWin.kind === "GOAL") return (d.id || "") + " · " + (d.phase || "") + " · " + (d.title || "")
+                        if (inspectorWin.kind === "CONTD") return "#" + (d.contractLocalId || "") + " · " + (d.name || "")
                         if (inspectorWin.kind === "MAT") return (d.ticker || "") + " — " + (d.name || "")
                         if (inspectorWin.kind === "BLD") return (d.ticker || "") + " — " + (d.name || "")
                         if (inspectorWin.kind === "SHP") return (d.name || "") + " (" + (d.registration || "") + ")"
@@ -372,6 +383,247 @@ Window {
                 }
 
                 // =============================================================
+                // 1B. ACTIVE CONTRACT INSPECTOR BUFFER (CONTD)
+                // =============================================================
+                ColumnLayout {
+                    visible: inspectorWin.kind === "CONTD"
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: contHeadCol.implicitHeight + 20
+                        color: Boolean(inspectorWin.dataMap.fulfilled) ? "#19291c"
+                             : (Boolean(inspectorWin.dataMap.overdue) ? "#2e171b" : "#142530")
+                        border.width: 1
+                        border.color: Boolean(inspectorWin.dataMap.fulfilled) ? theme.green
+                                    : (Boolean(inspectorWin.dataMap.overdue) ? theme.red : theme.cyan)
+
+                        ColumnLayout {
+                            id: contHeadCol
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                            anchors.margins: 10
+                            spacing: 8
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Label { text: qsTr("IN-GAME CONTRACT #%1").arg(inspectorWin.dataMap.contractLocalId || ""); font.pixelSize: 10; font.bold: true; color: theme.cyan }
+                                Label { text: "· " + (inspectorWin.dataMap.party || ""); font.pixelSize: 10; color: theme.accent }
+                                Item { Layout.fillWidth: true }
+                                Rectangle {
+                                    implicitWidth: cStatLbl.implicitWidth + 10
+                                    implicitHeight: 18
+                                    color: Boolean(inspectorWin.dataMap.fulfilled) ? "#1f3d26"
+                                         : (Boolean(inspectorWin.dataMap.overdue) ? "#4a1b22" : "#103242")
+                                    border.width: 1
+                                    border.color: Boolean(inspectorWin.dataMap.fulfilled) ? theme.green
+                                                : (Boolean(inspectorWin.dataMap.overdue) ? theme.red : theme.cyan)
+                                    Label {
+                                        id: cStatLbl
+                                        anchors.centerIn: parent
+                                        text: inspectorWin.dataMap.status || "OPEN"
+                                        font.pixelSize: 9; font.bold: true
+                                        color: Boolean(inspectorWin.dataMap.fulfilled) ? theme.green
+                                             : (Boolean(inspectorWin.dataMap.overdue) ? theme.red : theme.cyan)
+                                    }
+                                }
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: inspectorWin.dataMap.name || ""
+                                font.pixelSize: 14; font.bold: true; color: "#f0f3f6"
+                                wrapMode: Text.Wrap
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Counterparty: %1  ·  Due: %2 (%3)")
+                                      .arg(inspectorWin.dataMap.partner || "—")
+                                      .arg(inspectorWin.dataMap.dueCountdown || "—")
+                                      .arg(inspectorWin.dataMap.dueDateStr || "—")
+                                font.pixelSize: 11; color: Boolean(inspectorWin.dataMap.overdue) ? theme.red : theme.cyan
+                                wrapMode: Text.Wrap
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 10
+                                    color: "#141619"
+                                    border.width: 1; border.color: "#44494f"
+                                    Rectangle {
+                                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.margins: 1
+                                        width: Math.max(0, Math.min(1, Number(inspectorWin.dataMap.pct || 0) / 100.0)) * (parent.width - 2)
+                                        color: Number(inspectorWin.dataMap.pct || 0) >= 100 ? theme.green : theme.cyan
+                                    }
+                                }
+                                Label {
+                                    text: qsTr("Conditions fulfilled: %1 / %2 (%3%) — synced live from FIO")
+                                          .arg(inspectorWin.dataMap.fulfilledCount || 0)
+                                          .arg(inspectorWin.dataMap.totalCount || 0)
+                                          .arg(inspectorWin.fmtDec(inspectorWin.dataMap.pct, 0))
+                                    font.pixelSize: 10; color: theme.foreground
+                                }
+                            }
+                        }
+                    }
+
+                    ApexTile {
+                        visible: (inspectorWin.dataMap.preamble || "").length > 0
+                        Layout.fillWidth: true
+                        implicitHeight: cPreLbl.implicitHeight + 38
+                        cmd: "TERMS"
+                        title: qsTr("Contract Preamble / Notes")
+                        Label {
+                            id: cPreLbl
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                            anchors.margins: 10
+                            text: inspectorWin.dataMap.preamble || ""
+                            font.pixelSize: 11; color: theme.foreground
+                            wrapMode: Text.Wrap; lineHeight: 1.25
+                        }
+                    }
+
+                    ApexTile {
+                        Layout.fillWidth: true
+                        implicitHeight: cCondCol.implicitHeight + 40
+                        cmd: "COND"
+                        title: qsTr("Contract Conditions")
+                        metaText: qsTr("%1 total").arg(inspectorWin.dataMap.totalCount || 0)
+
+                        ColumnLayout {
+                            id: cCondCol
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                            anchors.margins: 8
+                            spacing: 6
+
+                            Repeater {
+                                model: inspectorWin.dataMap.conditions || []
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    implicitHeight: condRow.implicitHeight + 12
+                                    color: Boolean(modelData.fulfilled) ? "#19291c" : "#1b1e23"
+                                    border.width: 1
+                                    border.color: Boolean(modelData.fulfilled) ? theme.green : (Boolean(modelData.isMine) ? theme.accent : theme.border)
+
+                                    RowLayout {
+                                        id: condRow
+                                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                        anchors.margins: 6
+                                        spacing: 8
+
+                                        TickerChip {
+                                            visible: (modelData.materialTicker || "").length > 0
+                                            ticker: modelData.materialTicker || ""
+                                            amount: Number(modelData.materialAmount || 0)
+                                            tileSize: 34
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 4
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 6
+                                                Label {
+                                                    Layout.fillWidth: true
+                                                    text: "#" + String(modelData.index) + "  " + (modelData.description || "")
+                                                    font.pixelSize: 11; font.bold: true; color: "#eceff2"
+                                                    wrapMode: Text.Wrap
+                                                }
+                                                Rectangle {
+                                                    implicitWidth: partyTag.implicitWidth + 8; implicitHeight: 15
+                                                    color: Boolean(modelData.isMine) ? "#3a2c12" : "#1e2730"
+                                                    border.width: 1; border.color: Boolean(modelData.isMine) ? theme.accent : "#4e6270"
+                                                    Label {
+                                                        id: partyTag
+                                                        anchors.centerIn: parent
+                                                        text: Boolean(modelData.isMine) ? qsTr("YOUR ACTION") : (modelData.party || "PARTNER")
+                                                        font.pixelSize: 8; font.bold: true
+                                                        color: Boolean(modelData.isMine) ? theme.accent : theme.cyan
+                                                    }
+                                                }
+                                                Label {
+                                                    text: Boolean(modelData.fulfilled) ? qsTr("✓ FULFILLED") : (modelData.status || "PENDING")
+                                                    font.pixelSize: 9; font.bold: true
+                                                    color: Boolean(modelData.fulfilled) ? theme.green : theme.accent
+                                                }
+                                            }
+
+                                            // Clickable deep-link pills matching PrUn's interactive contract conditions
+                                            Flow {
+                                                Layout.fillWidth: true
+                                                spacing: 6
+
+                                                ApexButton {
+                                                    compact: true
+                                                    visible: (modelData.address || "").length > 0
+                                                    text: qsTr("📍 %1 → 04. FINDER").arg(modelData.address || "")
+                                                    onClicked: backend.navigateTo("FINDER", modelData.addressQuery || modelData.address)
+                                                }
+
+                                                ApexButton {
+                                                    compact: true
+                                                    visible: (modelData.destination || "").length > 0
+                                                    text: qsTr("→ %1 (04. FINDER)").arg(modelData.destination || "")
+                                                    onClicked: backend.navigateTo("FINDER", modelData.destinationQuery || modelData.destination)
+                                                }
+
+                                                ApexButton {
+                                                    compact: true
+                                                    visible: (modelData.materialTicker || "").length > 0
+                                                    text: qsTr("%1 → 05. MARKET").arg(modelData.materialTicker || "")
+                                                    onClicked: backend.navigateTo("MARKET", modelData.materialTicker)
+                                                }
+
+                                                ApexButton {
+                                                    compact: true
+                                                    visible: (modelData.quickPage || "").length > 0
+                                                    text: modelData.quickLabel || ""
+                                                    onClicked: backend.navigateTo(modelData.quickPage, "")
+                                                }
+
+                                                Label {
+                                                    visible: (modelData.dependencies || "").length > 0
+                                                    height: 20
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    text: modelData.dependencies || ""
+                                                    font.pixelSize: 10; color: theme.muted
+                                                }
+
+                                                Label {
+                                                    visible: (modelData.deadlineText || "—") !== "—"
+                                                    height: 20
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    text: qsTr("Deadline: %1").arg(modelData.deadlineText || "")
+                                                    font.pixelSize: 10; color: theme.cyan
+                                                }
+                                            }
+                                        }
+
+                                        ApexButton {
+                                            compact: true
+                                            visible: !Boolean(modelData.fulfilled)
+                                                     && Boolean(modelData.isMine)
+                                                     && (modelData.type === "DELIVERY" || modelData.type === "PROVISION")
+                                                     && (modelData.materialTicker || "").length > 0
+                                                     && Number(modelData.materialAmount || 0) > 0
+                                            text: qsTr("+ SHOP")
+                                            onClicked: inspectorShopPopup.openFor(modelData.materialTicker, Number(modelData.materialAmount), "MANUAL", 1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // =============================================================
                 // 2. MATERIAL INSPECTOR BUFFER (MAT)
                 // =============================================================
                 ColumnLayout {
@@ -421,32 +673,64 @@ Window {
                                 }
                             }
 
-                            RowLayout {
+                            ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 6
-                                Label { text: qsTr("Qty:"); font.pixelSize: 10; color: theme.muted }
-                                ApexInput {
-                                    id: matActionQty
-                                    Layout.preferredWidth: 72
-                                    text: "10"
-                                    inputMethodHints: Qt.ImhFormattedNumbersOnly
-                                }
-                                ApexButton {
-                                    primary: true
-                                    text: qsTr("+ BUY IN 06. TRIP")
-                                    onClicked: {
-                                        const q = Math.max(1, parseInt(matActionQty.text, 10) || 10)
-                                        backend.addShoppingItem(inspectorWin.dataMap.ticker, q, "MANUAL", 2)
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    Label { text: qsTr("Qty:"); font.pixelSize: 10; color: theme.muted }
+                                    QtyStepper {
+                                        id: matActionQty
+                                        tight: true
+                                        value: 10
+                                        minValue: 1
+                                        inputWidth: 48
+                                        onAccepted: function(v) {
+                                            if (v > 0)
+                                                backend.addShoppingItem(inspectorWin.dataMap.ticker, v, "MANUAL", 2)
+                                        }
+                                    }
+                                    Label {
+                                        visible: inspectorWin.matInShopping > 0
+                                        text: qsTr("In 06. TRIP: %1").arg(inspectorWin.fmtInt(inspectorWin.matInShopping))
+                                        font.pixelSize: 10; font.bold: true; color: theme.cyan
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                    ApexButton {
+                                        text: qsTr("05. MARKET ↗")
+                                        onClicked: backend.navigateTo("MARKET", inspectorWin.dataMap.ticker)
                                     }
                                 }
-                                ApexButton {
-                                    text: qsTr("+ SELL IN HAUL OUT")
-                                    onClicked: {
-                                        const q = Math.max(1, parseInt(matActionQty.text, 10) || 10)
-                                        backend.addHaulItem(inspectorWin.dataMap.ticker, q)
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    ApexButton {
+                                        primary: true
+                                        text: qsTr("+ BUY IN 06. TRIP")
+                                        onClicked: {
+                                            const q = Math.max(1, matActionQty.value)
+                                            backend.addShoppingItem(inspectorWin.dataMap.ticker, q, "MANUAL", 2)
+                                        }
                                     }
+                                    ApexButton {
+                                        visible: inspectorWin.matInShopping > 0
+                                        danger: true
+                                        text: qsTr("− REMOVE FROM TRIP")
+                                        onClicked: {
+                                            const q = Math.max(1, matActionQty.value)
+                                            backend.adjustShoppingTicker(inspectorWin.dataMap.ticker, -q, "MANUAL", 2)
+                                        }
+                                    }
+                                    ApexButton {
+                                        text: qsTr("+ SELL IN HAUL OUT")
+                                        onClicked: {
+                                            const q = Math.max(1, matActionQty.value)
+                                            backend.addHaulItem(inspectorWin.dataMap.ticker, q)
+                                        }
+                                    }
+                                    Item { Layout.fillWidth: true }
                                 }
-                                Item { Layout.fillWidth: true }
                             }
                         }
                     }
@@ -523,7 +807,7 @@ Window {
                                 ApexButton {
                                     compact: true; primary: true
                                     text: qsTr("+ ADD 14d TO TRIP")
-                                    onClicked: backend.addShoppingItem(
+                                    onClicked: inspectorShopPopup.openFor(
                                                    inspectorWin.dataMap.ticker,
                                                    Number(inspectorWin.dataMap.burn.buy14d),
                                                    "BURN", 0)
@@ -1033,6 +1317,7 @@ Window {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        spacing: 6
                         ApexButton {
                             primary: true
                             text: qsTr("+ CREATE BASE PLAN ON %1").arg(inspectorWin.dataMap.naturalId || "")
@@ -1041,10 +1326,19 @@ Window {
                                 inspectorWin.requestPlanCreated()
                             }
                         }
+                        ApexButton {
+                            text: qsTr("OPEN IN 04. FINDER ↗")
+                            onClicked: backend.navigateTo("FINDER", inspectorWin.dataMap.naturalId)
+                        }
                         Item { Layout.fillWidth: true }
                     }
                 }
             }
         }
+    }
+
+    ShoppingQtyPopup {
+        id: inspectorShopPopup
+        parent: inspectorWin.contentItem
     }
 }

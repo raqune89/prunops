@@ -514,6 +514,72 @@ void FioClient::parseShipsAndFlightsJson(const QByteArray &shipsBytes, const QBy
     }
 }
 
+void FioClient::parseContractsJson(const QByteArray &bytes, CompanySnapshot &company) {
+    const QJsonDocument doc = QJsonDocument::fromJson(bytes);
+    if (!doc.isArray())
+        return;
+    company.contracts.clear();
+    for (const QJsonValue &v : doc.array()) {
+        const QJsonObject o = v.toObject();
+        ContractInfo c;
+        c.contractLocalId = o.value(QStringLiteral("ContractLocalId")).toString();
+        if (c.contractLocalId.isEmpty())
+            c.contractLocalId = o.value(QStringLiteral("ContractId")).toString().left(8);
+        c.name = o.value(QStringLiteral("Name")).toString();
+        c.preamble = o.value(QStringLiteral("Preamble")).toString();
+        c.party = o.value(QStringLiteral("Party")).toString();
+        c.status = o.value(QStringLiteral("Status")).toString().toUpper();
+        c.partnerName = o.value(QStringLiteral("PartnerName")).toString();
+        c.partnerCode = o.value(QStringLiteral("PartnerCompanyCode")).toString();
+        if (c.partnerCode.isEmpty())
+            c.partnerCode = o.value(QStringLiteral("PartnerCode")).toString();
+        c.dateMs = static_cast<qint64>(o.value(QStringLiteral("DateEpochMs")).toDouble(0.0));
+        c.dueDateMs = static_cast<qint64>(o.value(QStringLiteral("DueDateEpochMs")).toDouble(0.0));
+
+        QHash<QString, int> condIndexById;
+        const QJsonArray condArr = o.value(QStringLiteral("Conditions")).toArray();
+        for (const QJsonValue &cv : condArr) {
+            const QJsonObject co = cv.toObject();
+            const QString cid = co.value(QStringLiteral("ConditionId")).toString();
+            if (!cid.isEmpty())
+                condIndexById[cid] = co.value(QStringLiteral("ConditionIndex")).toInt();
+        }
+        for (const QJsonValue &cv : condArr) {
+            const QJsonObject co = cv.toObject();
+            ContractConditionInfo cond;
+            cond.conditionIndex = co.value(QStringLiteral("ConditionIndex")).toInt();
+            cond.conditionId = co.value(QStringLiteral("ConditionId")).toString();
+            for (const QJsonValue &dv : co.value(QStringLiteral("Dependencies")).toArray()) {
+                const QString depId = dv.toObject().value(QStringLiteral("Dependency")).toString();
+                if (condIndexById.contains(depId))
+                    cond.dependencyIndices.push_back(condIndexById.value(depId));
+            }
+            std::sort(cond.dependencyIndices.begin(), cond.dependencyIndices.end());
+            cond.type = co.value(QStringLiteral("Type")).toString().toUpper();
+            cond.party = co.value(QStringLiteral("Party")).toString().toUpper();
+            cond.status = co.value(QStringLiteral("Status")).toString().toUpper();
+            cond.materialTicker = co.value(QStringLiteral("MaterialTicker")).toString().toUpper();
+            cond.materialAmount = co.value(QStringLiteral("MaterialAmount")).toInt(0);
+            cond.pickedUpAmount = co.value(QStringLiteral("PickedUpAmount")).toInt(0);
+            cond.amount = co.value(QStringLiteral("Amount")).toDouble(0.0);
+            cond.currency = co.value(QStringLiteral("Currency")).toString().toUpper();
+            cond.address = co.value(QStringLiteral("Address")).toString();
+            cond.destination = co.value(QStringLiteral("Destination")).toString();
+            cond.weight = co.value(QStringLiteral("Weight")).toDouble(0.0);
+            cond.volume = co.value(QStringLiteral("Volume")).toDouble(0.0);
+            cond.deadlineMs = static_cast<qint64>(co.value(QStringLiteral("DeadlineEpochMs")).toDouble(0.0));
+            cond.deadlineDurationMs = static_cast<qint64>(co.value(QStringLiteral("DeadlineDurationMs")).toDouble(0.0));
+            c.conditions.push_back(cond);
+        }
+        std::sort(c.conditions.begin(), c.conditions.end(),
+                  [](const ContractConditionInfo &a, const ContractConditionInfo &b) {
+                      return a.conditionIndex < b.conditionIndex;
+                  });
+        if (!c.contractLocalId.isEmpty())
+            company.contracts.push_back(c);
+    }
+}
+
 void FioClient::parseBalancesCsv(const QByteArray &bytes, CompanySnapshot &company) {
     const QString text = QString::fromUtf8(bytes);
     const QStringList lines = text.split('\n', Qt::SkipEmptyParts);
@@ -617,6 +683,7 @@ void FioClient::loadFromCache(GameData &gameData, CompanySnapshot &company, QVec
     parseProductionJson(readFileBytes(cachePath(QStringLiteral("company_production.json"))), company);
     parseShipsAndFlightsJson(readFileBytes(cachePath(QStringLiteral("company_ships.json"))),
                              readFileBytes(cachePath(QStringLiteral("company_flights.json"))), company);
+    parseContractsJson(readFileBytes(cachePath(QStringLiteral("company_contracts.json"))), company);
     parseBalancesCsv(readFileBytes(cachePath(QStringLiteral("company_balances.csv"))), company);
     parseBurnRateCsv(readFileBytes(cachePath(QStringLiteral("company_burnrate.csv"))), company);
 }
@@ -696,6 +763,7 @@ void FioClient::syncAll(const AppSettings &settings, const QStringList &extraPla
         startRequest(QStringLiteral("/production/") + u, QStringLiteral("company_production.json"), settings.fioApiKey);
         startRequest(QStringLiteral("/ship/ships/") + u, QStringLiteral("company_ships.json"), settings.fioApiKey);
         startRequest(QStringLiteral("/ship/flights/") + u, QStringLiteral("company_flights.json"), settings.fioApiKey);
+        startRequest(QStringLiteral("/contract/allcontracts/") + u, QStringLiteral("company_contracts.json"), settings.fioApiKey);
 
         QUrlQuery q;
         q.addQueryItem(QStringLiteral("apikey"), settings.fioApiKey);

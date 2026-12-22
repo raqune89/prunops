@@ -394,33 +394,40 @@ Item {
                         spacing: 4
                         ApexAutoComplete {
                             id: shopTickerAuto
-                            Layout.preferredWidth: 140
+                            Layout.preferredWidth: 112
                             items: backend.availableTickers
                             placeholderText: qsTr("Buy ticker...")
                         }
-                        ApexInput {
-                            id: shopQtyField
-                            Layout.preferredWidth: 68
-                            placeholderText: qsTr("Qty")
-                            onAccepted: {
-                                backend.addShoppingItem(shopTickerAuto.text, Number(text), "MANUAL", 2)
-                                shopTickerAuto.clear()
-                                text = ""
+                        QtyStepper {
+                            id: shopQtyStepper
+                            tight: true
+                            value: 10
+                            minValue: -999999
+                            inputWidth: 46
+                            onAccepted: function(v) {
+                                if (shopTickerAuto.text.trim().length > 0 && v !== 0) {
+                                    backend.adjustShoppingTicker(shopTickerAuto.text, v, "MANUAL", 2)
+                                    shopTickerAuto.clear()
+                                    shopQtyStepper.setDisplayValue(10)
+                                }
                             }
                         }
                         ApexButton {
-                            text: qsTr("+ ADD TO SHOP")
+                            text: shopQtyStepper.value < 0 ? qsTr("− REMOVE") : qsTr("+ ADD TO SHOP")
+                            danger: shopQtyStepper.value < 0
                             compact: true
+                            enabled: shopTickerAuto.text.trim().length > 0 && shopQtyStepper.value !== 0
                             onClicked: {
-                                backend.addShoppingItem(shopTickerAuto.text, Number(shopQtyField.text), "MANUAL", 2)
+                                backend.adjustShoppingTicker(shopTickerAuto.text, shopQtyStepper.value, "MANUAL", 2)
                                 shopTickerAuto.clear()
-                                shopQtyField.text = ""
+                                shopQtyStepper.setDisplayValue(10)
                             }
                         }
                         Item { Layout.fillWidth: true }
                         Label {
-                            text: qsTr("Priority order: FUEL → BURN → BUILD/MANUAL")
-                            font.pixelSize: 10; color: theme.muted
+                            text: qsTr("FUEL → BURN → BUILD")
+                            font.pixelSize: 9; color: theme.muted
+                            elide: Text.ElideRight
                         }
                     }
 
@@ -478,12 +485,12 @@ Item {
                         implicitHeight: 18
                         spacing: 6
                         Label { Layout.preferredWidth: 42; Layout.fillWidth: false; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
-                        Label { Layout.preferredWidth: 48; Layout.fillWidth: false; text: qsTr("From"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
-                        Label { Layout.preferredWidth: 112; Layout.fillWidth: false; text: qsTr("Qty"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 52; text: qsTr("Ask"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 70; text: qsTr("Cost"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 74; text: qsTr("Hold"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 82; text: qsTr("Fit"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
+                        Label { Layout.preferredWidth: 44; Layout.fillWidth: false; text: qsTr("From"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
+                        Label { Layout.preferredWidth: 204; Layout.fillWidth: false; text: qsTr("Qty"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
+                        Label { Layout.fillWidth: true; Layout.preferredWidth: 48; text: qsTr("Ask"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                        Label { Layout.fillWidth: true; Layout.preferredWidth: 64; text: qsTr("Cost"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                        Label { Layout.fillWidth: true; Layout.preferredWidth: 68; text: qsTr("Hold"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                        Label { Layout.fillWidth: true; Layout.preferredWidth: 74; text: qsTr("Fit"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
                         Label { Layout.preferredWidth: 22; Layout.fillWidth: false; text: ""; font.pixelSize: 10 }
                     }
                     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
@@ -520,34 +527,30 @@ Item {
                                     TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; amount: modelData.qty; tileSize: 34 }
                                 }
                                 Label {
-                                    Layout.preferredWidth: 48; Layout.fillWidth: false
+                                    Layout.preferredWidth: 44; Layout.fillWidth: false
                                     text: modelData.source || "MANUAL"
                                     font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter
                                     color: root.sourceColor(modelData.source)
                                 }
-                                RowLayout {
-                                    Layout.preferredWidth: 112
+                                QtyStepper {
+                                    Layout.preferredWidth: 204
                                     Layout.fillWidth: false
-                                    spacing: 2
-                                    ApexButton { compact: true; implicitWidth: 24; text: "-10"; onClicked: backend.adjustShoppingItemQty(modelData.index, -10) }
-                                    ApexButton { compact: true; implicitWidth: 20; text: "-"; onClicked: backend.adjustShoppingItemQty(modelData.index, -1) }
-                                    Label {
-                                        Layout.preferredWidth: 32
-                                        text: root.fmtInt(modelData.qty)
-                                        font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignHCenter
-                                    }
-                                    ApexButton { compact: true; implicitWidth: 20; text: "+"; onClicked: backend.adjustShoppingItemQty(modelData.index, 1) }
-                                    ApexButton { compact: true; implicitWidth: 24; text: "+10"; onClicked: backend.adjustShoppingItemQty(modelData.index, 10) }
+                                    liveRow: true
+                                    tight: true
+                                    inputWidth: 42
+                                    value: Math.round(Number(modelData.qty || 0))
+                                    onDeltaClicked: function(d) { backend.adjustShoppingItemQty(modelData.index, d) }
+                                    onCustomCommitted: function(v) { backend.setShoppingItemQty(modelData.index, v) }
                                 }
-                                Label { Layout.fillWidth: true; Layout.preferredWidth: 52; text: root.fmtDec(modelData.unitPrice, 1); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.fillWidth: true; Layout.preferredWidth: 70; text: root.fmtInt(modelData.cost); font.pixelSize: 11; font.bold: true; color: theme.cyan; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.fillWidth: true; Layout.preferredWidth: 48; text: root.fmtDec(modelData.unitPrice, 1); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.fillWidth: true; Layout.preferredWidth: 64; text: root.fmtInt(modelData.cost); font.pixelSize: 11; font.bold: true; color: theme.cyan; horizontalAlignment: Text.AlignRight }
                                 Label {
-                                    Layout.fillWidth: true; Layout.preferredWidth: 74
+                                    Layout.fillWidth: true; Layout.preferredWidth: 68
                                     text: root.fmtDec(modelData.weight, 1) + "t / " + root.fmtDec(modelData.volume, 1) + "m³"
                                     font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight
                                 }
                                 Label {
-                                    Layout.fillWidth: true; Layout.preferredWidth: 82
+                                    Layout.fillWidth: true; Layout.preferredWidth: 74
                                     text: modelData.fitStatus === "OK"
                                           ? qsTr("OK")
                                           : (modelData.fitStatus + " (" + modelData.maxFit + ")")

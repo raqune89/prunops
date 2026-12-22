@@ -181,7 +181,7 @@ Item {
                                         anchors.centerIn: parent
                                         visible: Number(modelData.buy14d || 0) > 0
                                         compact: true; implicitWidth: 24; text: "+"
-                                        onClicked: backend.addShoppingItem(
+                                        onClicked: backend.requestShopPicker(
                                                        modelData.ticker,
                                                        Number(modelData.buy14d),
                                                        "BURN",

@@ -161,7 +161,7 @@ Item {
                                     visible: modelData.kind === "IMPORT"
                                     compact: true
                                     text: qsTr("+14d")
-                                    onClicked: backend.addShoppingItem(
+                                    onClicked: backend.requestShopPicker(
                                                    modelData.ticker,
                                                    Math.max(1, Math.ceil(-Number(modelData.netPerDay || 0) * 14)),
                                                    "IMPORT",
@@ -207,7 +207,12 @@ Item {
                             Label { text: "GOALS"; font.pixelSize: 9; color: "#7f96a6" }
                             Item { Layout.fillWidth: true }
                             Label {
-                                text: qsTr("%1 active · %2 completed").arg(backend.goalsList.length).arg(backend.completedGoalsList.length)
+                                text: backend.activeContractCount > 0
+                                      ? qsTr("%1 contract · %2 goals · %3 completed")
+                                        .arg(backend.activeContractCount)
+                                        .arg(Math.max(0, backend.goalsList.length - backend.activeContractCount))
+                                        .arg(backend.completedGoalsList.length)
+                                      : qsTr("%1 active · %2 completed").arg(backend.goalsList.length).arg(backend.completedGoalsList.length)
                                 font.pixelSize: 10; color: theme.accent
                             }
                         }
@@ -319,7 +324,7 @@ Item {
                                     Layout.fillWidth: true
                                     implicitHeight: 20
                                     spacing: 6
-                                    SortHeader { Layout.preferredWidth: 28; text: qsTr("ID"); sortKey: "id"; currentKey: root.goalSortKey; ascending: root.goalSortAsc; defaultAsc: true; onToggled: function(k, a) { root.goalSortKey = k; root.goalSortAsc = a } }
+                                    SortHeader { Layout.preferredWidth: 58; text: qsTr("ID"); sortKey: "id"; currentKey: root.goalSortKey; ascending: root.goalSortAsc; defaultAsc: true; onToggled: function(k, a) { root.goalSortKey = k; root.goalSortAsc = a } }
                                     SortHeader { Layout.preferredWidth: 50; text: qsTr("Phase"); sortKey: "phase"; currentKey: root.goalSortKey; ascending: root.goalSortAsc; defaultAsc: true; onToggled: function(k, a) { root.goalSortKey = k; root.goalSortAsc = a } }
                                     SortHeader { Layout.preferredWidth: 255; text: qsTr("Milestone"); sortKey: "title"; currentKey: root.goalSortKey; ascending: root.goalSortAsc; defaultAsc: true; onToggled: function(k, a) { root.goalSortKey = k; root.goalSortAsc = a } }
                                     Label { Layout.fillWidth: true; text: qsTr("Notes"); font.pixelSize: 10; color: theme.muted }
@@ -340,10 +345,27 @@ Item {
                                         id: activeGoalRow
                                         required property int index
                                         required property var modelData
+                                        readonly property bool isCont: Boolean(modelData.isContract)
                                         width: ListView.view.width
                                         height: 28
-                                        color: modelData.readyToAck ? (activeGoalMouse.containsMouse ? "#243d28" : "#1d3020")
-                                             : (activeGoalMouse.containsMouse ? "#2d3138" : (index % 2 === 1 ? theme.rowAlt : "transparent"))
+                                        color: {
+                                            if (isCont) {
+                                                if (Boolean(modelData.contractOverdue))
+                                                    return activeGoalMouse.containsMouse ? "#3b1d22" : "#2e171b"
+                                                return activeGoalMouse.containsMouse ? "#1b3342" : "#142530"
+                                            }
+                                            if (modelData.readyToAck)
+                                                return activeGoalMouse.containsMouse ? "#243d28" : "#1d3020"
+                                            return activeGoalMouse.containsMouse ? "#2d3138" : (index % 2 === 1 ? theme.rowAlt : "transparent")
+                                        }
+
+                                        // Distinct 3px left cyan/red accent bar for active in-game Contracts
+                                        Rectangle {
+                                            visible: activeGoalRow.isCont
+                                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                                            width: 3
+                                            color: Boolean(activeGoalRow.modelData.contractOverdue) ? theme.red : theme.cyan
+                                        }
 
                                         Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
 
@@ -352,16 +374,58 @@ Item {
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: backend.requestInspectGoal(activeGoalRow.modelData.index)
+                                            onClicked: {
+                                                if (activeGoalRow.isCont)
+                                                    backend.requestInspect("CONTD", activeGoalRow.modelData.contractId)
+                                                else
+                                                    backend.requestInspectGoal(activeGoalRow.modelData.index)
+                                            }
                                         }
 
                                         RowLayout {
                                             anchors.fill: parent
+                                            anchors.leftMargin: activeGoalRow.isCont ? 5 : 0
                                             spacing: 6
-                                            Label { Layout.preferredWidth: 28; text: modelData.id; font.pixelSize: 10; font.bold: true; color: theme.cyan }
-                                            Label { Layout.preferredWidth: 50; text: modelData.phase; font.pixelSize: 10; color: theme.muted }
-                                            Label { Layout.preferredWidth: 255; text: modelData.title; font.pixelSize: 11; elide: Text.ElideRight; color: modelData.readyToAck ? theme.green : theme.foreground }
-                                            Label { Layout.fillWidth: true; text: modelData.notes; font.pixelSize: 10; color: theme.muted; elide: Text.ElideRight }
+                                            Label {
+                                                Layout.preferredWidth: 58
+                                                text: modelData.id
+                                                font.pixelSize: 10; font.bold: true; elide: Text.ElideRight
+                                                color: activeGoalRow.isCont ? theme.accent : theme.cyan
+                                            }
+                                            Item {
+                                                Layout.preferredWidth: 50
+                                                implicitHeight: 18
+                                                Rectangle {
+                                                    visible: activeGoalRow.isCont
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: parent.width; height: 16
+                                                    color: Boolean(activeGoalRow.modelData.contractOverdue) ? "#4a1b22" : "#103242"
+                                                    border.width: 1
+                                                    border.color: Boolean(activeGoalRow.modelData.contractOverdue) ? theme.red : theme.cyan
+                                                    Label {
+                                                        anchors.centerIn: parent
+                                                        text: qsTr("CONTR")
+                                                        font.pixelSize: 8; font.bold: true
+                                                        color: Boolean(activeGoalRow.modelData.contractOverdue) ? theme.red : theme.cyan
+                                                    }
+                                                }
+                                                Label {
+                                                    visible: !activeGoalRow.isCont
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: parent.width
+                                                    text: modelData.phase
+                                                    font.pixelSize: 10; color: theme.muted; elide: Text.ElideRight
+                                                }
+                                            }
+                                            Label {
+                                                Layout.preferredWidth: 255
+                                                text: modelData.title
+                                                font.pixelSize: 11; font.bold: activeGoalRow.isCont
+                                                elide: Text.ElideRight
+                                                color: activeGoalRow.isCont ? "#e8f6fc"
+                                                     : (modelData.readyToAck ? theme.green : theme.foreground)
+                                            }
+                                            Label { Layout.fillWidth: true; text: modelData.notes; font.pixelSize: 10; color: activeGoalRow.isCont ? "#96b8c9" : theme.muted; elide: Text.ElideRight }
 
                                             RowLayout {
                                                 Layout.fillWidth: false
@@ -372,7 +436,8 @@ Item {
                                                     Rectangle {
                                                         anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.margins: 1
                                                         width: Math.max(0, Math.min(1, Number(modelData.pct || 0) / 100.0)) * (parent.width - 2)
-                                                        color: Number(modelData.pct || 0) >= 100 ? theme.green : theme.accent
+                                                        color: Number(modelData.pct || 0) >= 100 ? theme.green
+                                                             : (activeGoalRow.isCont ? theme.cyan : theme.accent)
                                                     }
                                                 }
                                                 Label { Layout.preferredWidth: 32; text: root.fmtDec(modelData.pct, 0) + "%"; font.pixelSize: 10; horizontalAlignment: Text.AlignRight }
@@ -381,14 +446,36 @@ Item {
                                             Label {
                                                 Layout.preferredWidth: 44
                                                 text: modelData.eta
-                                                font.pixelSize: 10; horizontalAlignment: Text.AlignRight
-                                                color: modelData.eta === "Ready!" ? theme.green : theme.muted
+                                                font.pixelSize: 10; font.bold: activeGoalRow.isCont && Boolean(modelData.contractUrgent)
+                                                horizontalAlignment: Text.AlignRight
+                                                color: activeGoalRow.isCont
+                                                       ? (Boolean(modelData.contractOverdue) ? theme.red
+                                                          : (Boolean(modelData.contractUrgent) ? theme.accent : theme.cyan))
+                                                       : (modelData.eta === "Ready!" ? theme.green : theme.muted)
                                             }
 
-                                            ApexButton {
+                                            Item {
                                                 Layout.preferredWidth: 72
-                                                text: modelData.status
-                                                onClicked: backend.cycleGoalStatus(modelData.index)
+                                                implicitHeight: 20
+                                                ApexButton {
+                                                    visible: !activeGoalRow.isCont
+                                                    anchors.fill: parent
+                                                    text: modelData.status
+                                                    onClicked: backend.cycleGoalStatus(modelData.index)
+                                                }
+                                                Rectangle {
+                                                    visible: activeGoalRow.isCont
+                                                    anchors.fill: parent
+                                                    color: Boolean(activeGoalRow.modelData.contractOverdue) ? "#4a1b22" : "#152b36"
+                                                    border.width: 1
+                                                    border.color: Boolean(activeGoalRow.modelData.contractOverdue) ? theme.red : "#2e6780"
+                                                    Label {
+                                                        anchors.centerIn: parent
+                                                        text: modelData.status
+                                                        font.pixelSize: 9; font.bold: true
+                                                        color: Boolean(activeGoalRow.modelData.contractOverdue) ? theme.red : theme.cyan
+                                                    }
+                                                }
                                             }
 
                                             RowLayout {
@@ -396,13 +483,29 @@ Item {
                                                 Layout.preferredWidth: 104; Layout.minimumWidth: 104; Layout.maximumWidth: 104
                                                 spacing: 3
                                                 ApexButton {
+                                                    visible: activeGoalRow.isCont
+                                                    Layout.fillWidth: true
+                                                    text: qsTr("CONTD ↗")
+                                                    onClicked: backend.requestInspect("CONTD", activeGoalRow.modelData.contractId)
+                                                }
+                                                ApexButton {
+                                                    visible: !activeGoalRow.isCont
                                                     Layout.preferredWidth: 44
                                                     primary: Boolean(modelData.readyToAck)
                                                     text: qsTr("✓ ACK")
                                                     onClicked: backend.acknowledgeGoal(modelData.index)
                                                 }
-                                                ApexButton { Layout.preferredWidth: 34; text: qsTr("EDIT"); onClicked: root.requestEditGoal(modelData) }
-                                                ApexButton { compact: true; danger: true; text: "×"; onClicked: backend.deleteGoal(modelData.index) }
+                                                ApexButton {
+                                                    visible: !activeGoalRow.isCont
+                                                    Layout.preferredWidth: 34
+                                                    text: qsTr("EDIT")
+                                                    onClicked: root.requestEditGoal(modelData)
+                                                }
+                                                ApexButton {
+                                                    visible: !activeGoalRow.isCont
+                                                    compact: true; danger: true; text: "×"
+                                                    onClicked: backend.deleteGoal(modelData.index)
+                                                }
                                             }
                                         }
                                     }
@@ -446,9 +549,19 @@ Item {
                                         id: doneGoalRow
                                         required property int index
                                         required property var modelData
+                                        readonly property bool isCont: Boolean(modelData.isContract)
                                         width: ListView.view.width
                                         height: 26
-                                        color: doneGoalMouse.containsMouse ? "#2d3138" : (index % 2 === 1 ? theme.rowAlt : "transparent")
+                                        color: isCont
+                                               ? (doneGoalMouse.containsMouse ? "#1b3342" : "#142530")
+                                               : (doneGoalMouse.containsMouse ? "#2d3138" : (index % 2 === 1 ? theme.rowAlt : "transparent"))
+
+                                        Rectangle {
+                                            visible: doneGoalRow.isCont
+                                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                                            width: 3
+                                            color: theme.cyan
+                                        }
 
                                         Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
 
@@ -457,22 +570,56 @@ Item {
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: backend.requestInspectGoal(doneGoalRow.modelData.index)
+                                            onClicked: {
+                                                if (doneGoalRow.isCont)
+                                                    backend.requestInspect("CONTD", doneGoalRow.modelData.contractId)
+                                                else
+                                                    backend.requestInspectGoal(doneGoalRow.modelData.index)
+                                            }
                                         }
 
                                         RowLayout {
                                             anchors.fill: parent
+                                            anchors.leftMargin: doneGoalRow.isCont ? 5 : 0
                                             spacing: 8
                                             Label { Layout.preferredWidth: 78; text: modelData.completedDate || "—"; font.pixelSize: 11; color: theme.green }
-                                            Label { Layout.preferredWidth: 50; text: modelData.phase; font.pixelSize: 10; color: theme.muted }
-                                            Label { Layout.preferredWidth: 280; text: modelData.title; font.pixelSize: 11; elide: Text.ElideRight }
-                                            Label { Layout.fillWidth: true; text: modelData.notes; font.pixelSize: 10; color: theme.muted; elide: Text.ElideRight }
+                                            Item {
+                                                Layout.preferredWidth: 50
+                                                implicitHeight: 18
+                                                Rectangle {
+                                                    visible: doneGoalRow.isCont
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: parent.width; height: 16
+                                                    color: "#103242"; border.width: 1; border.color: theme.cyan
+                                                    Label { anchors.centerIn: parent; text: qsTr("CONTR"); font.pixelSize: 8; font.bold: true; color: theme.cyan }
+                                                }
+                                                Label {
+                                                    visible: !doneGoalRow.isCont
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: parent.width
+                                                    text: modelData.phase; font.pixelSize: 10; color: theme.muted; elide: Text.ElideRight
+                                                }
+                                            }
+                                            Label {
+                                                Layout.preferredWidth: 280
+                                                text: doneGoalRow.isCont ? (modelData.id + " · " + modelData.title) : modelData.title
+                                                font.pixelSize: 11; font.bold: doneGoalRow.isCont
+                                                color: doneGoalRow.isCont ? "#e8f6fc" : theme.foreground
+                                                elide: Text.ElideRight
+                                            }
+                                            Label { Layout.fillWidth: true; text: modelData.notes; font.pixelSize: 10; color: doneGoalRow.isCont ? "#96b8c9" : theme.muted; elide: Text.ElideRight }
                                             RowLayout {
                                                 Layout.fillWidth: false
                                                 Layout.preferredWidth: 88; Layout.minimumWidth: 88; Layout.maximumWidth: 88
                                                 spacing: 3
-                                                ApexButton { Layout.fillWidth: true; text: qsTr("RESTORE"); onClicked: backend.restoreGoal(modelData.index) }
-                                                ApexButton { compact: true; danger: true; text: "×"; onClicked: backend.deleteGoal(modelData.index) }
+                                                ApexButton {
+                                                    visible: doneGoalRow.isCont
+                                                    Layout.fillWidth: true
+                                                    text: qsTr("CONTD ↗")
+                                                    onClicked: backend.requestInspect("CONTD", doneGoalRow.modelData.contractId)
+                                                }
+                                                ApexButton { visible: !doneGoalRow.isCont; Layout.fillWidth: true; text: qsTr("RESTORE"); onClicked: backend.restoreGoal(modelData.index) }
+                                                ApexButton { visible: !doneGoalRow.isCont; compact: true; danger: true; text: "×"; onClicked: backend.deleteGoal(modelData.index) }
                                             }
                                         }
                                     }

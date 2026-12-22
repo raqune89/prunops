@@ -1301,6 +1301,183 @@ void Backend::recomputeHaul() {
 void Backend::recomputeGoals() {
     m_goalsList.clear();
     m_completedGoalsList.clear();
+    m_activeContractCount = 0;
+
+    // 0. Live Active In-Game Contracts (FIO /contract/allcontracts) — surfaced right at the
+    //    top of the Goals list and visually differentiated with isContract: true!
+    //    NOTE: In Prosperous Universe, "CLOSED" means signed & active ("deal closed"),
+    //    "PARTIALLY_FULFILLED" means active with some conditions done, and "OPEN" is proposed.
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    auto isActiveContractStatus = [](const QString &st) {
+        return st == QStringLiteral("CLOSED")
+               || st == QStringLiteral("PARTIALLY_FULFILLED")
+               || st == QStringLiteral("OPEN");
+    };
+    auto formatDueCountdown = [&](qint64 dueMs, bool &overdue, bool &urgent) -> QString {
+        overdue = false;
+        urgent = false;
+        if (dueMs <= 0)
+            return QStringLiteral("—");
+        const qint64 diffMs = dueMs - nowMs;
+        if (diffMs <= 0) {
+            overdue = true;
+            urgent = true;
+            return QStringLiteral("DUE!");
+        }
+        const qint64 totalHrs = diffMs / 3600000LL;
+        if (totalHrs < 24) {
+            urgent = true;
+            return QStringLiteral("%1h").arg(std::max<qint64>(1, totalHrs));
+        }
+        const qint64 days = totalHrs / 24;
+        const qint64 remHrs = totalHrs % 24;
+        if (days < 3)
+            urgent = true;
+        return remHrs > 0 ? QStringLiteral("%1d %2h").arg(days).arg(remHrs)
+                          : QStringLiteral("%1d").arg(days);
+    };
+
+    QVector<ContractInfo> activeContracts;
+    QVector<ContractInfo> fulfilledContracts;
+    for (const auto &c : m_company.contracts) {
+        if (isActiveContractStatus(c.status))
+            activeContracts.push_back(c);
+        else if (c.status == QStringLiteral("FULFILLED"))
+            fulfilledContracts.push_back(c);
+    }
+    std::sort(activeContracts.begin(), activeContracts.end(), [](const ContractInfo &a, const ContractInfo &b) {
+        const qint64 da = a.dueDateMs > 0 ? a.dueDateMs : std::numeric_limits<qint64>::max();
+        const qint64 db = b.dueDateMs > 0 ? b.dueDateMs : std::numeric_limits<qint64>::max();
+        return da < db;
+    });
+    std::sort(fulfilledContracts.begin(), fulfilledContracts.end(), [](const ContractInfo &a, const ContractInfo &b) {
+        return a.dateMs > b.dateMs;
+    });
+
+    auto buildContractRow = [&](const ContractInfo &c, bool isFulfilled) -> QVariantMap {
+        int fulfilled = 0;
+        const int total = c.conditions.size();
+        int factionContractCount = 0;
+        QString primaryAction;
+        QStringList rewardParts;
+        QStringList summaryParts;
+        for (const auto &cond : c.conditions) {
+            if (cond.status == QStringLiteral("FULFILLED"))
+                fulfilled++;
+            const bool isMine = (!c.party.isEmpty() && cond.party == c.party);
+            if (cond.type == QStringLiteral("EXPLORATION")) {
+                QString desc = cond.address.isEmpty()
+                               ? QStringLiteral("Explore planet")
+                               : QStringLiteral("Explore %1").arg(cond.address);
+                if (primaryAction.isEmpty()) primaryAction = desc;
+                summaryParts << desc;
+            } else if (cond.type == QStringLiteral("FULFILL_COUNTRY_CONTRACT")) {
+                factionContractCount++;
+            } else if (cond.type == QStringLiteral("COMEX_PURCHASE_PICKUP")) {
+                if (!cond.materialTicker.isEmpty() && cond.materialAmount > 0)
+                    rewardParts << QStringLiteral("%1 %2").arg(cond.materialAmount).arg(cond.materialTicker);
+            } else if (cond.type == QStringLiteral("PAYMENT") || cond.type == QStringLiteral("LOAN_INSTALLMENT")) {
+                if (cond.amount > 0.0) {
+                    const QString payStr = QStringLiteral("%1 %2")
+                                               .arg(qRound(cond.amount))
+                                               .arg(cond.currency.isEmpty() ? currencyCode() : cond.currency);
+                    if (!isMine) rewardParts << payStr;
+                    else summaryParts << QStringLiteral("Pay %1").arg(payStr);
+                }
+            } else if (!cond.materialTicker.isEmpty() && cond.materialAmount > 0) {
+                QString verb = cond.type == QStringLiteral("PROVISION") ? QStringLiteral("Provide")
+                             : (cond.type.contains(QStringLiteral("PICKUP")) ? QStringLiteral("Pickup") : QStringLiteral("Deliver"));
+                QString desc = QStringLiteral("%1 %2 %3").arg(verb).arg(cond.materialAmount).arg(cond.materialTicker);
+                if (!cond.address.isEmpty())
+                    desc += QStringLiteral(" @ %1").arg(cond.address);
+                if (primaryAction.isEmpty())
+                    primaryAction = desc;
+                summaryParts << desc;
+            } else if (cond.type.contains(QStringLiteral("SHIPMENT"))) {
+                QString desc = cond.weight > 0.0
+                               ? QStringLiteral("Ship %1t").arg(cond.weight, 0, 'f', 0)
+                               : QStringLiteral("Deliver shipment");
+                if (!cond.destination.isEmpty())
+                    desc += QStringLiteral(" → %1").arg(cond.destination);
+                else if (!cond.address.isEmpty())
+                    desc += QStringLiteral(" @ %1").arg(cond.address);
+                if (primaryAction.isEmpty())
+                    primaryAction = desc;
+                summaryParts << desc;
+            } else if (cond.type != QStringLiteral("REPUTATION") && primaryAction.isEmpty()) {
+                QString nice = cond.type;
+                nice.replace('_', ' ');
+                if (!nice.isEmpty())
+                    primaryAction = nice.left(1) + nice.mid(1).toLower();
+            }
+        }
+        if (factionContractCount > 0 && primaryAction.isEmpty()) {
+            primaryAction = QStringLiteral("Fulfill %1 Faction Contract%2")
+                                .arg(factionContractCount)
+                                .arg(factionContractCount > 1 ? QStringLiteral("s") : QString());
+        }
+
+        const QString partner = !c.partnerCode.isEmpty()
+                                ? QStringLiteral("%1 (%2)").arg(c.partnerName.isEmpty() ? c.partnerCode : c.partnerName, c.partnerCode)
+                                : c.partnerName;
+        QString title = !c.name.trimmed().isEmpty() ? c.name.trimmed()
+                      : (!primaryAction.isEmpty() ? primaryAction : QStringLiteral("Contract #%1").arg(c.contractLocalId));
+        if (!partner.isEmpty() && !title.contains(partner, Qt::CaseInsensitive))
+            title += QStringLiteral(" · %1").arg(partner);
+
+        QStringList noteParts;
+        noteParts << QStringLiteral("%1/%2 cond").arg(fulfilled).arg(total);
+        if (!rewardParts.isEmpty())
+            noteParts << QStringLiteral("Reward: %1").arg(rewardParts.join(QStringLiteral(" + ")));
+        if (!summaryParts.isEmpty())
+            noteParts << summaryParts.join(QStringLiteral(" · "));
+        else if (!c.preamble.trimmed().isEmpty() && c.preamble.trimmed().compare(QStringLiteral("preamble"), Qt::CaseInsensitive) != 0)
+            noteParts << c.preamble.trimmed();
+
+        bool overdue = false, urgent = false;
+        const QString etaText = isFulfilled ? QStringLiteral("Done") : formatDueCountdown(c.dueDateMs, overdue, urgent);
+        const double pct = isFulfilled ? 100.0
+                                       : (total > 0 ? (static_cast<double>(fulfilled) / total * 100.0) : 0.0);
+        const QString stLabel = isFulfilled ? QStringLiteral("FULFILLED")
+                              : (overdue ? QStringLiteral("OVERDUE")
+                              : (c.status == QStringLiteral("PARTIALLY_FULFILLED") ? QStringLiteral("PARTIAL")
+                               : (c.status == QStringLiteral("OPEN") ? QStringLiteral("DRAFT")
+                                                                     : QStringLiteral("ACTIVE"))));
+        const QString doneDate = (isFulfilled && c.dateMs > 0)
+                                 ? QDateTime::fromMSecsSinceEpoch(c.dateMs).toString(QStringLiteral("yyyy-MM-dd"))
+                                 : QString();
+
+        return QVariantMap{
+            {QStringLiteral("index"), -1},
+            {QStringLiteral("isContract"), true},
+            {QStringLiteral("contractId"), c.contractLocalId},
+            {QStringLiteral("contractUrgent"), urgent},
+            {QStringLiteral("contractOverdue"), overdue},
+            {QStringLiteral("id"), c.contractLocalId},
+            {QStringLiteral("phase"), QStringLiteral("CONTRACT")},
+            {QStringLiteral("title"), title},
+            {QStringLiteral("type"), QStringLiteral("Contract")},
+            {QStringLiteral("target"), static_cast<double>(std::max(1, total))},
+            {QStringLiteral("current"), static_cast<double>(isFulfilled ? std::max(1, total) : fulfilled)},
+            {QStringLiteral("manualCurrent"), static_cast<double>(fulfilled)},
+            {QStringLiteral("autoLink"), true},
+            {QStringLiteral("pct"), pct},
+            {QStringLiteral("eta"), etaText},
+            {QStringLiteral("status"), stLabel},
+            {QStringLiteral("rawStatus"), c.status},
+            {QStringLiteral("readyToAck"), false},
+            {QStringLiteral("archived"), isFulfilled},
+            {QStringLiteral("completedDate"), doneDate},
+            {QStringLiteral("notes"), noteParts.join(QStringLiteral(" · "))}
+        };
+    };
+
+    m_activeContractCount = activeContracts.size();
+    for (const auto &c : activeContracts)
+        m_goalsList.append(buildContractRow(c, false));
+    for (const auto &c : fulfilledContracts)
+        m_completedGoalsList.append(buildContractRow(c, true));
+
     const double cash = m_kpis.value(QStringLiteral("spendableAic")).toDouble();
     const double cashflow = m_kpis.value(QStringLiteral("dailyCashflow")).toDouble();
     const int liveBases = std::max<int>(1, m_company.sites.size());
@@ -1398,6 +1575,10 @@ void Backend::recomputeGoals() {
 
         const QVariantMap row{
             {QStringLiteral("index"), i},
+            {QStringLiteral("isContract"), false},
+            {QStringLiteral("contractId"), QString()},
+            {QStringLiteral("contractUrgent"), false},
+            {QStringLiteral("contractOverdue"), false},
             {QStringLiteral("id"), g.id},
             {QStringLiteral("phase"), g.phase},
             {QStringLiteral("title"), displayTitle},
@@ -2029,6 +2210,77 @@ void Backend::addShoppingItem(const QString &ticker, double qty, const QString &
     setActionNotice(QStringLiteral("Added %1 %2 to 06. TRIP shopping list")
                         .arg(static_cast<int>(qCeil(qty)))
                         .arg(t));
+}
+
+void Backend::adjustShoppingTicker(const QString &ticker, double delta, const QString &source, int priority) {
+    const QString t = ticker.trimmed().toUpper();
+    if (t.isEmpty() || qFuzzyIsNull(delta))
+        return;
+    if (delta > 0.0) {
+        addShoppingItem(t, delta, source, priority);
+        return;
+    }
+    for (int i = 0; i < m_shopping.size(); ++i) {
+        if (m_shopping[i].ticker == t) {
+            const double removed = std::min(m_shopping[i].qty, -delta);
+            const double nextQty = m_shopping[i].qty + delta;
+            if (nextQty <= 0.0) {
+                m_shopping.removeAt(i);
+                m_store.saveShopping(m_shopping);
+                recomputeHaul();
+                setActionNotice(QStringLiteral("Removed %1 from 06. TRIP shopping list").arg(t));
+            } else {
+                m_shopping[i].qty = nextQty;
+                m_store.saveShopping(m_shopping);
+                recomputeHaul();
+                setActionNotice(QStringLiteral("Removed %1 %2 from 06. TRIP shopping list (remaining %3)")
+                                    .arg(static_cast<int>(qCeil(removed)))
+                                    .arg(t)
+                                    .arg(static_cast<int>(qCeil(nextQty))));
+            }
+            return;
+        }
+    }
+}
+
+double Backend::shoppingQtyForTicker(const QString &ticker) const {
+    const QString t = ticker.trimmed().toUpper();
+    for (const auto &s : m_shopping) {
+        if (s.ticker == t)
+            return s.qty;
+    }
+    return 0.0;
+}
+
+QVariantMap Backend::materialQuickInfo(const QString &ticker) const {
+    const QString t = ticker.trimmed().toUpper();
+    QVariantMap out;
+    out.insert(QStringLiteral("ticker"), t);
+    out.insert(QStringLiteral("inShopping"), shoppingQtyForTicker(t));
+    out.insert(QStringLiteral("exchange"), m_settings.exchange);
+    out.insert(QStringLiteral("currency"), currencyCode());
+    if (m_gameData.materialsByTicker.contains(t)) {
+        const auto &m = m_gameData.materialsByTicker.value(t);
+        out.insert(QStringLiteral("name"), m.name.isEmpty() ? t : m.name);
+        out.insert(QStringLiteral("category"), m.category);
+        out.insert(QStringLiteral("weight"), m.weight);
+        out.insert(QStringLiteral("volume"), m.volume);
+    } else {
+        out.insert(QStringLiteral("name"), t);
+        out.insert(QStringLiteral("category"), QString());
+        out.insert(QStringLiteral("weight"), 0.0);
+        out.insert(QStringLiteral("volume"), 0.0);
+    }
+    const double ask = m_gameData.priceFor(t, m_settings.exchange, QStringLiteral("Ask"));
+    out.insert(QStringLiteral("ask"), ask);
+    return out;
+}
+
+void Backend::requestShopPicker(const QString &ticker, double suggestedQty, const QString &source, int priority) {
+    const QString t = ticker.trimmed().toUpper();
+    if (t.isEmpty())
+        return;
+    emit shopPickerRequested(t, suggestedQty, source, priority);
 }
 
 void Backend::setShoppingItemQty(int index, double qty) {
@@ -2858,25 +3110,48 @@ void Backend::clearActiveGoals() {
 }
 
 void Backend::autoAssessGoals(bool replaceActive) {
-    if (replaceActive) {
-        QVector<GoalItem> archivedOnly;
-        for (const auto &g : m_goals) {
-            if (g.archived)
-                archivedOnly.push_back(g);
+    // Never remove green/completed goals (readyToAck) automatically — they stay until
+    // the user explicitly clicks ✓ ACK (to archive) or × (to delete)!
+    QSet<int> completedPendingAck;
+    for (const auto &v : m_goalsList) {
+        const auto m = v.toMap();
+        if (!m.value(QStringLiteral("isContract")).toBool() && m.value(QStringLiteral("readyToAck")).toBool()) {
+            const int idx = m.value(QStringLiteral("index"), -1).toInt();
+            if (idx >= 0)
+                completedPendingAck.insert(idx);
         }
-        m_goals = archivedOnly;
+    }
+
+    if (replaceActive) {
+        QVector<GoalItem> kept;
+        for (int i = 0; i < m_goals.size(); ++i) {
+            if (m_goals[i].archived || completedPendingAck.contains(i))
+                kept.push_back(m_goals[i]);
+        }
+        m_goals = kept;
     }
 
     int activeCount = 0;
+    int maxNum = 0;
     for (const auto &g : m_goals) {
         if (!g.archived) activeCount++;
+        if (g.id.startsWith('G')) {
+            bool ok = false;
+            const int n = g.id.mid(1).toInt(&ok);
+            if (ok) maxNum = std::max(maxNum, n);
+        }
     }
     const int slotsAvailable = std::max(0, 10 - activeCount);
-    if (slotsAvailable == 0)
+    if (slotsAvailable == 0) {
+        m_store.saveGoals(m_goals);
+        recomputeGoals();
+        recomputeDashboard();
+        emit dataChanged();
         return;
+    }
 
     const auto generated = AdvisorEngine::suggestGoals(m_company, m_plans, m_gameData, m_settings, m_goals, slotsAvailable);
-    int nextNum = m_goals.size() + 1;
+    int nextNum = std::max<int>(m_goals.size() + 1, maxNum + 1);
     for (const auto &s : generated) {
         GoalItem g;
         g.id = QStringLiteral("G%1").arg(nextNum++);
@@ -3026,6 +3301,12 @@ void Backend::requestInspectGoal(int goalIndex) {
     emit inspectRequested(QStringLiteral("GOAL"), QString::number(goalIndex));
 }
 
+void Backend::navigateTo(const QString &page, const QString &query) {
+    if (page.trimmed().isEmpty())
+        return;
+    emit navigateRequested(page.trimmed().toUpper(), query.trimmed());
+}
+
 QVariantMap Backend::inspectGoal(int goalIndex) const {
     auto findInList = [&](const QVariantList &list) -> QVariantMap {
         for (const auto &v : list) {
@@ -3096,6 +3377,201 @@ QVariantMap Backend::inspectGoal(int goalIndex) const {
 
     row[QStringLiteral("detailLines")] = details;
     return row;
+}
+
+QVariantMap Backend::inspectContract(const QString &contractLocalId) const {
+    const QString cid = contractLocalId.trimmed();
+    if (cid.isEmpty())
+        return {};
+    const ContractInfo *found = nullptr;
+    for (const auto &c : m_company.contracts) {
+        if (c.contractLocalId == cid) {
+            found = &c;
+            break;
+        }
+    }
+    if (!found)
+        return {};
+
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    auto extractLocationQuery = [](const QString &addr) -> QString {
+        const int lp = addr.lastIndexOf('(');
+        const int rp = addr.lastIndexOf(')');
+        if (lp >= 0 && rp > lp + 1)
+            return addr.mid(lp + 1, rp - lp - 1).trimmed();
+        return addr.trimmed();
+    };
+    auto formatDuration = [](qint64 ms) -> QString {
+        if (ms <= 0) return QString();
+        const qint64 hrs = ms / 3600000LL;
+        if (hrs < 24) return QStringLiteral("%1h").arg(std::max<qint64>(1, hrs));
+        const qint64 d = hrs / 24;
+        const qint64 r = hrs % 24;
+        return r > 0 ? QStringLiteral("%1d %2h").arg(d).arg(r) : QStringLiteral("%1d").arg(d);
+    };
+
+    const QString partnerDisplay = !found->partnerName.isEmpty() ? found->partnerName
+                                 : (!found->partnerCode.isEmpty() ? found->partnerCode : QStringLiteral("Partner"));
+
+    int fulfilled = 0;
+    QVariantList condList;
+    for (const auto &cond : found->conditions) {
+        const bool isFulfilled = (cond.status == QStringLiteral("FULFILLED"));
+        if (isFulfilled)
+            fulfilled++;
+        const bool isMine = (!found->party.isEmpty() && cond.party == found->party);
+        const QString cur = cond.currency.isEmpty() ? currencyCode() : cond.currency;
+
+        // Authentic in-game PrUn condition description matching APEX CONTD wording
+        QString inGameDesc;
+        if (cond.type == QStringLiteral("EXPLORATION")) {
+            inGameDesc = cond.address.isEmpty()
+                         ? QStringLiteral("Explore target planet")
+                         : QStringLiteral("Explore %1").arg(cond.address);
+        } else if (cond.type == QStringLiteral("COMEX_PURCHASE_PICKUP")) {
+            inGameDesc = QStringLiteral("Pick up %1 × %2 (%3 / %1 picked up)")
+                             .arg(cond.materialAmount).arg(cond.materialTicker).arg(cond.pickedUpAmount);
+        } else if (cond.type == QStringLiteral("DELIVERY")) {
+            inGameDesc = QStringLiteral("Deliver %1 × %2").arg(cond.materialAmount).arg(cond.materialTicker);
+        } else if (cond.type == QStringLiteral("PROVISION")) {
+            inGameDesc = QStringLiteral("Provide %1 × %2").arg(cond.materialAmount).arg(cond.materialTicker);
+        } else if (cond.type == QStringLiteral("PROVISION_SHIPMENT")) {
+            inGameDesc = QStringLiteral("Provide shipment (%1t / %2m³)")
+                             .arg(cond.weight, 0, 'f', 1).arg(cond.volume, 0, 'f', 1);
+        } else if (cond.type == QStringLiteral("PICKUP_SHIPMENT")) {
+            inGameDesc = QStringLiteral("Pick up shipment (%1t / %2m³)")
+                             .arg(cond.weight, 0, 'f', 1).arg(cond.volume, 0, 'f', 1);
+        } else if (cond.type == QStringLiteral("DELIVERY_SHIPMENT")) {
+            inGameDesc = cond.destination.isEmpty()
+                         ? QStringLiteral("Deliver shipment to destination")
+                         : QStringLiteral("Deliver shipment to %1").arg(cond.destination);
+        } else if (cond.type == QStringLiteral("PAYMENT")) {
+            inGameDesc = isMine
+                         ? QStringLiteral("Pay %1 %2 to %3").arg(qRound(cond.amount)).arg(cur, partnerDisplay)
+                         : QStringLiteral("Receive payment of %1 %2 from %3").arg(qRound(cond.amount)).arg(cur, partnerDisplay);
+        } else if (cond.type == QStringLiteral("LOAN_INSTALLMENT")) {
+            inGameDesc = QStringLiteral("Loan installment of %1 %2").arg(qRound(cond.amount)).arg(cur);
+        } else if (cond.type == QStringLiteral("REPUTATION")) {
+            inGameDesc = QStringLiteral("Receive reputation from %1").arg(partnerDisplay);
+        } else if (cond.type == QStringLiteral("FULFILL_COUNTRY_CONTRACT")) {
+            inGameDesc = QStringLiteral("Fulfill a faction contract");
+        } else if (cond.type == QStringLiteral("BASE_CONSTRUCTION")) {
+            inGameDesc = QStringLiteral("Construct a base");
+        } else if (cond.type == QStringLiteral("BUILDING_CONSTRUCTION")) {
+            inGameDesc = QStringLiteral("Construct a building");
+        } else if (cond.type == QStringLiteral("PRODUCTION_RUN") || cond.type == QStringLiteral("PRODUCTION_ORDER_COMPLETED")) {
+            inGameDesc = QStringLiteral("Complete a production order");
+        } else if (cond.type == QStringLiteral("START_FLIGHT")) {
+            inGameDesc = QStringLiteral("Start a ship flight");
+        } else if (cond.type == QStringLiteral("FINISH_FLIGHT")) {
+            inGameDesc = QStringLiteral("Finish a ship flight");
+        } else if (cond.type == QStringLiteral("PLACE_ORDER")) {
+            inGameDesc = QStringLiteral("Place a Commodity Exchange order");
+        } else {
+            QString nice = cond.type;
+            nice.replace('_', ' ');
+            inGameDesc = nice.isEmpty() ? QStringLiteral("Contract condition")
+                                        : (nice.left(1) + nice.mid(1).toLower());
+        }
+
+        QStringList depParts;
+        for (int depIdx : cond.dependencyIndices)
+            depParts << QStringLiteral("#%1").arg(depIdx);
+
+        QString dueStr = QStringLiteral("—");
+        if (cond.deadlineMs > 0) {
+            dueStr = QDateTime::fromMSecsSinceEpoch(cond.deadlineMs).toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+        } else if (cond.deadlineDurationMs > 0) {
+            const QString dur = formatDuration(cond.deadlineDurationMs);
+            dueStr = depParts.isEmpty() ? QStringLiteral("Within %1").arg(dur)
+                                        : QStringLiteral("Within %1 after %2").arg(dur, depParts.join(QStringLiteral(", ")));
+        }
+
+        // Determine helpful quick-page link for action conditions (e.g. flight/production/building)
+        QString quickPage, quickLabel;
+        if (cond.type == QStringLiteral("START_FLIGHT") || cond.type == QStringLiteral("FINISH_FLIGHT")
+            || cond.type == QStringLiteral("PRODUCTION_RUN") || cond.type == QStringLiteral("PRODUCTION_ORDER_COMPLETED")) {
+            quickPage = QStringLiteral("OPS");
+            quickLabel = QStringLiteral("01. OPS ↗");
+        } else if (cond.type == QStringLiteral("BASE_CONSTRUCTION") || cond.type == QStringLiteral("BUILDING_CONSTRUCTION")) {
+            quickPage = QStringLiteral("PLAN");
+            quickLabel = QStringLiteral("02. PLAN ↗");
+        } else if (cond.type == QStringLiteral("PLACE_ORDER")) {
+            quickPage = QStringLiteral("MARKET");
+            quickLabel = QStringLiteral("05. MARKET ↗");
+        }
+
+        condList.append(QVariantMap{
+            {QStringLiteral("index"), cond.conditionIndex},
+            {QStringLiteral("type"), cond.type},
+            {QStringLiteral("description"), inGameDesc},
+            {QStringLiteral("dependencies"), depParts.isEmpty() ? QString() : QStringLiteral("Requires %1").arg(depParts.join(QStringLiteral(", ")))},
+            {QStringLiteral("party"), cond.party},
+            {QStringLiteral("isMine"), isMine},
+            {QStringLiteral("status"), cond.status},
+            {QStringLiteral("fulfilled"), isFulfilled},
+            {QStringLiteral("materialTicker"), cond.materialTicker},
+            {QStringLiteral("materialAmount"), cond.materialAmount},
+            {QStringLiteral("pickedUpAmount"), cond.pickedUpAmount},
+            {QStringLiteral("amount"), cond.amount},
+            {QStringLiteral("currency"), cur},
+            {QStringLiteral("address"), cond.address},
+            {QStringLiteral("addressQuery"), extractLocationQuery(cond.address)},
+            {QStringLiteral("destination"), cond.destination},
+            {QStringLiteral("destinationQuery"), extractLocationQuery(cond.destination)},
+            {QStringLiteral("weight"), cond.weight},
+            {QStringLiteral("volume"), cond.volume},
+            {QStringLiteral("deadlineText"), dueStr},
+            {QStringLiteral("quickPage"), quickPage},
+            {QStringLiteral("quickLabel"), quickLabel}
+        });
+    }
+
+    const int total = found->conditions.size();
+    const double pct = total > 0 ? (static_cast<double>(fulfilled) / total * 100.0) : 0.0;
+    const bool overdue = (found->dueDateMs > 0 && found->dueDateMs <= nowMs);
+    QString countdown = QStringLiteral("—");
+    QString dueDateStr = QStringLiteral("No deadline");
+    if (found->dueDateMs > 0) {
+        dueDateStr = QDateTime::fromMSecsSinceEpoch(found->dueDateMs).toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+        const qint64 diffMs = found->dueDateMs - nowMs;
+        if (diffMs <= 0) {
+            countdown = QStringLiteral("OVERDUE");
+        } else {
+            const qint64 hrs = diffMs / 3600000LL;
+            countdown = hrs < 24 ? QStringLiteral("%1h left").arg(std::max<qint64>(1, hrs))
+                                 : QStringLiteral("%1d %2h left").arg(hrs / 24).arg(hrs % 24);
+        }
+    }
+
+    const QString partner = !found->partnerCode.isEmpty()
+                            ? QStringLiteral("%1 (%2)").arg(found->partnerName.isEmpty() ? found->partnerCode : found->partnerName, found->partnerCode)
+                            : (found->partnerName.isEmpty() ? QStringLiteral("Unknown Partner") : found->partnerName);
+
+    const QString cleanPreamble = (found->preamble.trimmed().compare(QStringLiteral("preamble"), Qt::CaseInsensitive) == 0)
+                                  ? QString() : found->preamble.trimmed();
+    const bool isFulfilled = (found->status == QStringLiteral("FULFILLED"));
+    const QString niceStatus = isFulfilled ? QStringLiteral("FULFILLED")
+                             : (overdue ? QStringLiteral("OVERDUE")
+                             : (found->status == QStringLiteral("CLOSED") ? QStringLiteral("ACTIVE (SIGNED)")
+                              : (found->status == QStringLiteral("PARTIALLY_FULFILLED") ? QStringLiteral("PARTIALLY FULFILLED")
+                                                                                        : found->status)));
+    return QVariantMap{
+        {QStringLiteral("contractLocalId"), found->contractLocalId},
+        {QStringLiteral("name"), found->name.isEmpty() ? QStringLiteral("Contract #%1").arg(found->contractLocalId) : found->name},
+        {QStringLiteral("preamble"), cleanPreamble},
+        {QStringLiteral("party"), found->party},
+        {QStringLiteral("status"), niceStatus},
+        {QStringLiteral("fulfilled"), isFulfilled},
+        {QStringLiteral("partner"), partner},
+        {QStringLiteral("dueCountdown"), isFulfilled ? QStringLiteral("Fulfilled") : countdown},
+        {QStringLiteral("dueDateStr"), dueDateStr},
+        {QStringLiteral("overdue"), !isFulfilled && overdue},
+        {QStringLiteral("fulfilledCount"), fulfilled},
+        {QStringLiteral("totalCount"), total},
+        {QStringLiteral("pct"), pct},
+        {QStringLiteral("conditions"), condList}
+    };
 }
 
 QVariantMap Backend::inspectMaterial(const QString &tickerRaw) const {

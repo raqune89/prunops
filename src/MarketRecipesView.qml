@@ -33,6 +33,24 @@ Item {
 
     function focusSearch() { searchField.forceActiveFocus() }
 
+    function openMaterial(ticker) {
+        root.subTab = 1
+        root.selectedBld = ""
+        bldFilterAuto.clear()
+        tierBox.currentIndex = 0
+        searchField.text = String(ticker || "").toUpperCase()
+        runFilter()
+    }
+
+    function openBuilding(ticker) {
+        root.subTab = 0
+        searchField.text = ""
+        tierBox.currentIndex = 0
+        root.selectedBld = String(ticker || "").toUpperCase()
+        bldFilterAuto.text = root.selectedBld
+        runFilter()
+    }
+
     function runFilter() {
         const tier = tierBox.currentIndex <= 0 ? "" : tierBox.currentText
         backend.filterExplorer(
@@ -144,6 +162,7 @@ Item {
 
                         Label { visible: root.subTab === 0; text: qsTr("Bld:"); font.pixelSize: 10; color: theme.muted }
                         ApexAutoComplete {
+                            id: bldFilterAuto
                             visible: root.subTab === 0
                             Layout.preferredWidth: 136
                             items: backend.availableBuildings
@@ -345,8 +364,8 @@ Item {
                                         ApexButton {
                                             Layout.preferredWidth: 56
                                             compact: true
-                                            text: qsTr("+10")
-                                            onClicked: backend.addShoppingItem(modelData.ticker, 10, "MKT", 2)
+                                            text: qsTr("+ SHOP")
+                                            onClicked: backend.requestShopPicker(modelData.ticker, 10, "MKT", 2)
                                         }
                                     }
                                 }

@@ -53,6 +53,19 @@ Item {
 
     function focusSearch() { queryField.forceActiveFocus() }
 
+    function openPlanet(query) {
+        resField.text = ""
+        minConcField.text = ""
+        fertileCheck.checked = false
+        normalCheck.checked = false
+        maxJumpsBox.currentIndex = 0
+        cogcBox.currentIndex = 0
+        queryField.text = String(query || "")
+        root.sortKey = ""
+        runSearch()
+        root.selectedRow = 0
+    }
+
     function runSearch() {
         root.selectedRow = 0
         const jumpsVal = maxJumpsBox.currentIndex === 0 ? 99 : parseInt(maxJumpsBox.currentText)

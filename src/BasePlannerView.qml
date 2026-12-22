@@ -910,7 +910,7 @@ Item {
                                                     anchors.centerIn: parent
                                                     visible: Number(modelData.toBuy || 0) > 0
                                                     compact: true; text: qsTr("+ SHOP")
-                                                    onClicked: backend.addShoppingItem(modelData.ticker, Number(modelData.toBuy), "BUILD", 2)
+                                                    onClicked: backend.requestShopPicker(modelData.ticker, Number(modelData.toBuy), "BUILD", 2)
                                                 }
                                             }
                                         }

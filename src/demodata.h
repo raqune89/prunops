@@ -238,6 +238,33 @@ inline DemoBundle buildDemoBundle() {
     s2.lastRepairOrCreatedMs = nowMs - 24 * dayMs;
     d.company.ships = {s1, s2};
 
+    // 1 Active Sample Contract (differentiated at top of 03. EMPIRE Goals!)
+    ContractInfo sampleContract;
+    sampleContract.contractLocalId = QStringLiteral("401");
+    sampleContract.name = QStringLiteral("Weekly RAT Supply — Antares Station");
+    sampleContract.preamble = QStringLiteral("Deliver 40 Basic Rations to Antares Station warehouse. Payment released automatically upon delivery.");
+    sampleContract.party = QStringLiteral("PROVIDER");
+    sampleContract.status = QStringLiteral("PARTIALLY_FULFILLED");
+    sampleContract.partnerName = QStringLiteral("Antares Provisioning Guild");
+    sampleContract.partnerCode = QStringLiteral("APG");
+    sampleContract.dateMs = nowMs - dayMs;
+    sampleContract.dueDateMs = nowMs + (2 * dayMs + 6 * 3600000LL);
+    ContractConditionInfo c1;
+    c1.conditionIndex = 0; c1.type = QStringLiteral("PROVISION"); c1.party = QStringLiteral("CUSTOMER");
+    c1.status = QStringLiteral("FULFILLED"); c1.amount = 12400.0; c1.currency = QStringLiteral("AIC");
+    c1.address = QStringLiteral("Antares Station (ANT)");
+    ContractConditionInfo c2;
+    c2.conditionIndex = 1; c2.dependencyIndices = {0}; c2.type = QStringLiteral("DELIVERY"); c2.party = QStringLiteral("PROVIDER");
+    c2.status = QStringLiteral("PENDING"); c2.materialTicker = QStringLiteral("RAT"); c2.materialAmount = 40;
+    c2.address = QStringLiteral("Antares Station (ANT)"); c2.weight = 8.4; c2.volume = 4.0;
+    c2.deadlineMs = nowMs + (2 * dayMs + 6 * 3600000LL);
+    ContractConditionInfo c3;
+    c3.conditionIndex = 2; c3.dependencyIndices = {1}; c3.type = QStringLiteral("PAYMENT"); c3.party = QStringLiteral("CUSTOMER");
+    c3.status = QStringLiteral("PENDING"); c3.amount = 12400.0; c3.currency = QStringLiteral("AIC");
+    c3.deadlineDurationMs = dayMs;
+    sampleContract.conditions = {c1, c2, c3};
+    d.company.contracts = {sampleContract};
+
     // 2 Base Plans (Live + Wave 2 Draft)
     BasePlan livePlan;
     livePlan.id = QStringLiteral("demo-live");
