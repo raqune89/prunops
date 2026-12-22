@@ -171,7 +171,13 @@ int main(int argc, char *argv[]) {
     app.setApplicationVersion(QStringLiteral(PRUNOPS_VERSION));
 
     QString customDataDir;
+#ifdef PRUNOPS_DEV_BUILD
+    bool isDevBuild = true;
+    QString customTitle = QStringLiteral("PRUN OPS DEV // APEX");
+#else
+    bool isDevBuild = false;
     QString customTitle = QStringLiteral("PRUN OPS // APEX");
+#endif
     bool smokeTest = false;
     QString smokeLogPath;
     const QStringList args = app.arguments();
@@ -184,6 +190,8 @@ int main(int argc, char *argv[]) {
             customTitle = args[++i];
         } else if (args[i].startsWith(QStringLiteral("--title="))) {
             customTitle = args[i].mid(8);
+        } else if (args[i] == QStringLiteral("--dev")) {
+            isDevBuild = true;
         } else if (args[i] == QStringLiteral("--smoke-test")) {
             smokeTest = true;
         } else if (args[i] == QStringLiteral("--smoke-log") && i + 1 < args.size()) {
@@ -193,12 +201,19 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    if (customTitle.contains(QStringLiteral("TEST"), Qt::CaseInsensitive)
+        || customTitle.contains(QStringLiteral("DEV"), Qt::CaseInsensitive)) {
+        isDevBuild = true;
+    }
+
     QTemporaryDir smokeTempDir;
     if (smokeTest && customDataDir.isEmpty() && smokeTempDir.isValid())
         customDataDir = smokeTempDir.path();
 
-    app.setDesktopFileName("prunops");
-    app.setWindowIcon(QIcon::fromTheme("prunops", QIcon(":/prunops.svg")));
+    app.setDesktopFileName(isDevBuild ? QStringLiteral("prunops-test") : QStringLiteral("prunops"));
+    app.setWindowIcon(isDevBuild
+                          ? QIcon(QStringLiteral(":/prunops-dev.svg"))
+                          : QIcon::fromTheme(QStringLiteral("prunops"), QIcon(QStringLiteral(":/prunops.svg"))));
 
     QQuickStyle::setStyle("Material");
 
@@ -227,6 +242,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("appWindowTitle", customTitle);
     engine.rootContext()->setContextProperty("allowAutoOnboarding", allowAutoOnboarding);
+    engine.rootContext()->setContextProperty("isDevBuild", isDevBuild);
     engine.load(QUrl("qrc:/Main.qml"));
 
     auto writeTextFile = [](const QString &path, const QString &content) {

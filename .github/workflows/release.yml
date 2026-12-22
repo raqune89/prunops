@@ -34,9 +34,25 @@ jobs:
             mingw-w64-ucrt-x86_64-qt6-svg
             mingw-w64-ucrt-x86_64-qt6-tools
 
+      - name: Detect Release Flavor (Prod vs Dev)
+        id: flavor
+        shell: pwsh
+        run: |
+          $isDev = ("${{ github.repository }}" -eq "raqune89/prunops-dev") -or ("${{ github.ref_name }}" -match "-dev")
+          if ($isDev) {
+            "is_dev=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "prefix=prunops-dev" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "cmake_flag=-DPRUNOPS_DEV_BUILD=ON" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          } else {
+            "is_dev=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "prefix=prunops" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "cmake_flag=-DPRUNOPS_DEV_BUILD=OFF" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+          Write-Host "Build flavor: is_dev=$isDev"
+
       - name: Build and Test
         run: |
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ steps.flavor.outputs.cmake_flag }}
           cmake --build build
           ctest --test-dir build --output-on-failure -V
 
@@ -124,11 +140,15 @@ jobs:
         run: |
           $ver = "${{ github.ref_name }}".TrimStart('v')
           if (-not ($ver -match '^\d+\.\d+\.\d+')) { $ver = "0.1.2" }
+          $prefix = "${{ steps.flavor.outputs.prefix }}"
+          $isDev = "${{ steps.flavor.outputs.is_dev }}" -eq "true"
+          $zipName = "$prefix-windows-x64.zip"
+          $setupName = "$prefix-windows-x64-setup.exe"
 
           # 1. Portable Zip Archive
-          Compress-Archive -Path dist/prunops -DestinationPath prunops-windows-x64.zip -Force
+          Compress-Archive -Path dist/prunops -DestinationPath $zipName -Force
 
-          # 2. Windows Installer (.exe via Inno Setup — upgrades in-place, keeps %LOCALAPPDATA%\prunops intact)
+          # 2. Windows Installer (.exe via Inno Setup — APEX branded, upgrades in-place)
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
           if (-not $iscc) {
             foreach ($cand in @(
@@ -142,14 +162,17 @@ jobs:
             choco install innosetup -y --no-progress
             $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           }
-          & $iscc "/DMyAppVersion=$ver" "packaging\windows\prunops.iss"
-          if (-not (Test-Path "prunops-windows-x64-setup.exe")) {
-            throw "Inno Setup did not produce prunops-windows-x64-setup.exe"
+          $isccArgs = @("/DMyAppVersion=$ver")
+          if ($isDev) { $isccArgs += "/DMyDevBuild=1" }
+          $isccArgs += "packaging\windows\prunops.iss"
+          & $iscc @isccArgs
+          if (-not (Test-Path $setupName)) {
+            throw "Inno Setup did not produce $setupName"
           }
 
           # 3. SHA-256 Checksums for both Installer & Portable Zip
           $lines = New-Object System.Collections.Generic.List[string]
-          foreach ($f in @("prunops-windows-x64-setup.exe", "prunops-windows-x64.zip")) {
+          foreach ($f in @($setupName, $zipName)) {
             $hash = (Get-FileHash -Path $f -Algorithm SHA256).Hash.ToLower()
             $lines.Add("$hash  $f")
           }
@@ -157,7 +180,7 @@ jobs:
           Get-Content SHA256SUMS.txt
 
       - name: Attest Build Provenance
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && steps.flavor.outputs.is_dev == 'false'
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
@@ -167,10 +190,10 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: prunops-windows-x64
+          name: ${{ steps.flavor.outputs.prefix }}-windows-x64
           path: |
-            prunops-windows-x64-setup.exe
-            prunops-windows-x64.zip
+            ${{ steps.flavor.outputs.prefix }}-windows-x64-setup.exe
+            ${{ steps.flavor.outputs.prefix }}-windows-x64.zip
             SHA256SUMS.txt
 
       - name: Extract Changelog Release Notes
@@ -206,8 +229,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            prunops-windows-x64-setup.exe
-            prunops-windows-x64.zip
+            ${{ steps.flavor.outputs.prefix }}-windows-x64-setup.exe
+            ${{ steps.flavor.outputs.prefix }}-windows-x64.zip
             SHA256SUMS.txt
           body_path: RELEASE_NOTES.md
+          prerelease: ${{ steps.flavor.outputs.is_dev == 'true' }}
           generate_release_notes: true

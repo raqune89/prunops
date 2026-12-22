@@ -29,6 +29,7 @@
         <file alias="AppDialogs.qml">AppDialogs.qml</file>
         <file alias="CHANGELOG.md">../CHANGELOG.md</file>
         <file alias="prunops.svg">../share/prunops.svg</file>
+        <file alias="prunops-dev.svg">../share/prunops-dev.svg</file>
         <file alias="help/01_ops.png">help_snippets/01_ops.png</file>
         <file alias="help/02_plan.png">help_snippets/02_plan.png</file>
         <file alias="help/03_empire.png">help_snippets/03_empire.png</file>

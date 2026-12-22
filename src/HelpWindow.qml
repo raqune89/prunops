@@ -377,7 +377,7 @@ Window {
                 spacing: 8
 
                 Image {
-                    source: "qrc:/prunops.svg"
+                    source: (typeof isDevBuild !== "undefined" && isDevBuild) ? "qrc:/prunops-dev.svg" : "qrc:/prunops.svg"
                     Layout.preferredWidth: 16; Layout.preferredHeight: 16
                     sourceSize: Qt.size(16, 16)
                 }

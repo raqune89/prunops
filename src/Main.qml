@@ -361,7 +361,7 @@ ApplicationWindow {
                     spacing: 8
 
                     Image {
-                        source: "qrc:/prunops.svg"
+                        source: (typeof isDevBuild !== "undefined" && isDevBuild) ? "qrc:/prunops-dev.svg" : "qrc:/prunops.svg"
                         Layout.preferredWidth: 16
                         Layout.preferredHeight: 16
                         sourceSize: Qt.size(16, 16)
@@ -670,6 +670,22 @@ ApplicationWindow {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: updateDialog.open()
+                        }
+                    }
+                    Rectangle {
+                        visible: typeof isDevBuild !== "undefined" && isDevBuild
+                        implicitWidth: devBadgeLbl.implicitWidth + 8
+                        implicitHeight: 14
+                        color: "#102838"
+                        border.width: 1
+                        border.color: theme.cyan
+                        Label {
+                            id: devBadgeLbl
+                            anchors.centerIn: parent
+                            text: "DEV"
+                            font.pixelSize: 8
+                            font.bold: true
+                            color: theme.cyan
                         }
                     }
                     Label {
