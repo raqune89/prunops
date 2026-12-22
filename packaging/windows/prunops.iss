@@ -14,6 +14,7 @@
   #define MySidebarImg "wizard_sidebar_dev.bmp"
   #define MySmallImg "wizard_small_dev.bmp"
   #define MySubtitle "Pre-Release Development & Testing Build"
+  #define MyDataDir "%LOCALAPPDATA%\prunops-dev\"
 #else
   #define MyAppName "PrUn Ops"
   #define MyAppId "{{7B4D9C1E-2E5A-4F8B-9D1C-8A3F6E2B4D10}}"
@@ -22,6 +23,7 @@
   #define MySidebarImg "wizard_sidebar.bmp"
   #define MySmallImg "wizard_small.bmp"
   #define MySubtitle "Prosperous Universe APEX Operations & Base Planner"
+  #define MyDataDir "%LOCALAPPDATA%\prunops\"
 #endif
 
 #define MyAppPublisher "PrUn Ops Contributors"
@@ -68,10 +70,10 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Messages]
 SetupWindowTitle={#MyAppName} v{#MyAppVersion} — APEX Setup
 WelcomeLabel1=Install {#MyAppName} v{#MyAppVersion}
-WelcomeLabel2={#MySubtitle}%n%nThis wizard installs or upgrades {#MyAppName} on your computer.%n%n• 100% read-only FIO integration (never asks for your PrUn password)%n• All plans, goals, trips, and settings stay safely in %LOCALAPPDATA%\prunops\%n• Future updates upgrade cleanly in-place with zero data loss%n%nClick Next to continue, or Cancel to exit Setup.
+WelcomeLabel2={#MySubtitle}%n%nThis wizard installs or upgrades {#MyAppName} on your computer.%n%n• 100% read-only FIO integration (never asks for your PrUn password)%n• All plans, goals, trips, and settings stay safely in {#MyDataDir}%n• Future updates upgrade cleanly in-place with zero data loss%n%nClick Next to continue, or Cancel to exit Setup.
 FinishedHeadingLabel={#MyAppName} v{#MyAppVersion} is Ready
 FinishedLabelNoIcons={#MyAppName} has been installed on your computer.
-FinishedLabel={#MyAppName} has been installed and is ready for launch.%n%nYour local plans, goals, and FIO cache remain safely preserved in %LOCALAPPDATA%\prunops\.
+FinishedLabel={#MyAppName} has been installed and is ready for launch.%n%nYour local plans, goals, and FIO cache remain safely preserved in {#MyDataDir}.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked

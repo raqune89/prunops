@@ -1,0 +1,70 @@
+name: Bug Report
+description: Report a crash, UI glitch, or calculation issue in PrUn Ops
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please check [existing issues](https://github.com/raqune89/prunops/issues) first so we don't duplicate reports. Never paste your FIO API key here.
+
+  - type: input
+    id: version
+    attributes:
+      label: PrUn Ops Version
+      description: Shown in the bottom-right status bar (or via Help → Report Bug).
+      placeholder: "e.g. 0.1.2"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+        - macOS
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install_method
+    attributes:
+      label: Install Method
+      options:
+        - Windows Installer (.exe)
+        - Windows Portable (.zip)
+        - Linux / macOS Build from Source
+        - Dev / Test Build
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can we trigger this bug?
+      placeholder: |
+        1. Open 06. TRIP
+        2. Click '...'
+        3. See issue
+    validations:
+      required: false
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Screenshots or Diagnostics (Optional)
+      description: Paste any screenshot or output from Help → Report Bug → Copy Diagnostics.
+    validations:
+      required: false

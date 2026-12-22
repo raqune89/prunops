@@ -167,8 +167,6 @@ int main(int argc, char *argv[]) {
         return runCli(argc, argv);
 
     QGuiApplication app(argc, argv);
-    app.setApplicationName("prunops");
-    app.setApplicationVersion(QStringLiteral(PRUNOPS_VERSION));
 
     QString customDataDir;
 #ifdef PRUNOPS_DEV_BUILD
@@ -205,6 +203,9 @@ int main(int argc, char *argv[]) {
         || customTitle.contains(QStringLiteral("DEV"), Qt::CaseInsensitive)) {
         isDevBuild = true;
     }
+
+    app.setApplicationName(isDevBuild ? QStringLiteral("prunops-dev") : QStringLiteral("prunops"));
+    app.setApplicationVersion(QStringLiteral(PRUNOPS_VERSION));
 
     QTemporaryDir smokeTempDir;
     if (smokeTest && customDataDir.isEmpty() && smokeTempDir.isValid())
@@ -243,6 +244,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("appWindowTitle", customTitle);
     engine.rootContext()->setContextProperty("allowAutoOnboarding", allowAutoOnboarding);
     engine.rootContext()->setContextProperty("isDevBuild", isDevBuild);
+    engine.rootContext()->setContextProperty("appVersion", QStringLiteral(PRUNOPS_VERSION));
     engine.load(QUrl("qrc:/Main.qml"));
 
     auto writeTextFile = [](const QString &path, const QString &content) {

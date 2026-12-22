@@ -29,6 +29,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool checkUpdatesOnLaunch READ checkUpdatesOnLaunch WRITE setCheckUpdatesOnLaunch NOTIFY settingsChanged)
     Q_PROPERTY(QVariantMap updateState READ updateState NOTIFY updateChanged)
     Q_PROPERTY(QVariantMap postUpdateChangelog READ postUpdateChangelog NOTIFY updateChanged)
+    Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
     Q_PROPERTY(QString dataDir READ dataDir CONSTANT)
     Q_PROPERTY(QString exchange READ exchange WRITE setExchange NOTIFY settingsChanged)
     Q_PROPERTY(QString buyMode READ buyMode WRITE setBuyMode NOTIFY settingsChanged)
@@ -100,6 +101,7 @@ public:
     bool checkUpdatesOnLaunch() const { return m_settings.checkUpdatesOnLaunch; }
     QVariantMap updateState() const { return m_updater.state(); }
     QVariantMap postUpdateChangelog() const { return m_postUpdateChangelog; }
+    QString appVersion() const;
     QString dataDir() const { return m_store.dataDir(); }
     QString exchange() const { return m_settings.exchange; }
     QString buyMode() const { return m_settings.buyMode; }
@@ -165,6 +167,9 @@ public:
     Q_INVOKABLE void openUpdateReleasePage() const;
     Q_INVOKABLE void openGitHubRepo() const;
     Q_INVOKABLE QString fullChangelogText() const;
+    Q_INVOKABLE QString diagnosticSummary() const;
+    Q_INVOKABLE void copyDiagnosticSummary();
+    Q_INVOKABLE void openFeedbackUrl(const QString &kind) const;
     void setSelectedPlanIndex(int idx);
     void setSubtractInventory(bool v);
     void setDiffAgainstLiveBase(bool v);

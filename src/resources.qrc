@@ -26,6 +26,7 @@
         <file alias="SettingsWindow.qml">SettingsWindow.qml</file>
         <file alias="UpdateDialog.qml">UpdateDialog.qml</file>
         <file alias="ChangelogDialog.qml">ChangelogDialog.qml</file>
+        <file alias="FeedbackDialog.qml">FeedbackDialog.qml</file>
         <file alias="AppDialogs.qml">AppDialogs.qml</file>
         <file alias="CHANGELOG.md">../CHANGELOG.md</file>
         <file alias="prunops.svg">../share/prunops.svg</file>

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Browse & Upvote Existing Bugs / Suggestions
+    url: https://github.com/raqune89/prunops/issues
+    about: Check if your bug or feature idea is already listed and add a 👍 reaction instead of opening a duplicate.

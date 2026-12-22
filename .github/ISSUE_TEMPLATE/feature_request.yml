@@ -1,0 +1,49 @@
+name: Feature Suggestion
+description: Suggest a new feature, workflow improvement, or UI polish for PrUn Ops
+title: "[Suggestion]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea to make PrUn Ops better? Check [existing suggestions](https://github.com/raqune89/prunops/issues?q=is%3Aissue+is%3Aopen+label%3Aenhancement) first and give them a 👍 if someone already suggested it!
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: App Area
+      options:
+        - 01. OPS (Burn, Fleet, Repairs)
+        - 02. PLAN (Base Simulator)
+        - 03. EMPIRE (Goals, Contracts, Log)
+        - 04. FINDER (Galaxy Scout)
+        - 05. MARKET (Recipes & CX Browser)
+        - 06. TRIP (Haul & Shopping)
+        - Floating Buffers / Help / Settings
+        - Installer / Auto-Updates / General
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Current PrUn Ops Version
+      placeholder: "e.g. 0.1.2"
+    validations:
+      required: false
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Describe your suggestion
+      description: What would you like PrUn Ops to do, and how would it help your Prosperous Universe workflow?
+    validations:
+      required: true
+
+  - type: textarea
+    id: mockup
+    attributes:
+      label: Examples or Screenshots (Optional)
+      description: Feel free to attach an APEX screenshot or example workflow.
+    validations:
+      required: false

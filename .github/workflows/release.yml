@@ -38,21 +38,26 @@ jobs:
         id: flavor
         shell: pwsh
         run: |
-          $isDev = ("${{ github.repository }}" -eq "raqune89/prunops-dev") -or ("${{ github.ref_name }}" -match "-dev")
+          $ref = "${{ github.ref_name }}"
+          $isDev = ("${{ github.repository }}" -eq "raqune89/prunops-dev") -or ($ref -match "-dev")
+          $suffix = ""
+          if ($ref -match '^v\d+\.\d+\.\d+(-.+)$') {
+            $suffix = $Matches[1]
+          }
           if ($isDev) {
             "is_dev=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
             "prefix=prunops-dev" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-            "cmake_flag=-DPRUNOPS_DEV_BUILD=ON" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "cmake_flags=-DPRUNOPS_DEV_BUILD=ON -DPRUNOPS_VERSION_SUFFIX=$suffix" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           } else {
             "is_dev=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
             "prefix=prunops" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-            "cmake_flag=-DPRUNOPS_DEV_BUILD=OFF" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "cmake_flags=-DPRUNOPS_DEV_BUILD=OFF -DPRUNOPS_VERSION_SUFFIX=" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           }
-          Write-Host "Build flavor: is_dev=$isDev"
+          Write-Host "Build flavor: is_dev=$isDev suffix='$suffix'"
 
       - name: Build and Test
         run: |
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ steps.flavor.outputs.cmake_flag }}
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ steps.flavor.outputs.cmake_flags }}
           cmake --build build
           ctest --test-dir build --output-on-failure -V
 

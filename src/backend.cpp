@@ -1,12 +1,16 @@
 #include "backend.h"
 #include "demodata.h"
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QDate>
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QGuiApplication>
+#include <QSysInfo>
 #include <QTimer>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QUuid>
 #include <QtMath>
 #include <algorithm>
@@ -2191,6 +2195,65 @@ QString Backend::fullChangelogText() const {
     if (f.open(QIODevice::ReadOnly | QIODevice::Text))
         return QString::fromUtf8(f.readAll()).trimmed();
     return {};
+}
+
+QString Backend::appVersion() const {
+    return QStringLiteral(PRUNOPS_VERSION);
+}
+
+QString Backend::diagnosticSummary() const {
+#ifdef PRUNOPS_DEV_BUILD
+    const QString channel = QStringLiteral("Dev");
+#else
+    const QString channel = QStringLiteral("Prod");
+#endif
+    return QStringLiteral(
+               "PrUn Ops: v%1 (%2)\n"
+               "OS: %3 (%4)\n"
+               "Qt: %5  ·  Zoom: %6%")
+        .arg(appVersion(),
+             channel,
+             QSysInfo::prettyProductName(),
+             QSysInfo::currentCpuArchitecture(),
+             QString::fromLatin1(qVersion()),
+             QString::number(qRound(m_settings.uiZoom * 100.0)));
+}
+
+void Backend::copyDiagnosticSummary() {
+    if (auto *cb = QGuiApplication::clipboard())
+        cb->setText(diagnosticSummary());
+    setActionNotice(QStringLiteral("Copied sanitized system info to clipboard"));
+}
+
+void Backend::openFeedbackUrl(const QString &kind) const {
+    const QString k = kind.trimmed().toLower();
+    if (k == QStringLiteral("issues")) {
+        QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/raqune89/prunops/issues")));
+        return;
+    }
+
+    QUrl url(QStringLiteral("https://github.com/raqune89/prunops/issues/new"));
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("version"), appVersion());
+
+    if (k == QStringLiteral("feature")) {
+        q.addQueryItem(QStringLiteral("template"), QStringLiteral("feature_request.yml"));
+    } else {
+        q.addQueryItem(QStringLiteral("template"), QStringLiteral("bug_report.yml"));
+        const QString osName = QSysInfo::prettyProductName();
+        if (osName.contains(QStringLiteral("Windows 11"), Qt::CaseInsensitive))
+            q.addQueryItem(QStringLiteral("os"), QStringLiteral("Windows 11"));
+        else if (osName.contains(QStringLiteral("Windows"), Qt::CaseInsensitive))
+            q.addQueryItem(QStringLiteral("os"), QStringLiteral("Windows 10"));
+        else if (osName.contains(QStringLiteral("macOS"), Qt::CaseInsensitive)
+                 || osName.contains(QStringLiteral("Darwin"), Qt::CaseInsensitive))
+            q.addQueryItem(QStringLiteral("os"), QStringLiteral("macOS"));
+        else
+            q.addQueryItem(QStringLiteral("os"), QStringLiteral("Linux"));
+        q.addQueryItem(QStringLiteral("diagnostics"), diagnosticSummary());
+    }
+    url.setQuery(q);
+    QDesktopServices::openUrl(url);
 }
 
 void Backend::saveSettings(const QString &username, const QString &apiKey, const QString &companyCode,

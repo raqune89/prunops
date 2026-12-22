@@ -29,6 +29,7 @@ Window {
     property bool lightboxActualSize: false
     readonly property bool opened: visible
     signal requestLaunchTour()
+    signal requestOpenFeedback()
 
     function openLightbox(src, cap) {
         lightboxSource = src || ""
@@ -403,6 +404,15 @@ Window {
                     visible: searchBox.text.length > 0
                     text: "×"
                     onClicked: searchBox.text = ""
+                }
+
+                ApexButton {
+                    text: qsTr("FEEDBACK")
+                    toolTip: qsTr("Report a bug or suggest a feature via GitHub Issues.")
+                    onClicked: {
+                        helpWin.hide()
+                        helpWin.requestOpenFeedback()
+                    }
                 }
 
                 ApexButton {

@@ -20,7 +20,7 @@ ApplicationWindow {
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     property int currentView: 0
-    readonly property bool typing: dialogs.anyOpen || shopQtyPopup.opened || updateDialog.opened || changelogDialog.opened || walkthrough.modalOpen || walkthrough.tourActive || (activeFocusItem !== null && activeFocusItem instanceof TextInput)
+    readonly property bool typing: dialogs.anyOpen || shopQtyPopup.opened || updateDialog.opened || changelogDialog.opened || feedbackDialog.opened || walkthrough.modalOpen || walkthrough.tourActive || (activeFocusItem !== null && activeFocusItem instanceof TextInput)
     property var dirtyTabs: ({})
     property bool readyForTabFlash: false
     property string lastTripSig: ""
@@ -163,7 +163,9 @@ ApplicationWindow {
         sequence: "Escape"
         enabled: !helpWindow.active && !inspectorWindow.active && !settingsWindow.active
         onActivated: {
-            if (changelogDialog.opened) {
+            if (feedbackDialog.opened) {
+                feedbackDialog.close()
+            } else if (changelogDialog.opened) {
                 changelogDialog.close()
             } else if (updateDialog.opened && !backend.updateState.downloading) {
                 updateDialog.close()
@@ -343,6 +345,7 @@ ApplicationWindow {
                     Action { text: qsTr("Interactive Guided Tour"); onTriggered: walkthrough.openWelcome() }
                     Action { text: qsTr("Release Notes / Changelog"); onTriggered: changelogDialog.openFullChangelog() }
                     MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: theme.border } }
+                    Action { text: qsTr("Report Bug / Suggest Feature..."); onTriggered: feedbackDialog.open() }
                     Action { text: qsTr("Check for Updates..."); onTriggered: { updateDialog.open(); backend.checkForUpdates(true) } }
                     Action { text: qsTr("About PrUn Ops"); onTriggered: dialogs.openAbout() }
                 }
@@ -689,7 +692,7 @@ ApplicationWindow {
                         }
                     }
                     Label {
-                        text: "v. 0.1.2"
+                        text: "v. " + backend.appVersion
                         font.pixelSize: 9
                         color: "#666b70"
                     }
@@ -721,10 +724,19 @@ ApplicationWindow {
             id: changelogDialog
         }
 
+        FeedbackDialog {
+            id: feedbackDialog
+        }
+
         HelpWindow {
             id: helpWindow
             rightToLeft: win.rightToLeft
             onRequestLaunchTour: walkthrough.openWelcome()
+            onRequestOpenFeedback: {
+                win.raise()
+                win.requestActivate()
+                feedbackDialog.open()
+            }
         }
 
         InspectorWindow {

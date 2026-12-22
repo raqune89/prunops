@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.21)
-project(prunops VERSION 0.1.2 LANGUAGES C CXX)
+project(prunops VERSION 0.2.0 LANGUAGES C CXX)
+
+set(PRUNOPS_VERSION_SUFFIX "-dev.1" CACHE STRING "Optional pre-release version suffix (e.g. -dev.1; empty on prod)")
+set(PRUNOPS_FULL_VERSION "${PROJECT_VERSION}${PRUNOPS_VERSION_SUFFIX}")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,6 +15,9 @@ endif()
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Concurrent Qml Quick QuickControls2 Test)
 
 option(PRUNOPS_DEV_BUILD "Build with Dev branding and icon" OFF)
+if(PRUNOPS_VERSION_SUFFIX MATCHES "dev")
+  set(PRUNOPS_DEV_BUILD ON)
+endif()
 
 # Everything but main.cpp, shared by the app and the tests, so each source
 # compiles once and a new file in src/ needs no line here.
@@ -19,7 +25,7 @@ file(GLOB prunops_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 list(REMOVE_ITEM prunops_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
 add_library(prunops_core STATIC ${prunops_sources})
 target_include_directories(prunops_core PUBLIC src)
-target_compile_definitions(prunops_core PUBLIC PRUNOPS_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(prunops_core PUBLIC PRUNOPS_VERSION="${PRUNOPS_FULL_VERSION}")
 if(PRUNOPS_DEV_BUILD)
   target_compile_definitions(prunops_core PUBLIC PRUNOPS_DEV_BUILD=1)
 endif()
