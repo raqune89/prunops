@@ -337,13 +337,23 @@ Item {
                                     spacing: 0
                                     model: root.sortRows(backend.goalsList, root.goalSortKey, root.goalSortAsc)
                                     delegate: Rectangle {
+                                        id: activeGoalRow
                                         required property int index
                                         required property var modelData
                                         width: ListView.view.width
                                         height: 28
-                                        color: modelData.readyToAck ? "#1d3020" : (index % 2 === 1 ? theme.rowAlt : "transparent")
+                                        color: modelData.readyToAck ? (activeGoalMouse.containsMouse ? "#243d28" : "#1d3020")
+                                             : (activeGoalMouse.containsMouse ? "#2d3138" : (index % 2 === 1 ? theme.rowAlt : "transparent"))
 
                                         Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
+
+                                        MouseArea {
+                                            id: activeGoalMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: backend.requestInspectGoal(activeGoalRow.modelData.index)
+                                        }
 
                                         RowLayout {
                                             anchors.fill: parent
@@ -433,13 +443,22 @@ Item {
                                     spacing: 0
                                     model: backend.completedGoalsList
                                     delegate: Rectangle {
+                                        id: doneGoalRow
                                         required property int index
                                         required property var modelData
                                         width: ListView.view.width
                                         height: 26
-                                        color: index % 2 === 1 ? theme.rowAlt : "transparent"
+                                        color: doneGoalMouse.containsMouse ? "#2d3138" : (index % 2 === 1 ? theme.rowAlt : "transparent")
 
                                         Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
+
+                                        MouseArea {
+                                            id: doneGoalMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: backend.requestInspectGoal(doneGoalRow.modelData.index)
+                                        }
 
                                         RowLayout {
                                             anchors.fill: parent

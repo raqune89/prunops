@@ -243,13 +243,24 @@ Item {
                             spacing: 0
                             model: backend.fleetList
                             delegate: Rectangle {
+                                id: fleetRow
                                 required property int index
                                 required property var modelData
                                 width: ListView.view.width
                                 height: 25
-                                color: index % 2 === 1 ? theme.rowAlt : "transparent"
+                                color: (fleetRowMouse.containsMouse && Boolean(modelData.isShip)) ? "#2d3138"
+                                     : (index % 2 === 1 ? theme.rowAlt : "transparent")
 
                                 Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
+
+                                MouseArea {
+                                    id: fleetRowMouse
+                                    anchors.fill: parent
+                                    enabled: Boolean(fleetRow.modelData.isShip) && (fleetRow.modelData.registration || "").length > 0
+                                    hoverEnabled: true
+                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: backend.requestInspect("SHP", fleetRow.modelData.registration)
+                                }
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -498,13 +509,31 @@ Item {
                                         spacing: 0
                                         model: root.sortRows(backend.repairList, root.repSortKey, root.repSortAsc)
                                         delegate: Rectangle {
+                                            id: repRowItem
                                             required property int index
                                             required property var modelData
                                             width: ListView.view.width
                                             height: 24
-                                            color: index % 2 === 1 ? theme.rowAlt : "transparent"
+                                            color: repRowMouse.containsMouse ? "#2d3138" : (index % 2 === 1 ? theme.rowAlt : "transparent")
 
                                             Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#28292c" }
+
+                                            MouseArea {
+                                                id: repRowMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    if (repRowItem.modelData.kind === "SHIP") {
+                                                        const s = String(repRowItem.modelData.asset || "")
+                                                        const m = s.match(/\(([^)]+)\)/)
+                                                        backend.requestInspect("SHP", m ? m[1] : s)
+                                                    } else {
+                                                        const b = String(repRowItem.modelData.asset || "").split(" ")[0]
+                                                        backend.requestInspect("BLD", b)
+                                                    }
+                                                }
+                                            }
 
                                             RowLayout {
                                                 anchors.fill: parent

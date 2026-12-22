@@ -87,6 +87,8 @@ Window {
                 {
                     cmd: "KPI",
                     title: qsTr("Top Telemetry Strip"),
+                    image: "qrc:/help/01_ops.png",
+                    imageCaption: qsTr("01. OPS — Live Burn, Fleet Fuel, Repairs, Haul Packing & Storage Inventories"),
                     body: qsTr("• Spendable Cash: Your liquid currency balance at your faction's CX (AIC, CIS, NCC, or ICA).\n• Daily Net Profit: Combined daily net profit of all Base Plans marked 'Include in Empire Rollup' (●) on 02. PLAN.\n• Liquidation Value: Spendable Cash + Live Inventories (valued at Bid) + Active Empire Base CapEx. Note: Buying prefabs or consumables temporarily reduces Liquidation slightly because of Ask-to-Bid spread and freight fuel.\n• Next Plan Funded: Shows how close your liquid cash is to funding the construction Shopping List of the plan currently selected in 02. PLAN."),
                     tip: ""
                 },
@@ -99,7 +101,7 @@ Window {
                 {
                     cmd: "FLT",
                     title: qsTr("Fleet Fuel, Jumps & Ship Naming"),
-                    body: qsTr("Tracks every ship's live SF (STL) and FF (FTL) tanks, remaining jump capacity, current location / flight ETA, and your home base fuel reserve.\n\n• Ships running low on FF or SF are highlighted with REFUEL warnings.\n• Ship names set inside APEX (FLT → ship → Configuration) sync automatically here, or click EDIT on any ship row to assign a local nickname inside PrUn Ops."),
+                    body: qsTr("Tracks every ship's live SF (STL) and FF (FTL) tanks, remaining jump capacity, current location / flight ETA, and your home base fuel reserve.\n\n• Ships running low on FF or SF are highlighted with REFUEL warnings.\n• Ship names set inside APEX (FLT → ship → Configuration) sync automatically here, or click EDIT on any ship row to assign a local nickname inside PrUn Ops.\n• Click any ship row to open its floating SHP Inspector Buffer showing live cargo hold contents, condition, repair mats, and inline nickname editing."),
                     tip: ""
                 },
                 {
@@ -124,13 +126,15 @@ Window {
                 {
                     cmd: "PLAN",
                     title: qsTr("Managing Plans & Draft Expansions"),
-                    body: qsTr("Every planet starts with 500 Area (Core Module uses 25 Area, leaving 475 buildable Area).\n\n• ● (Include in Empire Rollup): Check this ONLY on plans representing your real active bases. Checked plans feed 01. OPS Daily Net Profit and 03. EMPIRE.\n• CLONE: Duplicate your live base into a draft (unchecked ●) to test adding new buildings safely without distorting your live empire numbers.\n• RENAME: Rename any plan inline under Planet & Modifiers.\n• SYNC BASES: Imports or refreshes your real FIO bases and live building counts."),
+                    image: "qrc:/help/02_plan.png",
+                    imageCaption: qsTr("02. PLAN — Base Plans, Planet Modifiers, Buildings & Live Auto-Sync Recipe Mix"),
+                    body: qsTr("Every planet starts with 500 Area (Core Module uses 25 Area, leaving 475 buildable Area).\n\n• ● (Include in Empire Rollup): Check this ONLY on plans representing your real active bases. Checked plans feed 01. OPS Daily Net Profit and 03. EMPIRE.\n• CLONE: Duplicate your live base into a draft (unchecked ●) to test adding new buildings safely without distorting your live empire numbers.\n• RENAME: Rename any plan inline under Planet & Modifiers (click the planet fertility link below it to open its floating PLI buffer).\n• SYNC BASES: Imports or refreshes your real FIO bases and live building counts."),
                     tip: qsTr("Always keep one live ● plan per real planet, plus separate unchecked Draft plans for Wave 2 / Wave 3 expansions!")
                 },
                 {
                     cmd: "SIM",
-                    title: qsTr("Buildings, Active Recipe Mix & Auto-Sync"),
-                    body: qsTr("• Add Building: Type any ticker or name (e.g. FRM, FP, HB1, RIG, PP1) into the autocomplete box and press Enter or click + ADD.\n• Active Recipe Mix (Auto-sync): When Auto-sync is checked, PrUn Ops inspects your real running and queued FIO orders on that planet and automatically fills your exact recipes and runtime weights (W:).\n• Manual What-Ifs: Clicking '+' / '-' on any recipe weight or adding/removing a recipe automatically pauses Auto-sync so your manual tests are never overwritten on sync. Click SYNC LIVE anytime to re-snap to your real in-game queues.\n• Modifiers: Set COGC program (or AUTO from planet data) and Experts (0–5 per industry) to calculate exact efficiency multipliers."),
+                    title: qsTr("Buildings, Active Recipe Mix & Live Auto-Sync (Recipes + Experts)"),
+                    body: qsTr("• Add Building: Type any ticker or name (e.g. FRM, FP, HB1, RIG, PP1) into the autocomplete box and press Enter or click + ADD.\n• Active Recipe Mix & Live Experts (Auto-sync): When Auto-sync is checked, PrUn Ops inspects your real running and queued FIO /production orders and automatically fills BOTH your exact recipes/runtime weights (W:) AND your active Expert counts (0–5) inferred directly from live production Efficiency & Condition!\n• Manual What-Ifs: Clicking '+' / '-' on any recipe weight or adding/removing a recipe automatically pauses Auto-sync so your manual tests are never overwritten on sync. Click SYNC LIVE anytime to re-snap to your real in-game queues.\n• Click any square building or material icon in the table or recipe strips to open its floating APEX BLD or MAT buffer."),
                     tip: qsTr("Recipe tiles match APEX's square material icons with batch amounts so you can verify inputs and outputs at a glance.")
                 },
                 {
@@ -154,8 +158,10 @@ Window {
                 },
                 {
                     cmd: "GOALS",
-                    title: qsTr("Auto-Assessed Roadmap & Completed Archive"),
-                    body: qsTr("• AUTO-ASSESS (≤10): Scans your live FIO state — burn buffers, base fuel reserves, idle production lines, due repairs, unused plot area, and expansion payback — and builds up to 10 concrete, prioritized goals.\n• Automatic Updates: Every goal updates its progress bar and status automatically whenever you click SYNC (AIC, AIC/d, Area, Bases, burn, fuel, idle lines, and repairs all resolve live).\n• ✓ ACK & Completed Tab: When a goal hits 100% (or is finished in-game), click '✓ ACK' to acknowledge and archive it into the Completed tab so you can review your company history later.\n• EDIT / Custom Goals: Use the add bar to create custom milestones, or click EDIT on any row to adjust target/current/notes manually."),
+                    title: qsTr("Auto-Assessed Roadmap, Live Tracking & Full Goal Buffer"),
+                    image: "qrc:/help/03_empire.png",
+                    imageCaption: qsTr("03. EMPIRE — Combined Material Balance, Auto-Updating Roadmap & Growth Log"),
+                    body: qsTr("• AUTO-ASSESS (≤10): Scans your live FIO state — burn buffers, base/ship fuel reserves, idle or low queues, ≤80% repairs, active experts, housing, unused plot area, and expansion payback — and builds up to 10 concrete, prioritized goals.\n• Universal Automatic Updates: Every advisor-generated goal tracks live progress automatically on every FIO sync — numeric telemetry goals (AIC, AIC/d, Area, Bases, Fuel, Burn buffers, Housing, Queues) update live fractional progress bars and counts, and every condition goal (including Experts, Repairs, Luxuries, Settler Tier, and Corp/PRO) automatically flips to green 100% · Ready ✓ as soon as it is resolved in-game.\n• Click Any Goal Row: Opens a floating GOAL Inspector Buffer showing the full untruncated title, complete rationale notes, live telemetry breakdown, and quick ✓ ACK / EDIT / DELETE buttons.\n• ✓ ACK & Completed Tab: Click '✓ ACK' on any finished goal to archive it into the Completed tab for future review."),
                     tip: qsTr("Click SUGGEST to preview individual advisor recommendations before adding them one by one.")
                 },
                 {
@@ -174,13 +180,15 @@ Window {
                 {
                     cmd: "PLI",
                     title: qsTr("Syncing & Filtering the Galaxy Index"),
+                    image: "qrc:/help/04_finder.png",
+                    imageCaption: qsTr("04. FINDER — Offline 4,576-Planet Galaxy Scout & Deposit Inspector"),
                     body: qsTr("• SYNC 4,576 PLANETS: Downloads all star systems and planets once (~2 MB cached locally). After that, every search runs instantaneously offline.\n• Search Filters:\n  - Planet name or ID (e.g. 'Harmonia' or 'ZV-896b')\n  - Resource ticker + Min % concentration (e.g. H2O ≥ 25% or FEO ≥ 30%)\n  - Jumps ≤: Exact shortest-path BFS FTL jump distance from your active CX exchange\n  - Active COGC: Filter by active planet Chamber of Global Commerce bonus\n  - Fertile: Only planets supporting agriculture (FRM / ORC)\n  - Normal Env: Hides harsh gravity/temperature/pressure planets that require expensive extra environmental construction mats (TSH/INS/MGC/SEA)."),
                     tip: qsTr("For Base #1 and Base #2, always check 'Normal Env' to avoid massive early environmental CapEx!")
                 },
                 {
                     cmd: "RES",
                     title: qsTr("Inspecting Planets & Creating Base Plans"),
-                    body: qsTr("• Click any column header (ID, Planet, Jmp, Fert %, Env, Active COGC) to sort results.\n• Click any planet row to inspect its exact Gravity, Temperature, Pressure, Environmental Mats required, and all deposit concentrations in the bottom inspector.\n• Click '+ CREATE PLAN' to immediately create a new Base Plan on that planet and jump straight into 02. PLAN!"),
+                    body: qsTr("• Click any column header (ID, Planet, Jmp, Fert %, Env, Active COGC) to sort results.\n• Click any planet row to inspect its exact Gravity, Temperature, Pressure, Environmental Mats required, and clickable deposit chips in the bottom inspector.\n• Double-click any planet row (or click OPEN BUFFER) to open its standalone floating PLI Inspector Buffer.\n• Click '+ CREATE PLAN' to immediately create a new Base Plan on that planet and jump straight into 02. PLAN!"),
                     tip: ""
                 }
             ]
@@ -193,7 +201,9 @@ Window {
                 {
                     cmd: "REC",
                     title: qsTr("Recipe Net-Profit Leaderboard"),
-                    body: qsTr("Calculates real daily profitability for every PrUn recipe using live CX prices from your selected exchange:\n\n• Net/Area = (Revenue/d − Inputs/d − Workforce Burn/d − 180d Repair/d) ÷ Building Area.\n• Ranking by Net/Area shows which industries generate the most profit per plot square (since every planet is capped at 500 Area).\n• Filters: Search by output/recipe, filter by Building (type-to-search autocomplete) or Workforce Tier (PIO/SET/TEC/ENG/SCI), adjust Efficiency %, and keep 'Liquid Only' checked to hide illiquid/stale items with fake high spreads."),
+                    image: "qrc:/help/05_market.png",
+                    imageCaption: qsTr("05. MARKET — 404-Recipe Net/Area Leaderboard & Clickable Square Chips"),
+                    body: qsTr("Calculates real daily profitability for every PrUn recipe using live CX prices from your selected exchange:\n\n• Net/Area = (Revenue/d − Inputs/d − Workforce Burn/d − 180d Repair/d) ÷ Building Area.\n• Ranking by Net/Area shows which industries generate the most profit per plot square (since every planet is capped at 500 Area).\n• Filters: Search by output/recipe, filter by Building (type-to-search autocomplete) or Workforce Tier (PIO/SET/TEC/ENG/SCI), adjust Efficiency %, and keep 'Liquid Only' checked to hide illiquid/stale items with fake high spreads.\n• Click any building or material chip in the table to open its floating BLD or MAT Inspector Buffer."),
                     tip: qsTr("Click any column header (Area, Rev/d, Inputs/d, WF+Rep/d, Net/d, Net/Area, Demand) to sort the leaderboard.")
                 },
                 {
@@ -212,6 +222,8 @@ Window {
                 {
                     cmd: "VERDICT",
                     title: qsTr("Trip Verdict & Buying Power at CX"),
+                    image: "qrc:/help/06_trip.png",
+                    imageCaption: qsTr("06. TRIP — Round-Trip Haul Out, Return Shopping, Buying Power & Trip Verdict"),
                     body: qsTr("• Buying Power at CX = Current Liquid Cash + Outbound Sales Revenue. Selling your exports at the CX funds your return shopping list in the same trip!\n• After Shop: Remaining cash balance once you buy everything on your Return Shopping list (turns red if you exceed Buying Power).\n• TRIP VERDICT:\n  - WORTH IT (green): Round-trip fuel cost is ≤10% of total cargo value moved (exports + return purchases) and fits within cash & ship hold.\n  - LOW MARGIN (amber): Fuel eats 10–25% of cargo value — consider waiting for more surplus or combining a shopping run.\n  - OVER BUDGET / OVER HOLD (red): Click 'FIT BUDGET & HOLD' to trim automatically."),
                     tip: qsTr("Always check both Outbound Hold % and Return Hold % — starter ships hold 500t AND 500m³ (whichever hits 100% first caps the load).")
                 },
@@ -226,6 +238,21 @@ Window {
                     title: qsTr("Return Shopping Leg (CX → Base) & FIT BUDGET & HOLD"),
                     body: qsTr("Add items from anywhere in the app ('+' in XIT BURN, '+ DUE → 06. TRIP' in REPAIRS, '+ SEND ALL TO 06. TRIP' in 02. PLAN, '+14d' in EMP IO, '+10' in 05. MARKET), or use the one-click toolbar right on 06. TRIP:\n\n• + BURN RESTOCK: Adds all consumables/inputs below 14 days.\n• + PLAN BUILD: Adds net missing construction prefabs for your active plan.\n• + BASE FUEL: Tops up your home base SF & FF fuel reserves.\n• + REPAIRS: Adds net missing repair mats for every building/ship at ≤80% condition.\n• FIT BUDGET & HOLD: Automatically trims lower-priority items in strict priority order (FUEL → BURN → BUILD/MANUAL) until your shopping list fits BOTH your Buying Power at CX and your ship's 500t / 500m³ hold!"),
                     tip: qsTr("Priority order ensures you never accidentally trim return fuel or critical workforce consumables when buying construction prefabs.")
+                }
+            ]
+        },
+        {
+            code: "BUFFERS",
+            title: qsTr("Floating APEX Inspector Buffers"),
+            summary: qsTr("Just like Prosperous Universe APEX buffers: click almost any goal, material, building, ship, or planet to open a floating details window with drill-down history."),
+            sections: [
+                {
+                    cmd: "INSPECT",
+                    title: qsTr("Clickable Assets Across the Entire App"),
+                    image: "qrc:/help/07_inspector.png",
+                    imageCaption: qsTr("Floating MAT Buffer — Live CX Order Book, Base Burn, Holdings & Clickable Recipes"),
+                    body: qsTr("Click any of the following anywhere in PrUn Ops to open its floating APEX Inspector window:\n\n• GOAL (03. EMPIRE Active & Completed rows): Shows the full untruncated title, full notes/rationale, live progress bar, ETA, live telemetry context, and ✓ ACK / EDIT / DELETE controls.\n• MAT (Any square commodity chip on any screen): Shows weight/volume, live CX Order Book (Ask/Bid/Avg/Spread/Supply/Demand), live Base Burn & Safe-Sell, Holdings across every storage, Produced By & Used In recipes, and quick '+ BUY IN 06. TRIP' / '+ SELL IN HAUL OUT' buttons.\n• BLD (Any square building chip or building repair row): Shows Area, Industry, Workforce, Base CapEx, 180d Repair/d, live condition & repair mats, Construction Materials, and all Recipes.\n• SHP (Any ship row in 01. OPS FLEET or REPAIRS): Shows location/ETA, SF/FF fuel, condition/age/due days, inline local nickname SAVE, live Cargo Hold chips, and Repair Materials.\n• PLI (02. PLAN planet link or 04. FINDER double-click / OPEN BUFFER): Shows jumps, Normal/Harsh Env, COGC, fertility/G/T/P, Resource Deposits, Environmental Mats, and '+ CREATE BASE PLAN'."),
+                    tip: qsTr("Recursive Supply-Chain Drill-Down: Click any building or material chip INSIDE the Inspector window to jump straight to it, then use '← BACK' to retrace your steps (press Esc to close).")
                 }
             ]
         },
@@ -275,7 +302,9 @@ Window {
                     cmd: s.cmd,
                     title: s.title,
                     body: s.body,
-                    tip: s.tip
+                    tip: s.tip,
+                    image: s.image || "",
+                    imageCaption: s.imageCaption || ""
                 })
             }
             return out
@@ -293,7 +322,9 @@ Window {
                         cmd: s.cmd,
                         title: s.title,
                         body: s.body,
-                        tip: s.tip
+                        tip: s.tip,
+                        image: s.image || "",
+                        imageCaption: s.imageCaption || ""
                     })
                 }
             }
@@ -614,6 +645,46 @@ Window {
                                                 color: theme.foreground
                                                 wrapMode: Text.Wrap
                                                 lineHeight: 1.32
+                                            }
+
+                                            // Optional Screen Snippet Preview
+                                            Rectangle {
+                                                visible: (modelData.image || "").length > 0
+                                                Layout.fillWidth: true
+                                                implicitHeight: snipCol.implicitHeight + 10
+                                                color: "#121417"
+                                                border.width: 1
+                                                border.color: theme.border
+
+                                                ColumnLayout {
+                                                    id: snipCol
+                                                    anchors.left: parent.left
+                                                    anchors.right: parent.right
+                                                    anchors.top: parent.top
+                                                    anchors.margins: 5
+                                                    spacing: 4
+
+                                                    Image {
+                                                        Layout.fillWidth: true
+                                                        Layout.preferredHeight: sourceSize.width > 0
+                                                                                ? Math.min(340, width * (sourceSize.height / sourceSize.width))
+                                                                                : 220
+                                                        source: modelData.image || ""
+                                                        fillMode: Image.PreserveAspectFit
+                                                        smooth: true
+                                                        mipmap: true
+                                                    }
+
+                                                    Label {
+                                                        visible: (modelData.imageCaption || "").length > 0
+                                                        Layout.fillWidth: true
+                                                        text: modelData.imageCaption || ""
+                                                        font.pixelSize: 9
+                                                        color: theme.cyan
+                                                        horizontalAlignment: Text.AlignHCenter
+                                                        wrapMode: Text.Wrap
+                                                    }
+                                                }
                                             }
 
                                             // Optional Amber Pro Tip Callout

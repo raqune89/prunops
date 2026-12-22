@@ -64,6 +64,7 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
     // 1. URGENT: Low consumable runway (< 7 days) + WATCH buffer top-up (< 14 days)
     QStringList watchTickers;
     double watchTotalCost = 0.0;
+    double minWatchDays = 14.0;
     for (const auto &b : company.burnRows) {
         if (b.dailyConsumption <= 0.0)
             continue;
@@ -78,13 +79,16 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
                 QStringLiteral("Phase 0"),
                 QStringLiteral("Restock %1 on %2 (buy %3)").arg(b.ticker, b.planetName).arg(buy14),
                 QStringLiteral("Milestone"),
-                1.0, 0.0, false,
+                7.0, std::max(0.0, days), false,
                 QStringLiteral("Only %1d left (~%2 %3 at %4). Prevent workforce starvation.")
                     .arg(days, 0, 'f', 1).arg(qRound(cost)).arg(cur, ex)
             });
-        } else if (days < 14.0) {
+        }
+        // Include ALL <14d items (even <7d) so burn:watch never falsely resolves if stock worsens below 7d
+        if (days < 14.0) {
             watchTickers << QStringLiteral("%1 (%2d)").arg(b.ticker).arg(days, 0, 'f', 1);
             watchTotalCost += cost;
+            minWatchDays = std::min(minWatchDays, days);
         }
     }
     if (!watchTickers.isEmpty()) {
@@ -94,7 +98,7 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
             QStringLiteral("Phase 0"),
             QStringLiteral("Top up consumables to 14d buffer (%1)").arg(watchTickers.join(QStringLiteral(", "))),
             QStringLiteral("Milestone"),
-            1.0, 0.0, false,
+            14.0, std::max(0.0, minWatchDays), false,
             QStringLiteral("Keep 14+ days of consumables on hand (~%1 %2 at %3) to avoid emergency CX Ask buys.")
                 .arg(qRound(watchTotalCost)).arg(cur, ex)
         });
@@ -112,25 +116,27 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
                 1.0, 0.0, false,
                 QStringLiteral("0 active orders (%1 queued). Idle buildings still degrade daily.").arg(pl.queuedOrders)
             });
-        } else if (pl.queuedOrders <= 1 && pl.capacity > 0) {
+        }
+        // Independent check so lowq never falsely resolves if a line stalls to 0 active orders
+        if (pl.queuedOrders <= 1 && pl.capacity > 0) {
             push({
                 QStringLiteral("lowq:%1:%2").arg(pl.planetId, pl.type),
                 QStringLiteral("URGENT"),
                 QStringLiteral("Phase 0"),
                 QStringLiteral("Top up %1 queue on %2 (%3 queued)").arg(pl.type, pl.planetId).arg(pl.queuedOrders),
                 QStringLiteral("Milestone"),
-                1.0, 0.0, false,
+                2.0, static_cast<double>(std::max(0, pl.queuedOrders)), false,
                 QStringLiteral("Only %1 order(s) queued — top up before production stalls overnight.").arg(pl.queuedOrders)
             });
         }
     }
 
-    // 3. URGENT: Buildings below 85% condition
+    // 3. URGENT: Buildings at or below 80% condition (matches 01. OPS REPAIRS threshold)
     for (const auto &site : company.sites) {
         int needRepair = 0;
         double lowest = 1.0;
         for (const auto &b : site.buildings) {
-            if (b.condition < 0.85) {
+            if (b.condition <= 0.80) {
                 needRepair++;
                 lowest = std::min(lowest, b.condition);
             }
@@ -143,7 +149,7 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
                 QStringLiteral("Repair %1 building(s) on %2").arg(needRepair).arg(site.planetName),
                 QStringLiteral("Milestone"),
                 1.0, 0.0, false,
-                QStringLiteral("Lowest condition is %1%. Repairing at 80–85% preserves efficiency and keeps repair costs low.")
+                QStringLiteral("Lowest condition is %1%. Repairing at ≤80% preserves efficiency and avoids rounding waste.")
                     .arg(qRound(lowest * 100.0))
             });
         }
@@ -158,7 +164,7 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
                 QStringLiteral("Phase 0"),
                 QStringLiteral("Refuel %1 (%2 FF left)").arg(sh.registration).arg(qRound(sh.ftlFuel)),
                 QStringLiteral("Milestone"),
-                1.0, 0.0, false,
+                150.0, sh.ftlFuel, false,
                 QStringLiteral("Below 150 FF — top up FTL fuel before next inter-system haul.")
             });
         }
@@ -170,7 +176,7 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
             QStringLiteral("Phase 0"),
             QStringLiteral("Restock base FF fuel reserve (%1 FF on base)").arg(qRound(baseStock.value(QStringLiteral("FF")))),
             QStringLiteral("Milestone"),
-            1.0, 0.0, false,
+            100.0, std::max(0.0, baseStock.value(QStringLiteral("FF"))), false,
             QStringLiteral("Keep 150+ FF reserve on your home base so ships never get stranded after a haul.")
         });
     }
@@ -178,6 +184,25 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
     // 5. Simulate active plans for PROFIT & GROWTH insights
     double totalEmpireProfit = 0.0;
     bool hasSettlersOrHigher = false;
+    // Also detect Settler+ buildings directly from live FIO sites (even before syncing base plans!)
+    for (const auto &site : company.sites) {
+        for (auto it = site.buildingCounts.cbegin(); it != site.buildingCounts.cend(); ++it) {
+            if (it.value() <= 0)
+                continue;
+            const auto habCap = SimulationEngine::habitationCapacity(it.key());
+            for (int t = Settler; t < WorkforceCount; ++t) {
+                if (habCap[t] > 0)
+                    hasSettlersOrHigher = true;
+            }
+            if (gameData.buildings.contains(it.key())) {
+                const auto &bi = gameData.buildings.value(it.key());
+                for (int t = Settler; t < WorkforceCount; ++t) {
+                    if (bi.workforce[t] > 0)
+                        hasSettlersOrHigher = true;
+                }
+            }
+        }
+    }
     QSet<QString> seenExpertCategories;
 
     for (const auto &plan : plans) {
@@ -203,7 +228,9 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
                         .arg(workforceShortCode(t), baseSim.planetName)
                         .arg(baseSim.workforceCapacity[t]).arg(baseSim.workforceRequired[t]),
                     QStringLiteral("Milestone"),
-                    1.0, 0.0, false,
+                    static_cast<double>(baseSim.workforceRequired[t]),
+                    static_cast<double>(baseSim.workforceCapacity[t]),
+                    false,
                     QStringLiteral("Under-housed workforce linearly reduces production efficiency across your base.")
                 });
             }
@@ -238,6 +265,7 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
         }
 
         // 5c. Recommend activating first Expert in the base's dominant industry
+        const auto liveExperts = SimulationEngine::inferLiveExpertsForPlanet(plan.planetId, company, planet, gameData);
         QHash<QString, int> expArea;
         for (auto it = plan.buildings.cbegin(); it != plan.buildings.cend(); ++it) {
             if (gameData.buildings.contains(it.key())) {
@@ -254,7 +282,8 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
                 topExp = it.key();
             }
         }
-        if (!topExp.isEmpty() && plan.experts.value(topExp, 0) == 0 && !seenExpertCategories.contains(topExp)) {
+        const int activeTopExperts = std::max(plan.experts.value(topExp, 0), liveExperts.value(topExp, 0));
+        if (!topExp.isEmpty() && activeTopExperts == 0 && !seenExpertCategories.contains(topExp)) {
             seenExpertCategories.insert(topExp);
             QString niceExp = topExp;
             niceExp.replace('_', ' ');
@@ -399,7 +428,7 @@ QVector<SuggestedGoal> AdvisorEngine::suggestGoals(
             QStringLiteral("Phase 3"),
             QStringLiteral("Scout & Settle Base #2 (use 04. FINDER)"),
             QStringLiteral("Bases"),
-            2.0, 1.0, false,
+            2.0, static_cast<double>(liveBaseCount), true,
             QStringLiteral("Filter 04. FINDER for a Normal Env planet near %1 with complementary COGC & deposits.").arg(ex)
         });
     }

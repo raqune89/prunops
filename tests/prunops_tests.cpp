@@ -341,6 +341,128 @@ private slots:
         QCOMPARE(reloaded.metricsList().size(), 1);
     }
 
+    void advisorGeneratedGoalsAutoUpdateAndResolve() {
+        QTemporaryDir dir;
+        Backend backend(dir.path(), {}, false);
+
+        // Create an active Harmonia base with FRM buildings and 0 Agriculture experts
+        backend.saveSettings("pilot", "key", "OPTC", "ZV-896b", "AI1", "Ask", "Bid", 500, 500, 252, 136);
+        backend.createPlan("Harmonia Live", "ZV-896b");
+        backend.setPlanMeta("Harmonia Live", "ZV-896b", 500, true, "AUTO", 0.0, "");
+        backend.setPlanBuildingCount("HB1", 2);
+        backend.setPlanBuildingCount("FRM", 4);
+
+        // Run auto-assess -> should include an expert goal (Assign 1st AGRICULTURE Expert)
+        backend.autoAssessGoals(true);
+        int expIdx = -1;
+        for (int i = 0; i < backend.goalsList().size(); ++i) {
+            const auto g = backend.goalsList().at(i).toMap();
+            if (g.value("type").toString() == "Expert") {
+                expIdx = i;
+                QCOMPARE(g.value("readyToAck").toBool(), false);
+                QCOMPARE(g.value("pct").toDouble(), 0.0);
+                break;
+            }
+        }
+        QVERIFY(expIdx >= 0);
+
+        // Assigning the 1st AGRICULTURE expert automatically resolves the generated goal to 100% / Ready!
+        backend.setPlanExpert("AGRICULTURE", 1);
+        const auto resolved = backend.goalsList().at(expIdx).toMap();
+        QCOMPARE(resolved.value("readyToAck").toBool(), true);
+        QCOMPARE(resolved.value("pct").toDouble(), 100.0);
+        QCOMPARE(resolved.value("status").toString(), QString("Ready ✓"));
+
+        // Verify live FIO production efficiency accurately infers exact active experts (0-5)
+        prun::CompanySnapshot snap;
+        prun::ProductionLineInfo frm;
+        frm.planetId = "ZV-896b"; frm.type = "farm"; frm.capacity = 4;
+        frm.efficiency = 1.247367; frm.condition = 0.999408;
+        prun::ProductionLineInfo fp;
+        fp.planetId = "ZV-896b"; fp.type = "foodProcessor"; fp.capacity = 1;
+        fp.efficiency = 1.068903; fp.condition = 0.999390;
+        prun::ProductionLineInfo rig;
+        rig.planetId = "ZV-896b"; rig.type = "rig"; rig.capacity = 2;
+        rig.efficiency = 0.999390; rig.condition = 0.999390;
+        snap.productionLines = {frm, fp, rig};
+
+        prun::PlanetInfo harm;
+        harm.naturalId = "ZV-896b";
+        harm.fertility = -0.103745;
+        harm.activeCogc = "ADVERTISING_AGRICULTURE";
+
+        prun::GameData gd;
+        gd.buildings["FRM"] = prun::BuildingInfo{"FRM", "farm", 30, "AGRICULTURE", {50, 0, 0, 0, 0}, {}, {}};
+        gd.buildings["FP"]  = prun::BuildingInfo{"FP", "foodProcessor", 12, "FOOD_INDUSTRIES", {40, 0, 0, 0, 0}, {}, {}};
+        gd.buildings["RIG"] = prun::BuildingInfo{"RIG", "rig", 10, "RESOURCE_EXTRACTION", {30, 0, 0, 0, 0}, {}, {}};
+
+        const auto inferred = prun::SimulationEngine::inferLiveExpertsForPlanet("ZV-896b", snap, harm, gd);
+        QCOMPARE(inferred.value("AGRICULTURE", -1), 1);
+        QCOMPARE(inferred.value("FOOD_INDUSTRIES", -1), 2);
+        QCOMPARE(inferred.value("RESOURCE_EXTRACTION", -1), 0);
+
+        // Verify burn:watch stays open even if a consumable worsens below 7d (never falsely resolves!)
+        snap.burnRows = {{"ZV-896b", "Harmonia", "COF", 1.5, 6.0, 4.0, false}}; // 4.0d (<7d)
+        prun::AppSettings st;
+        st.exchange = "AI1";
+        const auto severeIssues = prun::AdvisorEngine::suggestGoals(snap, {}, gd, st, {}, 50);
+        bool hasBurnUrgent = false, hasBurnWatch = false;
+        for (const auto &s : severeIssues) {
+            if (s.key == "burn:ZV-896b:COF") hasBurnUrgent = true;
+            if (s.key == "burn:watch") hasBurnWatch = true;
+        }
+        QVERIFY(hasBurnUrgent);
+        QVERIFY(hasBurnWatch);
+
+        // Verify tier:settlers resolves directly from a live FIO HB2 site even before plan sync
+        prun::SiteInfo settlerSite;
+        settlerSite.planetId = "ZV-896b";
+        settlerSite.buildingCounts["HB2"] = 1;
+        snap.sites = {settlerSite};
+        const auto afterSettler = prun::AdvisorEngine::suggestGoals(snap, {}, gd, st, {}, 50);
+        for (const auto &s : afterSettler)
+            QVERIFY(s.key != "tier:settlers");
+    }
+
+    void inspectorReturnsRichDetailsForAllEntities() {
+        QTemporaryDir dir;
+        Backend backend(dir.path(), {}, false);
+        backend.startDemoMode();
+
+        // Goal inspector
+        const auto g = backend.inspectGoal(0);
+        QVERIFY(!g.value("title").toString().isEmpty());
+        QVERIFY(!g.value("detailLines").toStringList().isEmpty());
+
+        // Material inspector (COF has live burn, holdings, CX prices, recipes)
+        const auto m = backend.inspectMaterial("COF");
+        QCOMPARE(m.value("ticker").toString(), QString("COF"));
+        QVERIFY(m.value("ask").toDouble() > 0.0);
+        QVERIFY(m.value("totalOwned").toDouble() > 0.0);
+        QVERIFY(m.value("hasBurn").toBool());
+        QVERIFY(!m.value("producedBy").toList().isEmpty());
+
+        // Building inspector (FRM has capEx, costs, live instances, recipes)
+        const auto b = backend.inspectBuilding("FRM");
+        QCOMPARE(b.value("ticker").toString(), QString("FRM"));
+        QVERIFY(b.value("capEx").toDouble() > 0.0);
+        QVERIFY(b.value("liveCount").toInt() >= 4);
+        QVERIFY(!b.value("recipes").toList().isEmpty());
+
+        // Ship inspector (DMO-01AA)
+        const auto sh = backend.inspectShip("DMO-01AA");
+        QCOMPARE(sh.value("registration").toString(), QString("DMO-01AA"));
+        QVERIFY(sh.value("ftlFuel").toDouble() > 0.0);
+
+        // Planet inspector (ZV-896b Harmonia)
+        const auto pl = backend.inspectPlanet("ZV-896b");
+        QCOMPARE(pl.value("naturalId").toString(), QString("ZV-896b"));
+        QVERIFY(pl.value("hasLiveBase").toBool());
+        QVERIFY(!pl.value("resources").toList().isEmpty());
+
+        backend.exitDemoMode();
+    }
+
     void planStoreImportsDotEnvReadOnly() {
         QTemporaryDir dir;
         const QString envFile = dir.filePath(".env");
@@ -879,6 +1001,25 @@ private slots:
         QTRY_VERIFY(help->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
+
+        const QString capDir = qEnvironmentVariable("PRUNOPS_CAPTURE_DIR");
+        if (!capDir.isEmpty()) {
+            QDir().mkpath(capDir);
+            backend.startDemoMode();
+            if (auto *helpWin = qobject_cast<QQuickWindow *>(help)) {
+                QMetaObject::invokeMethod(helpWin, "open");
+                QTest::qWait(250);
+                helpWin->grabWindow().save(capDir + "/08_help.png");
+                helpWin->hide();
+            }
+            if (auto *insp = qobject_cast<QQuickWindow *>(window->findChild<QObject *>("inspector"))) {
+                backend.requestInspect("MAT", "COF");
+                QTest::qWait(250);
+                insp->grabWindow().save(capDir + "/07_inspector.png");
+                insp->hide();
+            }
+            backend.exitDemoMode();
+        }
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.1.3] - 2026-12-22
+
+### Added
+- **Floating APEX Inspector Buffers (`InspectorWindow.qml`):** Click almost any asset or goal across the entire app to open a standalone, non-modal floating APEX buffer window with recursive drill-down and **`← BACK`** navigation history:
+  - **`GOAL`** (click any Active or Completed goal row on `03. EMPIRE`): Full untruncated title, complete notes/rationale, live progress bar, ETA, live telemetry context, plus **`✓ ACK & ARCHIVE`**, **`EDIT GOAL`**, and **`DELETE`**.
+  - **`MAT`** (click any square commodity chip anywhere in the app): Weight/volume, live CX Order Book (`Ask`/`Bid`/`Avg`/`Spread`/`Supply`/`Demand`/`Traded`), live Base Burn & Safe-Sell (`+ ADD 14d TO TRIP`), Holdings across bases/warehouses/ships, Produced By & Used In recipes (with clickable chips!), and quick **`+ BUY IN 06. TRIP`** / **`+ SELL IN HAUL OUT`** actions.
+  - **`BLD`** (click any square building chip or building repair row): Plot area, industry expertise, workforce, Base CapEx, 180d Repair/day, live base count & condition, clickable construction/repair material chips, and production recipes.
+  - **`SHP`** (click any ship row in `01. OPS` `FLEET` or `REPAIRS`): Location/ETA, `SF`/`FF` fuel, condition/age/due days, inline local nickname `SAVE`, live cargo hold chips (`t / m³`), and pending repair materials.
+  - **`PLI`** (click planet subtitle link in `02. PLAN`, or double-click / **`OPEN BUFFER`** in `04. FINDER`): Jumps, surface, `NORMAL ENV`/`HARSH ENV`, COGC, fertility/G/T/P, clickable resource deposits & environmental mats, and **`+ CREATE BASE PLAN`**.
+- **Automatic Live Expert Detection & Sync (`SimulationEngine::inferLiveExpertsForPlanet`):** Automatically infers active in-game Expert levels (`0`–`5`) directly from FIO `/production` `Efficiency` & `Condition` (zero extra API calls), auto-syncing **`02. PLAN`** experts alongside live recipes and resolving **`Expert`** goals automatically on **`03. EMPIRE`**.
+- **Illustrated Built-In Help Manual (`HelpWindow.qml`):** Embedded crisp screen snippets across all 6 screens plus a dedicated **`BUFFERS`** help category covering clickable APEX Inspector buffers, live expert sync, and universal auto-updating goals.
+
+### Changed & Fixed
+- **Universal Auto-Updating & Auto-Resolving Advisor Goals (`advisor.cpp`, `backend.cpp`):**
+  - Removed the hardcoded `checkKey` prefix allowlist in `recomputeGoals()` so **every current and future** advisor-generated goal automatically tracks live progress and flips to **`100% · Ready ✓`** on sync when resolved.
+  - Added live fractional progress bars and refreshed telemetry labels on sync for fuel (`fuel:base`, `fuel:<reg>`), consumable buffers (`burn:*`, `burn:watch`), housing (`hab:*`), and low queues (`lowq:*`).
+  - Auto-linked `settle:base2` (`Bases`) and added live FIO site detection for `tier:settlers` (resolves immediately when `HB2` or Settler buildings are built in-game).
+  - Fixed edge cases where `burn:watch` or `lowq:*` could falsely resolve if stock dropped below 7 days or a line went idle; aligned advisor repair alerts to the `≤80%` threshold used in `01. OPS`.
+
+---
+
 ## [0.1.2] - 2026-12-22
 
 ### Added

@@ -9,6 +9,7 @@ Rectangle {
     property string category: ""
     property int amount: 0
     property int tileSize: 36
+    property bool clickable: true
 
     implicitWidth: tileSize
     implicitHeight: tileSize
@@ -16,7 +17,7 @@ Rectangle {
     height: tileSize
     radius: 0
     border.width: 1
-    border.color: theme.tickerBorder(ticker, category)
+    border.color: (chip.clickable && chipMouse.containsMouse) ? theme.accent : theme.tickerBorder(ticker, category)
 
     gradient: Gradient {
         GradientStop { position: 0.0; color: Qt.lighter(theme.tickerBg(chip.ticker, chip.category), 1.32) }
@@ -50,5 +51,16 @@ Rectangle {
             font.bold: true
             color: "#ececec"
         }
+    }
+
+    MouseArea {
+        id: chipMouse
+        anchors.fill: parent
+        enabled: chip.clickable && chip.ticker.length > 0
+        hoverEnabled: true
+        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+        onClicked: backend.requestInspect(
+                       chip.category.toLowerCase() === "building" ? "BLD" : "MAT",
+                       chip.ticker)
     }
 }

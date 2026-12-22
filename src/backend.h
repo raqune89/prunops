@@ -228,6 +228,15 @@ public:
                                     const QString &tierFilter = {}, bool hideIlliquid = true,
                                     double customEfficiencyPct = 100.0);
 
+    // Floating APEX Inspector Buffer lookups (Goals, Materials, Buildings, Ships, Planets)
+    Q_INVOKABLE void requestInspect(const QString &kind, const QString &id);
+    Q_INVOKABLE void requestInspectGoal(int goalIndex);
+    Q_INVOKABLE QVariantMap inspectGoal(int goalIndex) const;
+    Q_INVOKABLE QVariantMap inspectMaterial(const QString &ticker) const;
+    Q_INVOKABLE QVariantMap inspectBuilding(const QString &ticker) const;
+    Q_INVOKABLE QVariantMap inspectShip(const QString &registration) const;
+    Q_INVOKABLE QVariantMap inspectPlanet(const QString &planetId) const;
+
     // Direct access for CLI & tests
     const prun::GameData &gameData() const { return m_gameData; }
     const prun::CompanySnapshot &company() const { return m_company; }
@@ -245,6 +254,7 @@ signals:
     void metricsChanged();
     void galaxyChanged();
     void explorerChanged();
+    void inspectRequested(const QString &kind, const QString &id);
 
 private:
     void seedFallbackGameDataIfEmpty();

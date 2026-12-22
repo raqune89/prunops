@@ -66,6 +66,71 @@ double SimulationEngine::expertMultiplier(int experts) {
     return kCurve[std::clamp(experts, 0, 5)];
 }
 
+QHash<QString, int> SimulationEngine::inferLiveExpertsForPlanet(
+    const QString &planetId,
+    const CompanySnapshot &company,
+    const PlanetInfo &planet,
+    const GameData &data) {
+    QHash<QString, int> out;
+    if (planetId.isEmpty())
+        return out;
+
+    const double fertEff = fertilityEfficiency(planet.fertility);
+    for (const auto &pl : company.productionLines) {
+        if (pl.planetId != planetId || pl.capacity <= 0 || pl.efficiency <= 0.2)
+            continue;
+
+        const BuildingInfo *matched = nullptr;
+        for (auto it = data.buildings.cbegin(); it != data.buildings.cend(); ++it) {
+            if (it->name.compare(pl.type, Qt::CaseInsensitive) == 0
+                || it->ticker.compare(pl.type, Qt::CaseInsensitive) == 0) {
+                matched = &it.value();
+                break;
+            }
+        }
+        if (!matched || matched->expertise.isEmpty())
+            continue;
+
+        double base = (pl.condition > 0.05) ? pl.condition : 1.0;
+        if (matched->ticker == QStringLiteral("FRM") || matched->ticker == QStringLiteral("ORC")) {
+            if (fertEff <= 0.01)
+                continue;
+            base *= fertEff;
+        }
+        if (!planet.activeCogc.isEmpty()) {
+            if (planet.activeCogc == (QStringLiteral("ADVERTISING_") + matched->expertise)) {
+                base *= 1.25;
+            } else {
+                for (int t = 0; t < WorkforceCount; ++t) {
+                    if (matched->workforce[t] > 0
+                        && planet.activeCogc == (QStringLiteral("WORKFORCE_") + workforceTierName(t) + QStringLiteral("S"))) {
+                        base *= 1.10;
+                        break;
+                    }
+                }
+            }
+        }
+        if (base <= 0.01)
+            continue;
+
+        const double ratio = pl.efficiency / base;
+        int bestLvl = 0;
+        double bestDiff = 1e9;
+        for (int lvl = 0; lvl <= 5; ++lvl) {
+            const double diff = std::abs(ratio - expertMultiplier(lvl));
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                bestLvl = lvl;
+            }
+        }
+        // Only accept a clean match (within 1.5% of an exact expert curve point)
+        if (ratio >= 0.97 && bestDiff <= 0.015) {
+            out[matched->expertise] = std::max(out.value(matched->expertise, 0), bestLvl);
+        }
+    }
+    return out;
+}
+
 double SimulationEngine::workforceSatisfaction(bool essentialsMet, bool lux1, bool lux2) {
     if (!essentialsMet)
         return 0.0;

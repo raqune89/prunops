@@ -59,6 +59,10 @@ ApplicationWindow {
             win.readyForTabFlash = false
             flashEnableTimer.restart()
         }
+        function onInspectRequested(kind, id) {
+            if (!walkthrough.tourActive)
+                inspectorWindow.loadEntity(kind, id, true)
+        }
     }
 
     Component.onCompleted: {
@@ -90,9 +94,11 @@ ApplicationWindow {
     Shortcut { sequence: "?"; enabled: !win.typing; onActivated: helpWindow.toggle() }
     Shortcut {
         sequence: "Escape"
-        enabled: !helpWindow.active
+        enabled: !helpWindow.active && !inspectorWindow.active
         onActivated: {
-            if (helpWindow.visible) {
+            if (inspectorWindow.visible) {
+                inspectorWindow.closeWindow()
+            } else if (helpWindow.visible) {
                 helpWindow.closeWindow()
             } else if (dialogs.anyOpen) {
                 dialogs.closeAll()
@@ -431,7 +437,7 @@ ApplicationWindow {
                         color: theme.muted
                     }
                     Label {
-                        text: "v. 0.1.2"
+                        text: "v. 0.1.3"
                         font.pixelSize: 9
                         color: "#666b70"
                     }
@@ -449,6 +455,21 @@ ApplicationWindow {
             id: helpWindow
             rightToLeft: win.rightToLeft
             onRequestLaunchTour: walkthrough.openWelcome()
+        }
+
+        InspectorWindow {
+            id: inspectorWindow
+            rightToLeft: win.rightToLeft
+            onRequestEditGoal: function(g) {
+                win.raise()
+                win.requestActivate()
+                dialogs.openEditGoal(g)
+            }
+            onRequestPlanCreated: {
+                win.currentView = 1
+                win.raise()
+                win.requestActivate()
+            }
         }
 
         WalkthroughOverlay {

@@ -175,6 +175,7 @@ Item {
                         MouseArea {
                             anchors.fill: parent
                             onClicked: root.selectedRow = plRow.index
+                            onDoubleClicked: backend.requestInspect("PLI", plRow.modelData.naturalId)
                         }
 
                         RowLayout {
@@ -296,9 +297,20 @@ Item {
                               : ""
                         font.pixelSize: 11; color: theme.cyan
                     }
-                    Label {
-                        text: root.selectedPlanet ? qsTr("Extra Build Mats: %1").arg(root.selectedPlanet.envMats || "MCG") : ""
-                        font.pixelSize: 11; color: root.selectedPlanet && root.selectedPlanet.normalEnv ? theme.green : theme.yellow
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Label {
+                            Layout.fillWidth: true
+                            text: root.selectedPlanet ? qsTr("Extra Build Mats: %1").arg(root.selectedPlanet.envMats || "MCG") : ""
+                            font.pixelSize: 11; color: root.selectedPlanet && root.selectedPlanet.normalEnv ? theme.green : theme.yellow
+                            elide: Text.ElideRight
+                        }
+                        ApexButton {
+                            compact: true
+                            text: qsTr("OPEN BUFFER")
+                            onClicked: if (root.selectedPlanet) backend.requestInspect("PLI", root.selectedPlanet.naturalId)
+                        }
                     }
                 }
 

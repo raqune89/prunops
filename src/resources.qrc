@@ -18,8 +18,16 @@
         <file alias="TripPlannerView.qml">TripPlannerView.qml</file>
         <file alias="WalkthroughOverlay.qml">WalkthroughOverlay.qml</file>
         <file alias="HelpWindow.qml">HelpWindow.qml</file>
+        <file alias="InspectorWindow.qml">InspectorWindow.qml</file>
         <file alias="AppDialogs.qml">AppDialogs.qml</file>
         <file alias="prunops.svg">../share/prunops.svg</file>
+        <file alias="help/01_ops.png">help_snippets/01_ops.png</file>
+        <file alias="help/02_plan.png">help_snippets/02_plan.png</file>
+        <file alias="help/03_empire.png">help_snippets/03_empire.png</file>
+        <file alias="help/04_finder.png">help_snippets/04_finder.png</file>
+        <file alias="help/05_market.png">help_snippets/05_market.png</file>
+        <file alias="help/06_trip.png">help_snippets/06_trip.png</file>
+        <file alias="help/07_inspector.png">help_snippets/07_inspector.png</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
     </qresource>

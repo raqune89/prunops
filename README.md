@@ -140,7 +140,8 @@ If you've never used PRUNplanner, think of **`02. PLAN`** as a **sandbox spreads
   - **Modifiers:**
     - **CoGC Program (`AUTO`):** Uses the planet's live Chamber of Global Commerce bonus (`+25%` efficiency for the matching industry).
     - **Workforce Luxuries (`PWO`/`COF`, `REP`/`KOM`, `SC`/`ALE`):** Toggle luxury consumables on/off to see how workforce satisfaction (and building speed) changes versus consumable cost.
-    - **Experts (`0–5`):** Simulate hiring industry experts (`+3.06%` to `+28.4%` efficiency per category).
+    - **Experts (`0–5`):** Automatically inferred & synced from your live FIO `/production` efficiency and condition whenever **`Auto-sync`** is enabled (or adjusted manually on drafts to simulate hiring industry experts from `+3.06%` to `+28.4%` efficiency).
+    - **Planet Link:** Click the cyan planet fertility line under `PLANET & MODIFIERS` to open its floating **`PLI`** Inspector Buffer.
 - **4 Simulator Sub-Tabs:**
   1. **`Buildings / Recipes`:**
      - Add buildings using the type-to-search box (`FRM`, `FP`, `HB1`, `RIG`, etc.) and adjust counts with `-` / `+`. The table shows exact `Area`, `Workforce`, `Eff %`, `Rev/d`, `Inputs/d`, `Repair/d` (180-day amortized), **`Net/d`**, **`ROI` payback**, and **`CapEx`**.
@@ -165,7 +166,9 @@ Zooms out across **all** plans marked *Include in Empire Rollup*:
 - **`GOALS & EXPANSION ROADMAP` (`GOALS`):**
   - Click **`AUTO-ASSESS (≤10)`** whenever you want PrUn Ops to analyze your live FIO state and generate up to 10 prioritized goals (fuel reserves, consumable buffers, idle queues, best-ROI next building, War Chest targets, Base #2 milestones).
   - Click **`SUGGEST`** to review individual advisor recommendations before adding them, or add custom goals manually.
-  - Goals linked to live metrics (`AIC`, `AIC/d`, `Area`, `Bases`) update automatically every time you press **`R`**. Once a goal is done, click **`✓ ACK`** to archive it into the **`Completed`** sub-tab (you can restore it anytime).
+  - **Universal Live Updates:** Every advisor-generated goal updates automatically every time you press **`R`** — numeric metrics (`AIC`, `AIC/d`, `Area`, `Bases`, fuel reserves, burn buffers, housing, queues) display live fractional progress bars and refreshed telemetry labels, and operational milestones (including Experts, Repairs, Luxuries, Settler Tier, and Corp/PRO) automatically flip to green **`100% · Ready ✓`** as soon as resolved in-game.
+  - **Click Any Goal Row:** Opens a floating **`GOAL`** Inspector Buffer showing the full untruncated title, complete rationale notes, live telemetry breakdown, and quick **`✓ ACK`** / **`EDIT`** / **`DELETE`** buttons.
+  - Once a goal is finished, click **`✓ ACK`** to archive it into the **`Completed`** sub-tab (you can restore it anytime).
 - **`DAILY METRICS & GROWTH LOG` (`LOG`):**
   - Type an optional note (e.g. `Built Wave 1 (+1 HB1, +2 FRM)`) and click **`+ LOG SNAPSHOT`** to record timestamped Cash, Liquidation Value, Net Worth `Δ`, Cashflow/d, Area, Pioneers, Satisfaction, and CoGC over time.
 
@@ -224,6 +227,24 @@ Every flight to the CX burns real fuel (`SF` + `FF`). **`06. TRIP`** evaluates y
 
 ---
 
+### Floating APEX Inspector Buffers & Built-In Manual (`HELP`)
+
+Just like real **APEX** in Prosperous Universe, almost every item and asset across PrUn Ops can be clicked to open a standalone, non-modal floating **Inspector Buffer** window with recursive supply-chain drill-down and **`← BACK`** navigation history:
+
+![Floating APEX Inspector Buffer — MAT COF](docs/screenshots/07_inspector.png)
+
+- **`GOAL`** *(click any Active or Completed goal row on `03. EMPIRE`)*: Full untruncated title, full notes/rationale, live progress bar, ETA, live telemetry context, and quick **`✓ ACK & ARCHIVE`** / **`EDIT GOAL`** / **`DELETE`** controls.
+- **`MAT`** *(click any square material chip anywhere in the app)*: Weight/volume, live CX Order Book (`Ask`/`Bid`/`Avg`/`Spread`/`Supply`/`Demand`/`Traded`), live Base Burn & Safe-Sell (`+ ADD 14d TO TRIP`), Holdings across bases/warehouses/ships, Produced By & Used In recipes (with clickable chips!), and quick **`+ BUY IN 06. TRIP`** / **`+ SELL IN HAUL OUT`** actions.
+- **`BLD`** *(click any square building chip or building repair row)*: Plot area, industry expertise, workforce, Base CapEx, 180d Repair/day, live condition & repair mats, Construction Materials, and Production Recipes.
+- **`SHP`** *(click any ship row in `01. OPS` `FLEET` or `REPAIRS`)*: Location/ETA, `SF`/`FF` fuel, condition/age/due days, inline local nickname `SAVE`, live Cargo Hold chips, and Repair Materials.
+- **`PLI`** *(click planet subtitle in `02. PLAN`, or double-click / **`OPEN BUFFER`** in `04. FINDER`)*: Jumps, `NORMAL ENV`/`HARSH ENV`, COGC, fertility/G/T/P, clickable Resource Deposits & Environmental Mats, and **`+ CREATE BASE PLAN`**.
+
+Click **`HELP`** in the top bar (or press **`?`**) anytime to open the floating, searchable **Help & Feature Guide** window with 9 categorized sections and embedded screen snippets:
+
+![Floating APEX Help & Feature Guide](docs/screenshots/08_help.png)
+
+---
+
 ## Recommended Daily Workflow
 
 1. **Press `R` (`01. OPS`):** Sync FIO. Check `XIT BURN` for red/yellow items, check `PROD` for idle queues, and glance at the `REPAIRS` tab for any `≤80%` alerts.
@@ -243,8 +264,8 @@ Every flight to the CX burns real fuel (`SF` + `FF`). **`06. TRIP`** evaluates y
 | `N` | Create a new base plan |
 | `A` | Open Game-State Goal Advisor (`SUGGEST`) |
 | `,` | Open Settings |
-| `?` | Toggle keyboard shortcuts overlay |
-| `Esc` | Close active dialog or unfocus active text/search box |
+| `?` | Toggle floating Help & Feature Guide window |
+| `Esc` | Close active dialog/window or unfocus active text/search box |
 | `Q` / `Ctrl+Q` | Quit |
 
 *(Clicking anywhere outside a text/search box also clears focus immediately so `1`–`6` always work.)*

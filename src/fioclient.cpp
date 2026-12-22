@@ -405,6 +405,7 @@ void FioClient::parseProductionJson(const QByteArray &bytes, CompanySnapshot &co
         pl.type = o.value(QStringLiteral("Type")).toString();
         pl.capacity = o.value(QStringLiteral("Capacity")).toInt();
         pl.efficiency = o.value(QStringLiteral("Efficiency")).toDouble(1.0);
+        pl.condition = o.value(QStringLiteral("Condition")).toDouble(1.0);
         const QJsonArray orders = o.value(QStringLiteral("Orders")).toArray();
         double totalDurationMs = 0.0;
         for (const QJsonValue &ov : orders) {

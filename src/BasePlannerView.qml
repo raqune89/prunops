@@ -207,8 +207,16 @@ Item {
                             text: (backend.activeSimulation.planetName || "") + " · "
                                   + qsTr("Fertility %1%").arg(root.fmtDec(backend.activeSimulation.fertilityPct, 1))
                             font.pixelSize: 11
+                            font.underline: planPlanetMouse.containsMouse
                             color: theme.cyan
                             wrapMode: Text.Wrap
+                            MouseArea {
+                                id: planPlanetMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: if (backend.activeSimulation.planetId) backend.requestInspect("PLI", backend.activeSimulation.planetId)
+                            }
                         }
 
                         CheckBox {

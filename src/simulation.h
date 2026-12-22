@@ -20,6 +20,14 @@ public:
     // Synthesizes planet-specific extraction recipes for RIG, EXT, COL.
     static QVector<RecipeInfo> recipesForBuildingOnPlanet(const BuildingInfo &building, const PlanetInfo &planet);
 
+    // Infers live active expert counts (0-5) per expertise category on a planet
+    // directly from FIO /production line Efficiency & Condition factors.
+    static QHash<QString, int> inferLiveExpertsForPlanet(
+        const QString &planetId,
+        const CompanySnapshot &company,
+        const PlanetInfo &planet,
+        const GameData &data);
+
     // Runs full PRUNplanner-equivalent base simulation.
     static SimulationResult simulate(
         const BasePlan &plan,
