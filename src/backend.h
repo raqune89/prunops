@@ -22,7 +22,10 @@ class Backend : public QObject {
     Q_PROPERTY(QString syncStatus READ syncStatus NOTIFY syncChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY syncChanged)
     Q_PROPERTY(QString companyLabel READ companyLabel NOTIFY dataChanged)
+    Q_PROPERTY(QString companyCode READ companyCode NOTIFY dataChanged)
     Q_PROPERTY(QString currencyCode READ currencyCode NOTIFY settingsChanged)
+    Q_PROPERTY(double uiZoom READ uiZoom WRITE setUiZoom NOTIFY settingsChanged)
+    Q_PROPERTY(QString dataDir READ dataDir CONSTANT)
     Q_PROPERTY(QString exchange READ exchange WRITE setExchange NOTIFY settingsChanged)
     Q_PROPERTY(QString buyMode READ buyMode WRITE setBuyMode NOTIFY settingsChanged)
     Q_PROPERTY(QString sellMode READ sellMode WRITE setSellMode NOTIFY settingsChanged)
@@ -87,7 +90,10 @@ public:
     QString syncStatus() const;
     QString lastError() const { return m_fio.lastError(); }
     QString companyLabel() const;
+    QString companyCode() const;
     QString currencyCode() const;
+    double uiZoom() const { return m_settings.uiZoom; }
+    QString dataDir() const { return m_store.dataDir(); }
     QString exchange() const { return m_settings.exchange; }
     QString buyMode() const { return m_settings.buyMode; }
     QString sellMode() const { return m_settings.sellMode; }
@@ -141,6 +147,9 @@ public:
     void setExchange(const QString &ex);
     void setBuyMode(const QString &mode);
     void setSellMode(const QString &mode);
+    void setUiZoom(double zoom);
+    Q_INVOKABLE void adjustUiZoom(double delta);
+    Q_INVOKABLE void openDataDirectory() const;
     void setSelectedPlanIndex(int idx);
     void setSubtractInventory(bool v);
     void setDiffAgainstLiveBase(bool v);
@@ -160,6 +169,7 @@ public:
 
     // Haul & Shopping Trip Calculator actions
     Q_INVOKABLE void addHaulItem(const QString &ticker, double qty);
+    Q_INVOKABLE void adjustHaulTicker(const QString &ticker, double delta);
     Q_INVOKABLE void updateHaulItem(int index, double qty);
     Q_INVOKABLE void removeHaulItem(int index);
     Q_INVOKABLE void clearHaul();

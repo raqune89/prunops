@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.1.6] - 2026-12-22
+
+### Added
+- **Windows Installer (`prunops-windows-x64-setup.exe`):** Added an Inno Setup 6 Windows installer built automatically in GitHub Actions alongside the portable `.zip` (both with `SHA256SUMS.txt` and GitHub Build Provenance attestation). Installs per-user by default with Start Menu & optional Desktop shortcuts, registers in Windows Installed Apps, and **upgrades in-place cleanly** without touching your saved data in `%LOCALAPPDATA%\prunops\`.
+- **Standard APEX Menu Bar (`File`, `View`, `Tools`, `Help`) & Persistent UI Zoom:**
+  - Added a slim APEX-styled menu bar across all platforms with **`View → Zoom In (Ctrl++)` / `Zoom Out (Ctrl+-)` / `Reset Zoom 100% (Ctrl+0)`** (saved in `settings.json`, `75%–150%`), **`Full Screen (F11)`**, **`File → Open Local Data Folder`**, **`Tools`** shortcuts, and **`Help → Interactive Guided Tour / About`**.
+- **Resizable Standalone Settings Window (`SettingsWindow.qml`):** Replaced the cramped modal Settings dialog with a spacious, resizable floating APEX window (`640 × 620`, scrollable body) with categorized **FIO**, **CX**, **Fleet**, and **UI Zoom / Data Folder** cards plus a Show/Hide API key toggle and separate **`SAVE`** / **`SAVE & SYNC`** actions.
+- **High-Resolution, Click-to-Enlarge Help Screenshots:** Upgraded all embedded Help screenshots from 660px to crisp full-resolution **1280×764** PNGs, enlarged the Help window (`1060 × 720`), and added a full-window **Zoom Lightbox** with a **`100% ACTUAL SIZE` / `FIT TO WINDOW`** toggle on click.
+- **APEX Hover Tooltips (`ApexTip.qml`):** Added concise dark APEX hover tooltips across KPI cards, analytical column headers on all 6 screens, and top-bar controls.
+
+### Changed & Fixed
+- **Top Bar Company Code Auto-Sync (`—` → `OPTC`):** Added live `backend.companyCode` binding and notified `settingsChanged()` on every FIO sync so the cyan company ticker displays immediately after setup/sync even when Company Code was left blank.
+- **Outbound Cargo (`HAUL OUT`) Full `QtyStepper`:** Upgraded both the Outbound Cargo manual add bar and every cargo row on **`06. TRIP`** to support direct custom quantity entry plus **`-100 / -10 / -1 / +1 / +10 / +100`** steppers (matching Return Shopping).
+- **Cleaner Top Navigation Bar:** Removed the redundant **`TOUR`** button from the top `SCRN:` bar (the guided tour remains accessible via **`Help → Interactive Guided Tour`** and inside the **`HELP`** window).
+
+---
+
 ## [0.1.5] - 2026-12-22
 
 ### Fixed

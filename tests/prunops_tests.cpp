@@ -710,6 +710,18 @@ private slots:
         QCOMPARE(qinfo.value("inShopping").toDouble(), 10.0);
         reloaded.adjustShoppingTicker("FF", -10.0, "MANUAL", 2);
         QCOMPARE(reloaded.shoppingQtyForTicker("FF"), 0.0);
+
+        // Verify Outbound Haul custom & +/-100 stepper adjustments + UI zoom persistence
+        reloaded.adjustHaulTicker("RAT", 100.0);
+        QCOMPARE(reloaded.haulItems().at(0).toMap().value("qty").toDouble(), 300.0);
+        reloaded.adjustHaulTicker("RAT", -100.0);
+        QCOMPARE(reloaded.haulItems().at(0).toMap().value("qty").toDouble(), 200.0);
+        reloaded.adjustUiZoom(0.20);
+        QCOMPARE(reloaded.uiZoom(), 1.20);
+        reloaded.setUiZoom(9.0);
+        QCOMPARE(reloaded.uiZoom(), 1.50);
+        Backend reloadedZoom(dir.path(), dir.path() + "/.env", false);
+        QCOMPARE(reloadedZoom.uiZoom(), 1.50);
     }
 
     void liveProductionAutoFillsPlanRecipes() {
@@ -1018,7 +1030,7 @@ private slots:
         QVERIFY(textInput);
         textInput->forceActiveFocus();
         QVERIFY(window->property("typing").toBool());
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(10, 10));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(600, 10));
         QVERIFY(!window->property("typing").toBool());
 
         // Escape also unfocuses a focused TextInput

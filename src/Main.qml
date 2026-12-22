@@ -142,14 +142,23 @@ ApplicationWindow {
     }
     Shortcut { sequence: "N"; enabled: !win.typing; onActivated: dialogs.openNewPlan("") }
     Shortcut { sequence: "A"; enabled: !win.typing; onActivated: { backend.refreshGoalSuggestions(); dialogs.openAdvisor() } }
-    Shortcut { sequence: ","; enabled: !win.typing; onActivated: dialogs.openSettings() }
+    Shortcut { sequence: ","; enabled: !win.typing; onActivated: settingsWindow.open() }
     Shortcut { sequence: "?"; enabled: !win.typing; onActivated: helpWindow.toggle() }
+    Shortcut { sequences: ["Ctrl++", "Ctrl+="]; onActivated: backend.adjustUiZoom(0.10) }
+    Shortcut { sequence: "Ctrl+-"; onActivated: backend.adjustUiZoom(-0.10) }
+    Shortcut { sequence: "Ctrl+0"; onActivated: backend.uiZoom = 1.0 }
+    Shortcut {
+        sequence: "F11"
+        onActivated: win.visibility = (win.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen)
+    }
     Shortcut {
         sequence: "Escape"
-        enabled: !helpWindow.active && !inspectorWindow.active
+        enabled: !helpWindow.active && !inspectorWindow.active && !settingsWindow.active
         onActivated: {
             if (shopQtyPopup.opened) {
                 shopQtyPopup.close()
+            } else if (settingsWindow.visible) {
+                settingsWindow.closeWindow()
             } else if (inspectorWindow.visible) {
                 inspectorWindow.closeWindow()
             } else if (helpWindow.visible) {
@@ -166,15 +175,164 @@ ApplicationWindow {
     Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: Qt.quit() }
     Shortcut { sequences: [StandardKey.Quit]; onActivated: Qt.quit() }
 
+    component ApexMenuPopup: Menu {
+        background: Rectangle {
+            implicitWidth: 230
+            color: "#1e2126"
+            border.width: 1
+            border.color: theme.border
+            radius: 0
+        }
+        delegate: MenuItem {
+            id: mItem
+            implicitWidth: 230
+            implicitHeight: 24
+            contentItem: Label {
+                text: mItem.text
+                font.pixelSize: 11
+                color: !mItem.enabled ? "#5a6068" : (mItem.highlighted ? theme.accent : "#dce2e8")
+                verticalAlignment: Text.AlignVCenter
+                leftPadding: 10
+                rightPadding: 10
+            }
+            background: Rectangle {
+                color: mItem.highlighted ? "#2a333e" : "transparent"
+            }
+        }
+    }
+
+    component ApexMenuButton: Rectangle {
+        id: mBtn
+        property string label: ""
+        property Menu targetMenu: null
+        implicitHeight: 20
+        implicitWidth: mBtnLbl.implicitWidth + 14
+        color: (targetMenu && targetMenu.opened) || mBtnArea.containsMouse ? "#2c343e" : "transparent"
+        Label {
+            id: mBtnLbl
+            anchors.centerIn: parent
+            text: mBtn.label
+            font.pixelSize: 10
+            color: (mBtn.targetMenu && mBtn.targetMenu.opened) || mBtnArea.containsMouse ? "#f0f3f6" : "#b5bcc4"
+        }
+        MouseArea {
+            id: mBtnArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                if (mBtn.targetMenu)
+                    mBtn.targetMenu.popup(mBtn, 0, mBtn.height)
+            }
+        }
+    }
+
     Item {
         id: appRoot
-        anchors.fill: parent
+        x: 0
+        y: 0
+        width: win.width / Math.max(0.75, backend.uiZoom)
+        height: win.height / Math.max(0.75, backend.uiZoom)
+        transformOrigin: Item.TopLeft
+        scale: Math.max(0.75, backend.uiZoom)
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
 
         ColumnLayout {
             anchors.fill: parent
             spacing: 0
+
+            // Standard APEX Menu Bar (File, View, Tools, Help)
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 22
+                color: "#1b1d21"
+
+                Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#282b30" }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 10
+                    spacing: 2
+
+                    ApexMenuButton {
+                        label: qsTr("File")
+                        targetMenu: fileMenu
+                    }
+                    ApexMenuButton {
+                        label: qsTr("View")
+                        targetMenu: viewMenu
+                    }
+                    ApexMenuButton {
+                        label: qsTr("Tools")
+                        targetMenu: toolsMenu
+                    }
+                    ApexMenuButton {
+                        label: qsTr("Help")
+                        targetMenu: helpMenu
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Label {
+                        visible: Math.abs(backend.uiZoom - 1.0) > 0.001
+                        text: qsTr("Zoom %1%").arg(Math.round(backend.uiZoom * 100))
+                        font.pixelSize: 9; font.bold: true; color: theme.cyan
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.uiZoom = 1.0
+                        }
+                    }
+                }
+
+                ApexMenuPopup {
+                    id: fileMenu
+                    Action { text: qsTr("Sync FIO Now\tR"); enabled: !backend.syncing; onTriggered: backend.syncNow() }
+                    Action { text: qsTr("Settings...\t,"); onTriggered: settingsWindow.open() }
+                    Action { text: qsTr("Open Local Data Folder"); onTriggered: backend.openDataDirectory() }
+                    MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: theme.border } }
+                    Action { text: qsTr("Quit\tCtrl+Q"); onTriggered: Qt.quit() }
+                }
+
+                ApexMenuPopup {
+                    id: viewMenu
+                    Action { text: qsTr("Zoom In (+10%)\tCtrl++"); enabled: backend.uiZoom < 1.5; onTriggered: backend.adjustUiZoom(0.10) }
+                    Action { text: qsTr("Zoom Out (-10%)\tCtrl+-"); enabled: backend.uiZoom > 0.75; onTriggered: backend.adjustUiZoom(-0.10) }
+                    Action { text: qsTr("Reset Zoom (100%)\tCtrl+0"); enabled: Math.abs(backend.uiZoom - 1.0) > 0.001; onTriggered: backend.uiZoom = 1.0 }
+                    MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: theme.border } }
+                    Action {
+                        text: win.visibility === Window.FullScreen ? qsTr("Exit Full Screen\tF11") : qsTr("Full Screen\tF11")
+                        onTriggered: win.visibility = (win.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen)
+                    }
+                    MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: theme.border } }
+                    Action { text: qsTr("01. OPS — Live Operations\t1"); onTriggered: win.currentView = 0 }
+                    Action { text: qsTr("02. PLAN — Base Simulator\t2"); onTriggered: win.currentView = 1 }
+                    Action { text: qsTr("03. EMPIRE — Rollup & Goals\t3"); onTriggered: win.currentView = 2 }
+                    Action { text: qsTr("04. FINDER — Galaxy Scout\t4"); onTriggered: win.currentView = 3 }
+                    Action { text: qsTr("05. MARKET — Recipes & CX\t5"); onTriggered: win.currentView = 4 }
+                    Action { text: qsTr("06. TRIP — Haul & Shopping\t6"); onTriggered: win.currentView = 5 }
+                }
+
+                ApexMenuPopup {
+                    id: toolsMenu
+                    Action { text: qsTr("Auto-Assess Goals (≤10)"); onTriggered: { win.currentView = 2; backend.autoAssessGoals(true) } }
+                    Action { text: qsTr("Goal Advisor Suggestions\tA"); onTriggered: { backend.refreshGoalSuggestions(); dialogs.openAdvisor() } }
+                    Action { text: qsTr("New Base Plan...\tN"); onTriggered: dialogs.openNewPlan("") }
+                    MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: theme.border } }
+                    Action { text: qsTr("Pack Safe Surplus → 06. TRIP"); onTriggered: backend.packSurplusIntoHaul() }
+                    Action { text: qsTr("Sync 4,576-Planet Galaxy Index"); enabled: !backend.syncingGalaxy; onTriggered: backend.syncGalaxyNow() }
+                }
+
+                ApexMenuPopup {
+                    id: helpMenu
+                    Action { text: qsTr("Help & Feature Guide\t?"); onTriggered: helpWindow.open() }
+                    Action { text: qsTr("Interactive Guided Tour"); onTriggered: walkthrough.openWelcome() }
+                    MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: theme.border } }
+                    Action { text: qsTr("About PrUn Ops"); onTriggered: dialogs.openAbout() }
+                }
+            }
 
             // Exact APEX Top Chrome Bar (28px, #252629) — balanced horizontal rhythm
             Rectangle {
@@ -295,7 +453,7 @@ ApplicationWindow {
 
                     // Live Company Telemetry Summary Strip
                     Label {
-                        text: backend.demoMode ? "DEMO" : (backend.settingsMap.companyCode || "—")
+                        text: backend.companyCode || "—"
                         font.pixelSize: 10
                         font.bold: true
                         color: backend.demoMode ? theme.accent : theme.cyan
@@ -333,23 +491,21 @@ ApplicationWindow {
                         primary: true
                         enabled: !backend.syncing
                         text: backend.syncing ? qsTr("SYNCING") : qsTr("SYNC")
+                        toolTip: qsTr("Sync live FIO company telemetry, contracts, production, and CX prices (R).")
                         onClicked: backend.syncNow()
                     }
 
                     ApexButton {
                         objectName: "topSetBtn"
                         text: qsTr("SET")
-                        onClicked: dialogs.openSettings()
-                    }
-
-                    ApexButton {
-                        text: qsTr("TOUR")
-                        onClicked: walkthrough.openWelcome()
+                        toolTip: qsTr("Open Settings — FIO API key, exchange, ship hold, fuel, and zoom (,).")
+                        onClicked: settingsWindow.open()
                     }
 
                     ApexButton {
                         objectName: "helpButton"
                         text: qsTr("HELP")
+                        toolTip: qsTr("Open floating Help & Feature Guide window (?).")
                         onClicked: helpWindow.open()
                     }
                 }
@@ -491,7 +647,7 @@ ApplicationWindow {
                         color: theme.muted
                     }
                     Label {
-                        text: "v. 0.1.5"
+                        text: "v. 0.1.6"
                         font.pixelSize: 9
                         color: "#666b70"
                     }
@@ -503,6 +659,12 @@ ApplicationWindow {
             id: dialogs
             rightToLeft: win.rightToLeft
             onRequestLaunchTour: walkthrough.openWelcome()
+            onRequestOpenSettings: settingsWindow.open()
+        }
+
+        SettingsWindow {
+            id: settingsWindow
+            rightToLeft: win.rightToLeft
         }
 
         ShoppingQtyPopup {

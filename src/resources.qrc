@@ -6,6 +6,7 @@
         <file alias="ApexInput.qml">ApexInput.qml</file>
         <file alias="ApexSelect.qml">ApexSelect.qml</file>
         <file alias="ApexAutoComplete.qml">ApexAutoComplete.qml</file>
+        <file alias="ApexTip.qml">ApexTip.qml</file>
         <file alias="QtyStepper.qml">QtyStepper.qml</file>
         <file alias="ShoppingQtyPopup.qml">ShoppingQtyPopup.qml</file>
         <file alias="TickerChip.qml">TickerChip.qml</file>
@@ -21,6 +22,7 @@
         <file alias="WalkthroughOverlay.qml">WalkthroughOverlay.qml</file>
         <file alias="HelpWindow.qml">HelpWindow.qml</file>
         <file alias="InspectorWindow.qml">InspectorWindow.qml</file>
+        <file alias="SettingsWindow.qml">SettingsWindow.qml</file>
         <file alias="AppDialogs.qml">AppDialogs.qml</file>
         <file alias="prunops.svg">../share/prunops.svg</file>
         <file alias="help/01_ops.png">help_snippets/01_ops.png</file>

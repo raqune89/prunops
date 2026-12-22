@@ -90,6 +90,7 @@ AppSettings PlanStore::loadSettings() const {
         s.shipVolumeCap = o.value(QStringLiteral("shipVolumeCap")).toDouble(s.shipVolumeCap);
         s.roundTripSf = o.value(QStringLiteral("roundTripSf")).toDouble(s.roundTripSf);
         s.roundTripFf = o.value(QStringLiteral("roundTripFf")).toDouble(s.roundTripFf);
+        s.uiZoom = std::clamp(o.value(QStringLiteral("uiZoom")).toDouble(1.0), 0.75, 1.50);
         s.onboardingSeen = o.contains(QStringLiteral("onboardingSeen"))
                                ? o.value(QStringLiteral("onboardingSeen")).toBool(false)
                                : !s.fioUsername.isEmpty();
@@ -132,6 +133,7 @@ bool PlanStore::saveSettings(const AppSettings &s) const {
     o[QStringLiteral("shipVolumeCap")] = s.shipVolumeCap;
     o[QStringLiteral("roundTripSf")] = s.roundTripSf;
     o[QStringLiteral("roundTripFf")] = s.roundTripFf;
+    o[QStringLiteral("uiZoom")] = s.uiZoom;
     o[QStringLiteral("onboardingSeen")] = s.onboardingSeen;
     if (!s.shipAliases.isEmpty()) {
         QJsonObject aliases;

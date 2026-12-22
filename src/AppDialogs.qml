@@ -5,12 +5,14 @@ import QtQuick.Layouts
 Item {
     id: dialogs
     property bool rightToLeft: false
-    readonly property bool anyOpen: settingsDialog.opened || newPlanDialog.opened || editGoalDialog.opened || advisorPopup.opened
+    readonly property bool anyOpen: newPlanDialog.opened || editGoalDialog.opened || advisorPopup.opened || aboutDialog.opened
     signal requestLaunchTour()
+    signal requestOpenSettings()
 
     property int editingGoalIndex: -1
 
-    function openSettings() { settingsDialog.open() }
+    function openSettings() { requestOpenSettings() }
+    function openAbout() { aboutDialog.open() }
     function openNewPlan(defaultPlanet) {
         newPlanPlanetField.text = defaultPlanet || backend.settingsMap.homePlanet || ""
         newPlanNameField.text = ""
@@ -30,82 +32,62 @@ Item {
     }
     function openAdvisor() { advisorPopup.open() }
     function closeAll() {
-        settingsDialog.close()
         newPlanDialog.close()
         editGoalDialog.close()
         advisorPopup.close()
+        aboutDialog.close()
     }
 
-    // Settings Dialog (FIO & Pricing)
+    // About Dialog
     Dialog {
-        id: settingsDialog
-        objectName: "settingsDialog"
+        id: aboutDialog
+        objectName: "aboutDialog"
         anchors.centerIn: Overlay.overlay
         modal: true
         Overlay.modal: Rectangle { color: "#aa0d0f12" }
-        title: qsTr("SETTINGS")
+        title: qsTr("ABOUT PRUN OPS")
         background: Rectangle {
             color: theme.surface
             border.color: theme.header
             border.width: 2
             radius: 0
         }
-        standardButtons: Dialog.Save | Dialog.Cancel
-
-        onOpened: {
-            const s = backend.settingsMap
-            userField.text = s.fioUsername || ""
-            keyField.text = s.fioApiKey || ""
-            codeField.text = s.companyCode || ""
-            planetField.text = s.homePlanet || ""
-            exBox.currentIndex = Math.max(0, exBox.model.indexOf(s.exchange || "AI1"))
-            buyBox.currentIndex = Math.max(0, buyBox.model.indexOf(s.buyMode || "Ask"))
-            sellBox.currentIndex = Math.max(0, sellBox.model.indexOf(s.sellMode || "Bid"))
-            sfField.text = String(s.roundTripSf || 252)
-            ffField.text = String(s.roundTripFf || 136)
-            userField.forceActiveFocus()
-        }
-        onAccepted: {
-            backend.saveSettings(
-                userField.text, keyField.text, codeField.text, planetField.text,
-                exBox.currentText, buyBox.currentText, sellBox.currentText,
-                backend.settingsMap.shipWeightCap || 500,
-                backend.settingsMap.shipVolumeCap || 500,
-                parseFloat(sfField.text) || 252,
-                parseFloat(ffField.text) || 136
-            )
-            backend.syncNow()
-        }
+        standardButtons: Dialog.Close
 
         ColumnLayout {
-            implicitWidth: 380
+            implicitWidth: 420
             spacing: 8
             LayoutMirroring.enabled: dialogs.rightToLeft
             LayoutMirroring.childrenInherit: true
 
-            ApexInput { id: userField; Layout.fillWidth: true; placeholderText: qsTr("FIO Username") }
-            ApexInput { id: keyField; Layout.fillWidth: true; placeholderText: qsTr("FIO Read-Only API Key"); echoMode: TextInput.Password }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 6
-                ApexInput { id: codeField; Layout.fillWidth: true; placeholderText: qsTr("Company Code") }
-                ApexInput { id: planetField; Layout.fillWidth: true; placeholderText: qsTr("Home Planet ID") }
+            Label {
+                text: qsTr("PrUn Ops — Prosperous Universe Operations & Base Planner")
+                font.pixelSize: 12; font.bold: true; color: theme.accent
+                wrapMode: Text.Wrap
             }
-
-            RowLayout {
+            Label {
                 Layout.fillWidth: true
-                spacing: 6
-                ApexSelect { id: exBox; Layout.fillWidth: true; model: ["AI1", "CI1", "NC1", "IC1", "CI2", "NC2"] }
-                ApexSelect { id: buyBox; Layout.fillWidth: true; model: ["Ask", "Bid", "Avg", "Mid"] }
-                ApexSelect { id: sellBox; Layout.fillWidth: true; model: ["Bid", "Ask", "Avg", "Mid"] }
+                text: qsTr("Standalone cross-platform C++17 / Qt 6 Quick desktop companion styled after the native APEX interface. All company data is fetched read-only from the community FIO API (rest.fnar.net) and stored strictly on your local computer.")
+                font.pixelSize: 11; color: theme.foreground; wrapMode: Text.Wrap
             }
-
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Local Data Folder: %1").arg(backend.dataDir)
+                font.pixelSize: 10; color: theme.cyan; wrapMode: Text.WrapAnywhere
+            }
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 6
-                ApexInput { id: sfField; Layout.fillWidth: true; placeholderText: qsTr("Round-trip SF") }
-                ApexInput { id: ffField; Layout.fillWidth: true; placeholderText: qsTr("Round-trip FF") }
+                spacing: 8
+                ApexButton {
+                    compact: true
+                    text: qsTr("OPEN DATA FOLDER")
+                    onClicked: backend.openDataDirectory()
+                }
+                Item { Layout.fillWidth: true }
+                Label {
+                    text: "github.com/raqune89/prunops"
+                    font.pixelSize: 10; color: theme.muted
+                }
             }
         }
     }

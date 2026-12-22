@@ -54,6 +54,7 @@ Item {
                 value: backend.tripSummary.verdict || "EMPTY"
                 subtitle: backend.tripSummary.verdictDetail || ""
                 accentColor: root.verdictColor()
+                toolTip: qsTr("WORTH IT (green) when round-trip fuel is ≤10% of total cargo value moved and fits within cash & ship hold.")
             }
             KpiCard {
                 Layout.fillWidth: true
@@ -63,6 +64,7 @@ Item {
                           .arg(root.fmtInt(backend.tripSummary.cashAfterShop))
                           .arg(backend.currencyCode)
                 accentColor: Number(backend.tripSummary.cashAfterShop || 0) >= 0 ? theme.green : theme.red
+                toolTip: qsTr("Spendable Cash + Outbound Sales Revenue = total cash available to spend on your return shopping list at the CX.")
             }
             KpiCard {
                 Layout.fillWidth: true
@@ -73,6 +75,7 @@ Item {
                           .arg(root.fmtDec(backend.tripSummary.outVolume, 1))
                           .arg(root.fmtDec(backend.tripSummary.outHoldPct, 1))
                 accentColor: Number(backend.tripSummary.outHoldPct || 0) > 100 ? theme.red : theme.accent
+                toolTip: qsTr("Estimated revenue and hold usage for your Outbound Cargo (Base → CX).")
             }
             KpiCard {
                 Layout.fillWidth: true
@@ -83,6 +86,7 @@ Item {
                           .arg(root.fmtDec(backend.tripSummary.inVolume, 1))
                           .arg(root.fmtDec(backend.tripSummary.inHoldPct, 1))
                 accentColor: Number(backend.tripSummary.inHoldPct || 0) > 100 ? theme.red : theme.cyan
+                toolTip: qsTr("Estimated purchase cost and hold usage for your Return Shopping list (CX → Base).")
             }
         }
 
@@ -178,28 +182,34 @@ Item {
                         spacing: 4
                         ApexAutoComplete {
                             id: outTickerAuto
-                            Layout.preferredWidth: 110
+                            Layout.preferredWidth: 100
                             items: backend.availableTickers
                             placeholderText: qsTr("Sell ticker...")
                         }
-                        ApexInput {
-                            id: outQtyField
-                            Layout.preferredWidth: 62
-                            placeholderText: qsTr("Qty")
-                            onAccepted: {
-                                backend.addHaulItem(outTickerAuto.text, Number(text))
-                                outTickerAuto.clear()
-                                text = ""
+                        QtyStepper {
+                            id: outQtyStepper
+                            tight: true
+                            value: 10
+                            minValue: -999999
+                            inputWidth: 44
+                            onAccepted: function(v) {
+                                if (outTickerAuto.text.trim().length > 0 && v !== 0) {
+                                    backend.adjustHaulTicker(outTickerAuto.text, v)
+                                    outTickerAuto.clear()
+                                    outQtyStepper.setDisplayValue(10)
+                                }
                             }
                         }
                         ApexButton {
-                            text: qsTr("ADD")
-                            primary: true
+                            text: outQtyStepper.value < 0 ? qsTr("− REM") : qsTr("ADD")
+                            primary: outQtyStepper.value > 0
+                            danger: outQtyStepper.value < 0
                             compact: true
+                            enabled: outTickerAuto.text.trim().length > 0 && outQtyStepper.value !== 0
                             onClicked: {
-                                backend.addHaulItem(outTickerAuto.text, Number(outQtyField.text))
+                                backend.adjustHaulTicker(outTickerAuto.text, outQtyStepper.value)
                                 outTickerAuto.clear()
-                                outQtyField.text = ""
+                                outQtyStepper.setDisplayValue(10)
                             }
                         }
                         Item { Layout.fillWidth: true }
@@ -254,11 +264,11 @@ Item {
                         Layout.fillWidth: true
                         implicitHeight: 18
                         spacing: 6
-                        Label { Layout.preferredWidth: 42; Layout.fillWidth: false; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
-                        Label { Layout.preferredWidth: 112; Layout.fillWidth: false; text: qsTr("Qty"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Unit"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 74; text: qsTr("Revenue"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 78; text: qsTr("Hold"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                        SortHeader { Layout.preferredWidth: 42; Layout.fillWidth: false; text: qsTr("Mat"); toolTip: qsTr("Commodity ticker (click any chip to inspect).") }
+                        SortHeader { Layout.preferredWidth: 204; Layout.fillWidth: false; text: qsTr("Qty"); horizontalAlignment: Text.AlignHCenter; toolTip: qsTr("Click -100/-10/-1/+1/+10/+100 or type any custom amount directly.") }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 52; text: qsTr("Unit"); horizontalAlignment: Text.AlignRight; toolTip: qsTr("Unit sell price at active Sell Mode.") }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 68; text: qsTr("Revenue"); horizontalAlignment: Text.AlignRight; toolTip: qsTr("Estimated outbound revenue for this row.") }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 72; text: qsTr("Hold"); horizontalAlignment: Text.AlignRight; toolTip: qsTr("Weight (t) and volume (m³) used in your ship's hold.") }
                         Label { Layout.preferredWidth: 22; Layout.fillWidth: false; text: ""; font.pixelSize: 10 }
                     }
                     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
@@ -294,24 +304,20 @@ Item {
                                     implicitHeight: 34
                                     TickerChip { anchors.verticalCenter: parent.verticalCenter; ticker: modelData.ticker; amount: modelData.qty; tileSize: 34 }
                                 }
-                                RowLayout {
-                                    Layout.preferredWidth: 112
+                                QtyStepper {
+                                    Layout.preferredWidth: 204
                                     Layout.fillWidth: false
-                                    spacing: 2
-                                    ApexButton { compact: true; implicitWidth: 24; text: "-10"; onClicked: backend.updateHaulItem(modelData.index, Math.max(0, Number(modelData.qty) - 10)) }
-                                    ApexButton { compact: true; implicitWidth: 20; text: "-"; onClicked: backend.updateHaulItem(modelData.index, Math.max(0, Number(modelData.qty) - 1)) }
-                                    Label {
-                                        Layout.preferredWidth: 32
-                                        text: root.fmtInt(modelData.qty)
-                                        font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignHCenter
-                                    }
-                                    ApexButton { compact: true; implicitWidth: 20; text: "+"; onClicked: backend.updateHaulItem(modelData.index, Number(modelData.qty) + 1) }
-                                    ApexButton { compact: true; implicitWidth: 24; text: "+10"; onClicked: backend.updateHaulItem(modelData.index, Number(modelData.qty) + 10) }
+                                    liveRow: true
+                                    tight: true
+                                    inputWidth: 42
+                                    value: Math.round(Number(modelData.qty || 0))
+                                    onDeltaClicked: function(d) { backend.updateHaulItem(modelData.index, Math.max(0, Number(modelData.qty) + d)) }
+                                    onCustomCommitted: function(v) { backend.updateHaulItem(modelData.index, Math.max(0, v)) }
                                 }
-                                Label { Layout.fillWidth: true; Layout.preferredWidth: 56; text: root.fmtDec(modelData.price, 1); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                                Label { Layout.fillWidth: true; Layout.preferredWidth: 74; text: root.fmtInt(modelData.value); font.pixelSize: 11; font.bold: true; color: theme.accent; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.fillWidth: true; Layout.preferredWidth: 52; text: root.fmtDec(modelData.price, 1); font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignRight }
+                                Label { Layout.fillWidth: true; Layout.preferredWidth: 68; text: root.fmtInt(modelData.value); font.pixelSize: 11; font.bold: true; color: theme.accent; horizontalAlignment: Text.AlignRight }
                                 Label {
-                                    Layout.fillWidth: true; Layout.preferredWidth: 78
+                                    Layout.fillWidth: true; Layout.preferredWidth: 72
                                     text: root.fmtDec(modelData.weight, 1) + "t / " + root.fmtDec(modelData.volume, 1) + "m³"
                                     font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight
                                 }
@@ -484,13 +490,13 @@ Item {
                         Layout.fillWidth: true
                         implicitHeight: 18
                         spacing: 6
-                        Label { Layout.preferredWidth: 42; Layout.fillWidth: false; text: qsTr("Mat"); font.pixelSize: 10; color: theme.muted }
-                        Label { Layout.preferredWidth: 44; Layout.fillWidth: false; text: qsTr("From"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
-                        Label { Layout.preferredWidth: 204; Layout.fillWidth: false; text: qsTr("Qty"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 48; text: qsTr("Ask"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 64; text: qsTr("Cost"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 68; text: qsTr("Hold"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignRight }
-                        Label { Layout.fillWidth: true; Layout.preferredWidth: 74; text: qsTr("Fit"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
+                        SortHeader { Layout.preferredWidth: 42; Layout.fillWidth: false; text: qsTr("Mat"); toolTip: qsTr("Commodity ticker (click any chip to inspect).") }
+                        SortHeader { Layout.preferredWidth: 44; Layout.fillWidth: false; text: qsTr("From"); horizontalAlignment: Text.AlignHCenter; toolTip: qsTr("Priority source tag: FUEL (highest) → BURN → REPAIR → BUILD / MANUAL.") }
+                        SortHeader { Layout.preferredWidth: 204; Layout.fillWidth: false; text: qsTr("Qty"); horizontalAlignment: Text.AlignHCenter; toolTip: qsTr("Click -100/-10/-1/+1/+10/+100 or type any custom amount directly.") }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 48; text: qsTr("Ask"); horizontalAlignment: Text.AlignRight; toolTip: qsTr("Unit buy price at active Buy Mode.") }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 64; text: qsTr("Cost"); horizontalAlignment: Text.AlignRight; toolTip: qsTr("Total CX cost for this row.") }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 68; text: qsTr("Hold"); horizontalAlignment: Text.AlignRight; toolTip: qsTr("Weight (t) and volume (m³) needed on the return leg.") }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 74; text: qsTr("Fit"); horizontalAlignment: Text.AlignHCenter; toolTip: qsTr("Whether this item fits within Buying Power & 500t/500m³ hold in priority order.") }
                         Label { Layout.preferredWidth: 22; Layout.fillWidth: false; text: ""; font.pixelSize: 10 }
                     }
                     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }

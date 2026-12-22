@@ -8,10 +8,10 @@ import QtQuick.Layouts
 Window {
     id: helpWin
     objectName: "help"
-    width: 940
-    height: 650
-    minimumWidth: 680
-    minimumHeight: 460
+    width: 1060
+    height: 720
+    minimumWidth: 740
+    minimumHeight: 500
     visible: false
     title: qsTr("PRUN OPS // HELP & FEATURE GUIDE")
     color: theme.background
@@ -23,8 +23,23 @@ Window {
 
     property bool rightToLeft: false
     property int selectedCategory: 0
+    property string lightboxSource: ""
+    property string lightboxCaption: ""
+    property bool lightboxActualSize: false
     readonly property bool opened: visible
     signal requestLaunchTour()
+
+    function openLightbox(src, cap) {
+        lightboxSource = src || ""
+        lightboxCaption = cap || ""
+        lightboxActualSize = false
+    }
+
+    function closeLightbox() {
+        lightboxSource = ""
+        lightboxCaption = ""
+        lightboxActualSize = false
+    }
 
     function open() {
         show()
@@ -45,7 +60,9 @@ Window {
         sequence: "Escape"
         enabled: helpWin.visible && helpWin.active
         onActivated: {
-            if (searchBox.activeFocus) {
+            if (helpWin.lightboxSource.length > 0) {
+                helpWin.closeLightbox()
+            } else if (searchBox.activeFocus) {
                 searchBox.focus = false
             } else {
                 helpWin.hide()
@@ -68,7 +85,7 @@ Window {
                 {
                     cmd: "TOUR",
                     title: qsTr("2. Safe Demo Mode & Interactive Tour"),
-                    body: qsTr("Click TOUR in the top bar anytime to run the two-phase guided walkthrough:\n\n• Phase 1 (Overview): Non-interactive showcase explaining what each of the 6 tabs is for.\n• Phase 2 (Scenario): Hands-on 10-step APEX spotlight mission with Demo Logistics Corp (DEMO).\n\nIf you have already synced your real company, clicking TOUR automatically saves your live game state first, loads isolated in-memory test data (zero disk writes), and restores your exact live state as soon as you finish or close the tour."),
+                    body: qsTr("Open Help → Interactive Guided Tour (or click LAUNCH TOUR in the top-right of this Help window) anytime to run the two-phase guided walkthrough:\n\n• Phase 1 (Overview): Non-interactive showcase explaining what each of the 6 tabs is for.\n• Phase 2 (Scenario): Hands-on 10-step APEX spotlight mission with Demo Logistics Corp (DEMO).\n\nIf you have already synced your real company, starting the tour automatically saves your live game state first, loads isolated in-memory test data (zero disk writes), and restores your exact live state as soon as you finish or close the tour."),
                     tip: qsTr("Every tutorial box can be dragged anywhere by grabbing its ⋮⋮ header bar.")
                 },
                 {
@@ -230,7 +247,7 @@ Window {
                 {
                     cmd: "HAUL OUT",
                     title: qsTr("Outbound Sales Leg (Base → CX)"),
-                    body: qsTr("• PACK SURPLUS: Loads all Safe Sell > 0 items from your Base Store automatically.\n• Manual Add: Type any ticker + Qty to add custom exports, or adjust quantities inline with '+' / '-' / '×'."),
+                    body: qsTr("• PACK SURPLUS: Loads all Safe Sell > 0 items from your Base Store automatically.\n• Custom & Stepper Controls: Both the Manual Add bar and every cargo row let you enter any custom amount directly or step by -100, -10, -1, +1, +10, or +100."),
                     tip: ""
                 },
                 {
@@ -263,9 +280,9 @@ Window {
             sections: [
                 {
                     cmd: "KEYS",
-                    title: qsTr("Keyboard Shortcuts"),
-                    body: qsTr("• 1 – 6 : Switch directly between 01. OPS, 02. PLAN, 03. EMPIRE, 04. FINDER, 05. MARKET, and 06. TRIP\n• R : Sync live FIO data now\n• / : Focus the search box on 04. FINDER, 05. MARKET, or 06. TRIP\n• N : Create a new Base Plan\n• A : Open the Goal Advisor suggestions popup\n• , : Open Settings (FIO credentials, ship hold, round-trip fuel)\n• ? : Toggle this floating Help & Feature Guide window\n• Esc : Unfocus an active text/search box (or close the active dialog/window)\n• Q : Quit PrUn Ops"),
-                    tip: qsTr("Click anywhere outside a text/search box (or press Esc) to immediately unfocus it so number keys 1–6 work right away.")
+                    title: qsTr("Keyboard Shortcuts & Menu Bar"),
+                    body: qsTr("Use the top APEX Menu Bar (File, View, Tools, Help) or press shortcuts directly:\n\n• 1 – 6 : Switch directly between 01. OPS, 02. PLAN, 03. EMPIRE, 04. FINDER, 05. MARKET, and 06. TRIP\n• R : Sync live FIO data now\n• Ctrl++ / Ctrl+- / Ctrl+0 : Zoom interface in, out, or reset to 100% (saved automatically)\n• F11 : Toggle full screen\n• / : Focus the search box on 04. FINDER, 05. MARKET, or 06. TRIP\n• N : Create a new Base Plan\n• A : Open the Goal Advisor suggestions popup\n• , : Open resizable Settings window (FIO credentials, ship hold, fuel, zoom, data folder)\n• ? : Toggle this floating Help & Feature Guide window\n• Esc : Unfocus an active text/search box (or close the active dialog/window/screenshot zoom)\n• Q / Ctrl+Q : Quit PrUn Ops"),
+                    tip: qsTr("Hover over any column header, KPI card, or toolbar button for an instant APEX tooltip explaining how the metric is calculated.")
                 },
                 {
                     cmd: "UI",
@@ -647,43 +664,59 @@ Window {
                                                 lineHeight: 1.32
                                             }
 
-                                            // Optional Screen Snippet Preview
+                                            // High-Resolution Click-to-Enlarge Screen Preview
                                             Rectangle {
+                                                id: snipBox
                                                 visible: (modelData.image || "").length > 0
                                                 Layout.fillWidth: true
-                                                implicitHeight: snipCol.implicitHeight + 10
+                                                implicitHeight: snipCol.implicitHeight + 12
                                                 color: "#121417"
                                                 border.width: 1
-                                                border.color: theme.border
+                                                border.color: snipMouse.containsMouse ? theme.accent : theme.border
 
                                                 ColumnLayout {
                                                     id: snipCol
                                                     anchors.left: parent.left
                                                     anchors.right: parent.right
                                                     anchors.top: parent.top
-                                                    anchors.margins: 5
-                                                    spacing: 4
+                                                    anchors.margins: 6
+                                                    spacing: 5
 
                                                     Image {
                                                         Layout.fillWidth: true
                                                         Layout.preferredHeight: sourceSize.width > 0
-                                                                                ? Math.min(340, width * (sourceSize.height / sourceSize.width))
-                                                                                : 220
+                                                                                ? Math.min(460, width * (sourceSize.height / sourceSize.width))
+                                                                                : 300
                                                         source: modelData.image || ""
                                                         fillMode: Image.PreserveAspectFit
                                                         smooth: true
                                                         mipmap: true
                                                     }
 
-                                                    Label {
-                                                        visible: (modelData.imageCaption || "").length > 0
+                                                    RowLayout {
                                                         Layout.fillWidth: true
-                                                        text: modelData.imageCaption || ""
-                                                        font.pixelSize: 9
-                                                        color: theme.cyan
-                                                        horizontalAlignment: Text.AlignHCenter
-                                                        wrapMode: Text.Wrap
+                                                        spacing: 8
+                                                        Label {
+                                                            Layout.fillWidth: true
+                                                            text: modelData.imageCaption || ""
+                                                            font.pixelSize: 10
+                                                            color: theme.cyan
+                                                            wrapMode: Text.Wrap
+                                                        }
+                                                        Label {
+                                                            text: qsTr("CLICK TO ENLARGE ↗")
+                                                            font.pixelSize: 9; font.bold: true
+                                                            color: snipMouse.containsMouse ? theme.accent : theme.muted
+                                                        }
                                                     }
+                                                }
+
+                                                MouseArea {
+                                                    id: snipMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: helpWin.openLightbox(modelData.image, modelData.imageCaption)
                                                 }
                                             }
 
@@ -730,6 +763,78 @@ Window {
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // Full-Window Screenshot Zoom Lightbox Overlay
+    Rectangle {
+        visible: helpWin.lightboxSource.length > 0
+        anchors.fill: parent
+        z: 500
+        color: "#e80d1014"
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: helpWin.closeLightbox()
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 16
+            spacing: 8
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 30
+                color: theme.header
+                border.width: 1; border.color: theme.border
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10; anchors.rightMargin: 8
+                    spacing: 8
+                    Label {
+                        Layout.fillWidth: true
+                        text: helpWin.lightboxCaption || qsTr("Screenshot Preview")
+                        font.pixelSize: 11; font.bold: true; color: "#f0f3f6"
+                        elide: Text.ElideRight
+                    }
+                    ApexButton {
+                        compact: true
+                        primary: helpWin.lightboxActualSize
+                        text: helpWin.lightboxActualSize ? qsTr("FIT TO WINDOW") : qsTr("100% ACTUAL SIZE")
+                        onClicked: helpWin.lightboxActualSize = !helpWin.lightboxActualSize
+                    }
+                    ApexButton {
+                        compact: true
+                        text: qsTr("CLOSE (ESC)")
+                        onClicked: helpWin.closeLightbox()
+                    }
+                }
+            }
+
+            Flickable {
+                id: lightFlick
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: helpWin.lightboxActualSize ? Math.max(width, lightImg.sourceSize.width) : width
+                contentHeight: helpWin.lightboxActualSize ? Math.max(height, lightImg.sourceSize.height) : height
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                Image {
+                    id: lightImg
+                    anchors.centerIn: helpWin.lightboxActualSize ? undefined : parent
+                    width: helpWin.lightboxActualSize ? sourceSize.width : lightFlick.width
+                    height: helpWin.lightboxActualSize ? sourceSize.height : lightFlick.height
+                    source: helpWin.lightboxSource
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    mipmap: true
                 }
             }
         }

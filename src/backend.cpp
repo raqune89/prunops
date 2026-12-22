@@ -3,6 +3,8 @@
 
 #include <QDate>
 #include <QDateTime>
+#include <QDesktopServices>
+#include <QUrl>
 #include <QUuid>
 #include <QtMath>
 #include <algorithm>
@@ -208,6 +210,13 @@ void Backend::reloadFromCache() {
         });
     }
 
+    // Always sync live company code from FIO so the top bar & Settings never stay blank ("—")
+    if (!m_company.companyCode.isEmpty() && m_settings.companyCode != m_company.companyCode) {
+        m_settings.companyCode = m_company.companyCode;
+        m_store.saveSettings(m_settings);
+        emit settingsChanged();
+    }
+
     // First FIO sync on a clean install: auto-import live bases, exchange & company code!
     if (m_plans.isEmpty() && !m_company.sites.isEmpty()) {
         importAllLiveBases();
@@ -249,7 +258,15 @@ QString Backend::companyLabel() const {
         return QStringLiteral("%1 (%2)").arg(m_company.companyName, m_company.companyCode);
     if (!m_settings.companyCode.isEmpty())
         return m_settings.companyCode;
-    return QStringLiteral("Not connected — open SET or TOUR");
+    return QStringLiteral("Not connected — open SET or Help → Tour");
+}
+
+QString Backend::companyCode() const {
+    if (m_demoMode)
+        return QStringLiteral("DEMO");
+    if (!m_company.companyCode.isEmpty())
+        return m_company.companyCode;
+    return m_settings.companyCode;
 }
 
 QString Backend::currencyCode() const {
@@ -272,7 +289,8 @@ QVariantMap Backend::settingsMap() const {
         {QStringLiteral("shipWeightCap"), m_settings.shipWeightCap},
         {QStringLiteral("shipVolumeCap"), m_settings.shipVolumeCap},
         {QStringLiteral("roundTripSf"), m_settings.roundTripSf},
-        {QStringLiteral("roundTripFf"), m_settings.roundTripFf}
+        {QStringLiteral("roundTripFf"), m_settings.roundTripFf},
+        {QStringLiteral("uiZoom"), m_settings.uiZoom}
     };
 }
 
@@ -2053,6 +2071,23 @@ void Backend::connectFioFromWalkthrough(const QString &username, const QString &
     }
 }
 
+void Backend::setUiZoom(double zoom) {
+    const double clamped = std::round(std::clamp(zoom, 0.75, 1.50) * 20.0) / 20.0;
+    if (qFuzzyCompare(clamped, m_settings.uiZoom))
+        return;
+    m_settings.uiZoom = clamped;
+    m_store.saveSettings(m_settings);
+    emit settingsChanged();
+}
+
+void Backend::adjustUiZoom(double delta) {
+    setUiZoom(m_settings.uiZoom + delta);
+}
+
+void Backend::openDataDirectory() const {
+    QDesktopServices::openUrl(QUrl::fromLocalFile(m_store.dataDir()));
+}
+
 void Backend::saveSettings(const QString &username, const QString &apiKey, const QString &companyCode,
                            const QString &homePlanet, const QString &exchange,
                            const QString &buyMode, const QString &sellMode,
@@ -2106,6 +2141,31 @@ void Backend::addHaulItem(const QString &ticker, double qty) {
     m_store.saveHaul(m_haul);
     recomputeHaul();
     setActionNotice(QStringLiteral("Added %1 %2 to outbound haul").arg(static_cast<int>(qty)).arg(t));
+}
+
+void Backend::adjustHaulTicker(const QString &ticker, double delta) {
+    const QString t = ticker.trimmed().toUpper();
+    if (t.isEmpty() || qFuzzyIsNull(delta))
+        return;
+    if (delta > 0.0) {
+        addHaulItem(t, delta);
+        return;
+    }
+    for (int i = 0; i < m_haul.size(); ++i) {
+        if (m_haul[i].ticker == t) {
+            const double nextQty = m_haul[i].qty + delta;
+            if (nextQty <= 0.0) {
+                m_haul.removeAt(i);
+                setActionNotice(QStringLiteral("Removed %1 from outbound haul").arg(t));
+            } else {
+                m_haul[i].qty = nextQty;
+                setActionNotice(QStringLiteral("Adjusted %1 in outbound haul to %2").arg(t).arg(static_cast<int>(nextQty)));
+            }
+            m_store.saveHaul(m_haul);
+            recomputeHaul();
+            return;
+        }
+    }
 }
 
 void Backend::updateHaulItem(int index, double qty) {
@@ -2670,6 +2730,7 @@ void Backend::importAllLiveBases() {
     if (!m_company.sites.isEmpty())
         m_settings.homePlanet = m_company.sites.first().planetId;
     m_store.saveSettings(m_settings);
+    emit settingsChanged();
 
     for (const auto &site : m_company.sites) {
         bool exists = false;

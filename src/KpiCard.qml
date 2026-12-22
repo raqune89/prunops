@@ -8,12 +8,22 @@ Rectangle {
     property string value: ""
     property string subtitle: ""
     property color accentColor: theme.accent
+    property string toolTip: ""
 
     implicitHeight: 50
     radius: 0
     color: theme.surface
     border.width: 1
-    border.color: theme.border
+    border.color: hoverHandler.hovered && toolTip.length > 0 ? theme.accent : theme.border
+
+    HoverHandler {
+        id: hoverHandler
+    }
+
+    ApexTip {
+        visible: hoverHandler.hovered && card.toolTip.length > 0
+        text: card.toolTip
+    }
 
     Rectangle {
         anchors.left: parent.left

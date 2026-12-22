@@ -56,6 +56,7 @@ Item {
                 value: root.fmtInt(backend.kpis.spendableAic)
                 subtitle: qsTr("Liquid")
                 accentColor: theme.accent
+                toolTip: qsTr("Your current liquid currency balance at the Commodity Exchange.")
             }
             KpiCard {
                 Layout.fillWidth: true
@@ -63,6 +64,7 @@ Item {
                 value: root.fmtInt(backend.kpis.dailyCashflow) + " /d"
                 subtitle: qsTr("Active empire")
                 accentColor: Number(backend.kpis.dailyCashflow || 0) >= 0 ? theme.green : theme.red
+                toolTip: qsTr("Combined daily net profit across all plans marked 'Include in Empire Rollup' in 02. PLAN (after inputs, workforce, and 180d repairs).")
             }
             KpiCard {
                 Layout.fillWidth: true
@@ -70,6 +72,7 @@ Item {
                 value: root.fmtInt(backend.kpis.liquidationValue)
                 subtitle: qsTr("Cash + Inv + CapEx")
                 accentColor: theme.cyan
+                toolTip: qsTr("Estimated total net worth: Spendable Cash + Live Inventories (valued at Bid) + Active Empire Building CapEx.")
             }
             KpiCard {
                 Layout.fillWidth: true
@@ -77,6 +80,7 @@ Item {
                 value: root.fmtDec(backend.kpis.waveFundedPct, 1) + "%"
                 subtitle: qsTr("Goals %1/%2").arg(backend.kpis.goalsDone || 0).arg(backend.kpis.goalsTotal || 0)
                 accentColor: Number(backend.kpis.waveFundedPct || 0) >= 100 ? theme.green : theme.yellow
+                toolTip: qsTr("How much of the currently selected plan's construction shopping list in 02. PLAN your liquid cash can afford right now.")
             }
         }
 
@@ -105,17 +109,17 @@ Item {
                         Layout.fillWidth: true
                         implicitHeight: 20
                         spacing: 6
-                        SortHeader { Layout.preferredWidth: 42; Layout.fillWidth: false; text: qsTr("Mat"); sortKey: "ticker"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; defaultAsc: true; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
-                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Role"); sortKey: "role"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignHCenter; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
-                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Stock"); sortKey: "stock"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
-                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Queued"); sortKey: "queued"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
-                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 54; text: qsTr("Use/d"); sortKey: "dailyBurn"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
-                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 48; text: qsTr("Days"); sortKey: "daysLeft"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
-                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 72; text: qsTr("Status"); sortKey: "status"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignHCenter; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
-                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 64; text: qsTr("Safe Sell"); sortKey: "safeSell"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
-                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 60; text: qsTr("14d Buy"); sortKey: "buy14d"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
-                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 74; text: qsTr("Buy Cost"); sortKey: "restockCost"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
-                        Label { Layout.preferredWidth: 28; Layout.fillWidth: false; text: qsTr("Shop"); font.pixelSize: 10; color: theme.muted; horizontalAlignment: Text.AlignHCenter }
+                        SortHeader { Layout.preferredWidth: 42; Layout.fillWidth: false; text: qsTr("Mat"); sortKey: "ticker"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; defaultAsc: true; toolTip: qsTr("Material ticker (click any chip below to open its MAT Inspector buffer)."); onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Role"); sortKey: "role"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignHCenter; toolTip: qsTr("WF = Workforce consumable, PROD = Production input, BOTH = Used by both workforce and factories."); onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Stock"); sortKey: "stock"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; toolTip: qsTr("Total units currently sitting in your Base Store."); onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 56; text: qsTr("Queued"); sortKey: "queued"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; toolTip: qsTr("Units still needed by queued (not yet started) production orders. Running orders already deducted their inputs."); onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 54; text: qsTr("Use/d"); sortKey: "dailyBurn"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; toolTip: qsTr("Combined daily consumption from live workforce + active production lines."); onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 48; text: qsTr("Days"); sortKey: "daysLeft"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignRight; toolTip: qsTr("Days of stock remaining at current burn rate (∞ if locally net-positive)."); onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 72; text: qsTr("Status"); sortKey: "status"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignHCenter; toolTip: qsTr("SHORT Q! = Stock below queued inputs, RESTOCK! = <7d left, WATCH = 7–14d left, OK = ≥14d."); onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 64; text: qsTr("Safe Sell"); sortKey: "safeSell"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; toolTip: qsTr("Maximum surplus you can export right now without starving workers (keeps 7d local WF + Queued/1d prod reserve)."); onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 60; text: qsTr("14d Buy"); sortKey: "buy14d"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; toolTip: qsTr("Units needed to top this imported material back up to a 14-day buffer."); onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.fillWidth: true; Layout.preferredWidth: 74; text: qsTr("Buy Cost"); sortKey: "restockCost"; currentKey: root.burnSortKey; ascending: root.burnSortAsc; horizontalAlignment: Text.AlignRight; toolTip: qsTr("Estimated CX cost to buy the 14d restock quantity at your Buy Price Mode."); onToggled: function(k, a) { root.burnSortKey = k; root.burnSortAsc = a } }
+                        SortHeader { Layout.preferredWidth: 28; Layout.fillWidth: false; text: qsTr("Shop"); horizontalAlignment: Text.AlignHCenter; toolTip: qsTr("Click '+' on any row to add a custom or quick-stepped amount to your 06. TRIP shopping list.") }
                     }
                     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }
 
@@ -490,14 +494,14 @@ Item {
                                         Layout.fillWidth: true
                                         implicitHeight: 20
                                         spacing: 6
-                                        SortHeader { Layout.preferredWidth: 84; text: qsTr("Asset"); sortKey: "asset"; currentKey: root.repSortKey; ascending: root.repSortAsc; defaultAsc: true; onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
-                                        SortHeader { Layout.preferredWidth: 58; text: qsTr("Loc"); sortKey: "location"; currentKey: root.repSortKey; ascending: root.repSortAsc; defaultAsc: true; onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
-                                        SortHeader { Layout.preferredWidth: 50; text: qsTr("Cond"); sortKey: "conditionPct"; currentKey: root.repSortKey; ascending: root.repSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
-                                        SortHeader { Layout.preferredWidth: 40; text: qsTr("Age"); sortKey: "ageDays"; currentKey: root.repSortKey; ascending: root.repSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
-                                        SortHeader { Layout.preferredWidth: 46; text: qsTr("Due In"); sortKey: "estDaysTo80"; currentKey: root.repSortKey; ascending: root.repSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
-                                        SortHeader { Layout.preferredWidth: 56; text: qsTr("Status"); sortKey: "status"; currentKey: root.repSortKey; ascending: root.repSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignHCenter; onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
-                                        Label { Layout.fillWidth: true; text: qsTr("Repair Mats"); font.pixelSize: 10; color: theme.muted }
-                                        SortHeader { Layout.preferredWidth: 62; text: qsTr("Cost"); sortKey: "costAic"; currentKey: root.repSortKey; ascending: root.repSortAsc; horizontalAlignment: Text.AlignRight; onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
+                                        SortHeader { Layout.preferredWidth: 84; text: qsTr("Asset"); sortKey: "asset"; currentKey: root.repSortKey; ascending: root.repSortAsc; defaultAsc: true; toolTip: qsTr("Building group or ship (click any row to inspect repair details)."); onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
+                                        SortHeader { Layout.preferredWidth: 58; text: qsTr("Loc"); sortKey: "location"; currentKey: root.repSortKey; ascending: root.repSortAsc; defaultAsc: true; toolTip: qsTr("Planet ID or ship location."); onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
+                                        SortHeader { Layout.preferredWidth: 50; text: qsTr("Cond"); sortKey: "conditionPct"; currentKey: root.repSortKey; ascending: root.repSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignRight; toolTip: qsTr("Current structural condition %. Optimal PrUn repair window is 75%–80%."); onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
+                                        SortHeader { Layout.preferredWidth: 40; text: qsTr("Age"); sortKey: "ageDays"; currentKey: root.repSortKey; ascending: root.repSortAsc; horizontalAlignment: Text.AlignRight; toolTip: qsTr("Days since built or last repaired."); onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
+                                        SortHeader { Layout.preferredWidth: 46; text: qsTr("Due In"); sortKey: "estDaysTo80"; currentKey: root.repSortKey; ascending: root.repSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignRight; toolTip: qsTr("Estimated days until this asset reaches 80% condition."); onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
+                                        SortHeader { Layout.preferredWidth: 56; text: qsTr("Status"); sortKey: "status"; currentKey: root.repSortKey; ascending: root.repSortAsc; defaultAsc: true; horizontalAlignment: Text.AlignHCenter; toolTip: qsTr("REPAIR! = ≤80% condition, SOON = 80–85%, OK = >85%."); onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
+                                        SortHeader { Layout.fillWidth: true; text: qsTr("Repair Mats"); toolTip: qsTr("Materials required to repair back to 100% condition.") }
+                                        SortHeader { Layout.preferredWidth: 62; text: qsTr("Cost"); sortKey: "costAic"; currentKey: root.repSortKey; ascending: root.repSortAsc; horizontalAlignment: Text.AlignRight; toolTip: qsTr("CX Ask cost of repair materials."); onToggled: function(k, a) { root.repSortKey = k; root.repSortAsc = a } }
                                         Label { Layout.preferredWidth: 24; text: ""; font.pixelSize: 10 }
                                     }
                                     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.divider }

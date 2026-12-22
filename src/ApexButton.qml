@@ -6,9 +6,15 @@ AbstractButton {
     property bool primary: false
     property bool danger: false
     property bool compact: false
+    property string toolTip: ""
 
     implicitWidth: Math.max(compact ? 20 : 48, lbl.implicitWidth + (compact ? 8 : 14))
     implicitHeight: compact ? 19 : 21
+
+    ApexTip {
+        visible: btn.hovered && btn.toolTip.length > 0
+        text: btn.toolTip
+    }
 
     background: Rectangle {
         radius: 0

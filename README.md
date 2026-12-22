@@ -22,11 +22,18 @@ In Prosperous Universe, making money comes down to four questions:
 
 ## Installation
 
-### Windows (Easiest — Portable `.zip`, No Setup Required)
-1. Go to the **[Releases](https://github.com/raqune89/prunops/releases)** page and download **`prunops-windows-x64.zip`**.
-2. Right-click the `.zip` → **Extract All...** to any folder (e.g. `C:\Apps\prunops\`).
-3. Open the extracted `prunops` folder (containing just **`prunops.exe`**, docs, and a tidy `runtime/` subfolder) and double-click **`prunops.exe`**.
-   - *Note:* Keep the `runtime/` folder next to `prunops.exe`. Because this is an unsigned open-source hobby build, Windows SmartScreen may show a warning on first launch—click **More info → Run anyway**. Every release `.zip` is built and smoke-tested on a clean Windows environment directly by GitHub Actions with a published `SHA256SUMS.txt` checksum and GitHub Build Provenance attestation (never uploaded manually), or you can build from source below.
+### Windows
+
+#### Option A: Windows Installer (Recommended — Seamless In-Place Upgrades)
+1. Go to the **[Releases](https://github.com/raqune89/prunops/releases)** page and download **`prunops-windows-x64-setup.exe`**.
+2. Run the installer — it installs per-user by default (no admin prompt required), creates a **Start Menu** shortcut (plus optional Desktop icon), and registers cleanly in Windows **Installed Apps**.
+3. **Upgrading later:** Simply run the newer installer to upgrade in-place. All your FIO credentials, plans, goals, trips, and cached data live in `%LOCALAPPDATA%\prunops\` and are **always preserved** across updates.
+
+#### Option B: Portable `.zip` (No Install Required)
+1. Download **`prunops-windows-x64.zip`** from **[Releases](https://github.com/raqune89/prunops/releases)** and click **Extract All...** to any folder (e.g. `C:\Apps\prunops\`).
+2. Open the extracted `prunops` folder (containing **`prunops.exe`**, docs, and a tidy `runtime/` subfolder) and double-click **`prunops.exe`** (keep `runtime/` next to `prunops.exe`).
+
+- *SmartScreen Note:* Because this is an unsigned open-source hobby build, Windows SmartScreen may show a warning on first launch—click **More info → Run anyway**. Both the installer and portable `.zip` are built and smoke-tested on a clean Windows environment directly by GitHub Actions with published `SHA256SUMS.txt` checksums and GitHub Build Provenance attestations (never uploaded manually), or you can build from source below.
 
 #### Windows (Build from Source via MSYS2)
 1. Install **[MSYS2](https://www.msys2.org/)** and open the **MSYS2 UCRT64** terminal.
@@ -68,7 +75,7 @@ Run `prunops` from your terminal or launch **PrUn Ops** from your app launcher.
 
 **PrUn Ops** starts completely blank on a fresh install—zero pre-loaded company data, goals, or plans—and uses the community **[FIO](https://fio.fnar.net/)** API (**100% read-only**). It never asks for your Prosperous Universe password, never executes in-game actions, makes zero telemetry calls, and only talks to `rest.fnar.net`.
 
-- **Optional Two-Phase Interactive Tutorial (`TOUR`):** On first launch (or anytime via the **`TOUR`** button in the top bar), you can take a guided walkthrough powered by an in-memory **Demo Mode** company (*Demo Logistics Corp* — nothing is written to disk):
+- **Optional Two-Phase Interactive Tutorial (`Help → Interactive Guided Tour`):** On first launch (or anytime via **`Help → Interactive Guided Tour`** or **`LAUNCH TOUR`** inside the **`HELP`** window), you can take a guided walkthrough powered by an in-memory **Demo Mode** company (*Demo Logistics Corp* — nothing is written to disk):
   1. **Phase 1 — Quick Screen Overview:** Non-interactive tour of all 6 tabs explaining what each screen is for.
   2. **Phase 2 — Guided Simulated Scenario:** Hands-on APEX-style spotlight mission walking you through repairs, burn restocks, surplus packing, round-trip shopping verdicts, expansion planning, auto-assessed goals, planet scouting, and CX market browsing.
   - *Already synced?* Clicking **`TOUR`** safely saves & pauses your live company state first, runs Demo Mode in memory, and restores your exact live state automatically as soon as you finish or close the tour.
@@ -220,7 +227,7 @@ Every flight to the CX burns real fuel (`SF` + `FF`). **`06. TRIP`** evaluates y
     - **`OVER BUDGET`** / **`OVER HOLD`** (red): You're short on cash or over `500t / 500m³`.
   - **`BUYING POWER AT CX`:** `Current Cash + Outbound Sales` — selling your exports on arrival immediately increases the cash you can spend on your return shopping list!
   - **`RETURN HEADROOM`:** Shows exactly how much extra budget (`AIC`), weight (`t`), and volume (`m³`) you still have left on the return leg.
-- **Left (`HAUL OUT`):** Click **`PACK SURPLUS`** to load all safe-to-sell base stock, or add/adjust items with `-10 / - / + / +10`.
+- **Left (`HAUL OUT`):** Click **`PACK SURPLUS`** to load all safe-to-sell base stock, or enter custom amounts / step by **`-100 / -10 / -1 / +1 / +10 / +100`** on both the manual add bar and every cargo row.
 - **Right (`SHOP IN`):**
   - Build your shopping list with one-click buttons (**`+ BURN RESTOCK`**, **`+ PLAN BUILD`**, **`+ BASE FUEL`**, **`+ REPAIRS`**), the manual add bar, or **`+` / `+ SHOP` / `+14d`** buttons anywhere in the app — every shopping input supports typing a custom amount or stepping by **`-100 / -10 / -1 / +1 / +10 / +100`** (both in the add popup and inline on every shopping list row).
   - Each row's **`Fit`** column shows live **`OK`**, **`OVER CASH (max N)`**, or **`OVER HOLD (max N)`** in priority order (**`FUEL → BURN → REPAIR → BUILD / MANUAL`**).
@@ -262,15 +269,17 @@ Click **`HELP`** in the top bar (or press **`?`**) anytime to open the floating,
 | :--- | :--- |
 | `1` – `6` | Switch APEX screens (`01. OPS` .. `06. TRIP`) |
 | `R` | Sync live FIO telemetry & CX prices |
+| `Ctrl++` / `Ctrl+-` / `Ctrl+0` | Zoom UI in, out, or reset to `100%` (saved automatically) |
+| `F11` | Toggle full screen |
 | `/` | Focus search (`04. FINDER`, `05. MARKET`, or `06. TRIP`) |
 | `N` | Create a new base plan |
 | `A` | Open Game-State Goal Advisor (`SUGGEST`) |
-| `,` | Open Settings |
-| `?` | Toggle floating Help & Feature Guide window |
-| `Esc` | Close active dialog/window or unfocus active text/search box |
+| `,` | Open resizable Settings window |
+| `?` | Toggle floating Help & Feature Guide window (click any screenshot to enlarge) |
+| `Esc` | Close active dialog/window/lightbox or unfocus active text/search box |
 | `Q` / `Ctrl+Q` | Quit |
 
-*(Clicking anywhere outside a text/search box also clears focus immediately so `1`–`6` always work.)*
+*(Use the top **`File` / `View` / `Tools` / `Help`** menu bar for quick access, and hover over any column header, KPI card, or toolbar button for an APEX tooltip.)*
 
 ---
 

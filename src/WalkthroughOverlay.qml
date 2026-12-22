@@ -365,7 +365,7 @@ Item {
             taskText: "",
             doneText: "",
             autoAdvance: false,
-            body: qsTr("You've completed the full PrUn Ops walkthrough!\n\nRemember: Demo Mode is 100% in-memory — nothing you clicked was saved to disk. Connect your Read-Only FIO key now to detect your CX exchange, import your real bases & live queues, and clear all demo data.\n\nYou can replay this tour anytime from the TOUR button in the top bar.")
+            body: qsTr("You've completed the full PrUn Ops walkthrough!\n\nRemember: Demo Mode is 100% in-memory — nothing you clicked was saved to disk. Connect your Read-Only FIO key now to detect your CX exchange, import your real bases & live queues, and clear all demo data.\n\nYou can replay this tour anytime from Help → Interactive Guided Tour (or inside the HELP window).")
         }
     ]
 

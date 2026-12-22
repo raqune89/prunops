@@ -61,6 +61,7 @@ Item {
                 value: String(backend.empireSummary.activePlans || 0)
                 subtitle: qsTr("%1 total area").arg(backend.empireSummary.totalArea || 0)
                 accentColor: theme.cyan
+                toolTip: qsTr("Count of plans marked 'Include in Empire Rollup' (●) in 02. PLAN.")
             }
             KpiCard {
                 Layout.fillWidth: true
@@ -68,6 +69,7 @@ Item {
                 value: root.fmtInt(backend.empireSummary.dailyNetProfit) + " " + backend.currencyCode
                 subtitle: qsTr("Combined active plans")
                 accentColor: Number(backend.empireSummary.dailyNetProfit || 0) >= 0 ? theme.green : theme.red
+                toolTip: qsTr("Combined daily net profit across all active empire bases after inputs, workforce, and repairs.")
             }
             KpiCard {
                 Layout.fillWidth: true
@@ -75,6 +77,7 @@ Item {
                 value: root.fmtInt(backend.empireSummary.totalCapEx)
                 subtitle: qsTr("All active bases")
                 accentColor: theme.foreground
+                toolTip: qsTr("Total replacement construction cost of all buildings across your active empire bases.")
             }
             KpiCard {
                 Layout.fillWidth: true
@@ -83,6 +86,7 @@ Item {
                        ? qsTr("%1 d").arg(root.fmtDec(backend.empireSummary.paybackDays, 1))
                        : "—"
                 subtitle: qsTr("Capital recovery")
+                toolTip: qsTr("Days for Empire Net Profit/d to recover Total Empire CapEx.")
                 accentColor: theme.accent
             }
         }
