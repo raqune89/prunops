@@ -44,7 +44,7 @@ jobs:
         run: |
           mkdir -p dist/prunops
           cp build/prunops.exe dist/prunops/
-          cp README.md LICENSE dist/prunops/
+          cp README.md CHANGELOG.md LICENSE dist/prunops/
           WINDEPLOY=$(command -v windeployqt-qt6 || command -v windeployqt6 || command -v windeployqt)
           "$WINDEPLOY" --release --qmldir src --no-translations --no-compiler-runtime dist/prunops/prunops.exe
           # Ensure MinGW UCRT64 runtime + Qt6 TLS (HTTPS for FIO) + SVG plugins are bundled
@@ -82,6 +82,34 @@ jobs:
             prunops-windows-x64.zip
             SHA256SUMS.txt
 
+      - name: Extract Changelog Release Notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $ver = "${{ github.ref_name }}".TrimStart('v')
+          $lines = Get-Content -Path CHANGELOG.md -Encoding utf8
+          $capturing = $false
+          $out = New-Object System.Collections.Generic.List[string]
+          foreach ($line in $lines) {
+            if ($line -match "^## \[$([regex]::Escape($ver))\]") {
+              $capturing = $true
+              $out.Add($line)
+              continue
+            }
+            if ($capturing -and $line -match "^## \[") {
+              break
+            }
+            if ($capturing) {
+              $out.Add($line)
+            }
+          }
+          if ($out.Count -gt 0) {
+            $out | Out-File -FilePath RELEASE_NOTES.md -Encoding utf8
+          } else {
+            "Release ${{ github.ref_name }} — see [CHANGELOG.md](CHANGELOG.md) for full details." | Out-File -FilePath RELEASE_NOTES.md -Encoding utf8
+          }
+          Get-Content RELEASE_NOTES.md
+
       - name: Publish to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -89,4 +117,5 @@ jobs:
           files: |
             prunops-windows-x64.zip
             SHA256SUMS.txt
+          body_path: RELEASE_NOTES.md
           generate_release_notes: true

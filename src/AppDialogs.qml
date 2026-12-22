@@ -5,7 +5,7 @@ import QtQuick.Layouts
 Item {
     id: dialogs
     property bool rightToLeft: false
-    readonly property bool anyOpen: settingsDialog.opened || newPlanDialog.opened || editGoalDialog.opened || advisorPopup.opened || helpPopup.opened
+    readonly property bool anyOpen: settingsDialog.opened || newPlanDialog.opened || editGoalDialog.opened || advisorPopup.opened
     signal requestLaunchTour()
 
     property int editingGoalIndex: -1
@@ -29,16 +29,11 @@ Item {
         editGoalDialog.open()
     }
     function openAdvisor() { advisorPopup.open() }
-    function toggleHelp() {
-        if (helpPopup.opened) helpPopup.close()
-        else helpPopup.open()
-    }
     function closeAll() {
         settingsDialog.close()
         newPlanDialog.close()
         editGoalDialog.close()
         advisorPopup.close()
-        helpPopup.close()
     }
 
     // Settings Dialog (FIO & Pricing)
@@ -336,89 +331,6 @@ Item {
                 color: theme.muted
                 font.pixelSize: 11
                 horizontalAlignment: Text.AlignHCenter
-            }
-        }
-    }
-
-    // Keyboard Shortcuts Help Overlay (?)
-    Popup {
-        id: helpPopup
-        objectName: "help"
-        anchors.centerIn: Overlay.overlay
-        width: 340
-        height: 266
-        modal: true
-        focus: true
-        Overlay.modal: Rectangle { color: "#aa0d0f12" }
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        padding: 0
-        background: Rectangle {
-            color: theme.surface
-            border.color: theme.accent
-            border.width: 1
-            radius: 0
-        }
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 0
-            LayoutMirroring.enabled: dialogs.rightToLeft
-            LayoutMirroring.childrenInherit: true
-
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: 24
-                color: theme.header
-                Label {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: parent.left
-                    anchors.leftMargin: 8
-                    text: qsTr("KEYBOARD SHORTCUTS")
-                    font.pixelSize: 10
-                    font.bold: true
-                    color: "#e2e8ed"
-                }
-            }
-
-            GridLayout {
-                Layout.fillWidth: true
-                Layout.margins: 12
-                columns: 2
-                columnSpacing: 16
-                rowSpacing: 5
-
-                Label { text: "1 – 6"; font.pixelSize: 11; font.bold: true; color: theme.accent }
-                Label { text: qsTr("Switch APEX screens"); font.pixelSize: 11 }
-                Label { text: "R"; font.pixelSize: 11; font.bold: true; color: theme.accent }
-                Label { text: qsTr("Sync live FIO data"); font.pixelSize: 11 }
-                Label { text: "/"; font.pixelSize: 11; font.bold: true; color: theme.accent }
-                Label { text: qsTr("Focus search (Finder / Market / Trip)"); font.pixelSize: 11 }
-                Label { text: "N"; font.pixelSize: 11; font.bold: true; color: theme.accent }
-                Label { text: qsTr("New base plan"); font.pixelSize: 11 }
-                Label { text: ","; font.pixelSize: 11; font.bold: true; color: theme.accent }
-                Label { text: qsTr("Open settings"); font.pixelSize: 11 }
-                Label { text: "?"; font.pixelSize: 11; font.bold: true; color: theme.accent }
-                Label { text: qsTr("Show shortcuts"); font.pixelSize: 11 }
-                Label { text: "Esc"; font.pixelSize: 11; font.bold: true; color: theme.accent }
-                Label { text: qsTr("Close dialog"); font.pixelSize: 11 }
-                Label { text: "Q"; font.pixelSize: 11; font.bold: true; color: theme.accent }
-                Label { text: qsTr("Quit"); font.pixelSize: 11 }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.leftMargin: 12
-                Layout.rightMargin: 12
-                Layout.bottomMargin: 10
-                ApexButton {
-                    Layout.fillWidth: true
-                    primary: true
-                    text: qsTr("LAUNCH GUIDED WALKTHROUGH")
-                    onClicked: {
-                        helpPopup.close()
-                        dialogs.requestLaunchTour()
-                    }
-                }
             }
         }
     }

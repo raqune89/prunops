@@ -30,6 +30,8 @@ Item {
     property int stepStartShopCount: 0
     property bool stepCompletedFlag: false
     property bool userDragged: false
+    property int preTourView: 0
+    readonly property bool hasLiveUser: !backend.demoMode && (backend.hasApiKey || backend.plansList.length > 0)
 
     // Live spotlight hole geometry (in root coordinates)
     property bool hasTarget: false
@@ -608,6 +610,8 @@ Item {
 
     function startTour(withDemo, startAtStep) {
         welcomePopup.close()
+        if (!tourActive)
+            preTourView = currentViewIndex
         if (withDemo && !backend.demoMode)
             backend.startDemoMode()
         stepIndex = startAtStep || 0
@@ -667,13 +671,17 @@ Item {
 
     function closeTour(exitDemo) {
         autoAdvanceTimer.stop()
+        const shouldRestore = Boolean(exitDemo) || backend.hasSavedLiveState
+        const restoreView = preTourView
         tourActive = false
         hasTarget = false
         hasKeepClear = false
         userDragged = false
         backend.markOnboardingSeen()
-        if (exitDemo && backend.demoMode)
+        if (shouldRestore && backend.demoMode) {
             backend.exitDemoMode()
+            root.requestView(restoreView)
+        }
     }
 
     // =========================================================================
@@ -1012,6 +1020,14 @@ Item {
                     visible: root.stepIndex === root.steps.length - 1
                     spacing: 6
                     ApexButton {
+                        visible: backend.hasSavedLiveState
+                        Layout.fillWidth: true
+                        primary: true
+                        text: qsTr("RESTORE MY LIVE GAME STATE")
+                        onClicked: root.closeTour(true)
+                    }
+                    ApexButton {
+                        visible: !backend.hasSavedLiveState
                         Layout.fillWidth: true
                         primary: true
                         text: qsTr("CONNECT MY FIO ACCOUNT")
@@ -1021,6 +1037,7 @@ Item {
                         }
                     }
                     ApexButton {
+                        visible: !backend.hasSavedLiveState
                         Layout.fillWidth: true
                         text: qsTr("EXIT DEMO & START CLEAN")
                         onClicked: root.closeTour(true)
@@ -1066,8 +1083,8 @@ Item {
                     ApexButton {
                         compact: true
                         visible: root.stepIndex === root.steps.length - 1
-                        text: qsTr("DONE")
-                        onClicked: root.closeTour(false)
+                        text: backend.hasSavedLiveState ? qsTr("DONE & RESTORE") : qsTr("DONE")
+                        onClicked: root.closeTour(backend.hasSavedLiveState)
                     }
                 }
             }
@@ -1111,14 +1128,18 @@ Item {
                     anchors.rightMargin: 10
                     spacing: 8
                     Image { source: "qrc:/prunops.svg"; Layout.preferredWidth: 16; Layout.preferredHeight: 16; sourceSize: Qt.size(16, 16) }
-                    Label { text: qsTr("WELCOME TO PRUN OPS"); font.pixelSize: 11; font.bold: true; color: "#e8eef2" }
-                    Label { text: "SETUP"; font.pixelSize: 9; color: "#7f96a6" }
+                    Label {
+                        text: root.hasLiveUser ? qsTr("INTERACTIVE TOUR") : qsTr("WELCOME TO PRUN OPS")
+                        font.pixelSize: 11; font.bold: true; color: "#e8eef2"
+                    }
+                    Label { text: root.hasLiveUser ? "DEMO" : "SETUP"; font.pixelSize: 9; color: "#7f96a6" }
                     Item { Layout.fillWidth: true }
                     ApexButton {
                         compact: true; text: "×"
                         onClicked: {
                             welcomePopup.close()
-                            backend.markOnboardingSeen()
+                            if (!root.hasLiveUser)
+                                backend.markOnboardingSeen()
                         }
                     }
                 }
@@ -1132,19 +1153,25 @@ Item {
 
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("Clean-slate Prosperous Universe Operations Center")
+                    text: root.hasLiveUser
+                          ? qsTr("Safe Sandbox Tour (Your Live Game State Is Protected)")
+                          : qsTr("Clean-slate Prosperous Universe Operations Center")
                     font.pixelSize: 13; font.bold: true; color: theme.accent
                 }
 
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("Your workspace starts completely blank — no pre-loaded bases, goals, or personal data. All FIO syncing is 100% read-only and stored locally on your machine.")
+                    text: root.hasLiveUser
+                          ? qsTr("Starting the tour will save and pause your live company state (%1), then load isolated in-memory test data (Demo Logistics Corp) so you can walk through every feature safely.").arg(backend.settingsMap.companyCode || backend.fioUsername || "LIVE")
+                          : qsTr("Your workspace starts completely blank — no pre-loaded bases, goals, or personal data. All FIO syncing is 100% read-only and stored locally on your machine.")
                     font.pixelSize: 11; color: theme.foreground; wrapMode: Text.Wrap
                 }
 
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("Take the optional two-part tutorial? First a quick overview of all 6 screens, then a hands-on scenario in Demo Mode (nothing is saved to disk).")
+                    text: root.hasLiveUser
+                          ? qsTr("As soon as you finish or close the tour, your exact live company state, plans, goals, and trips are restored automatically with zero trace of test data.")
+                          : qsTr("Take the optional two-part tutorial? First a quick overview of all 6 screens, then a hands-on scenario in Demo Mode (nothing is saved to disk).")
                     font.pixelSize: 11; color: theme.muted; wrapMode: Text.Wrap
                 }
 
@@ -1160,14 +1187,22 @@ Item {
                         onClicked: root.startTour(true, 1)
                     }
                     ApexButton {
+                        visible: !root.hasLiveUser
                         Layout.fillWidth: true
                         text: qsTr("CONNECT FIO NOW")
                         onClicked: root.openConnectStep()
+                    }
+                    ApexButton {
+                        visible: root.hasLiveUser
+                        Layout.preferredWidth: 110
+                        text: qsTr("Cancel")
+                        onClicked: welcomePopup.close()
                     }
                 }
 
                 RowLayout {
                     Layout.fillWidth: true
+                    visible: !root.hasLiveUser
                     Item { Layout.fillWidth: true }
                     ApexButton {
                         compact: true

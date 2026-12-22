@@ -1,0 +1,50 @@
+# Changelog
+
+All notable changes to **PrUn Ops (`prunops`)** are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
+
+---
+
+## [0.1.2] - 2026-12-22
+
+### Added
+- **Floating Categorized `HELP` Window (`HelpWindow.qml`):** Replaced the small shortcuts popup with a standalone, resizable floating APEX documentation window accessible via the top-bar **`HELP`** button or the **`?`** shortcut. Includes **8 feature categories** (`00. START`, `01. OPS`, `02. PLAN`, `03. EMPIRE`, `04. FINDER`, `05. MARKET`, `06. TRIP`, and `KEYS & FAQ`), detailed instructions, formulas, pro tips, live full-text search across all topics, and a direct **`LAUNCH TOUR`** button.
+- **Safe Save & Restore for `TOUR` on Synced Accounts:** Clicking **`TOUR`** after already syncing your live FIO account now persists your live data to disk, snapshots your full in-memory company state (including live FIO cache, galaxy index, active plan, haul/shopping lists, goals, metrics, and current screen tab), runs Demo Mode in a read-only sandbox, and automatically restores your exact live workspace with zero trace of test data as soon as you finish or close the tour.
+- **Automated Regression Test (`tourSavesAndRestoresSyncedLiveState`):** Verifies end-to-end live state preservation and zero disk contamination when entering, mutating, and exiting Demo Mode from a synced account.
+- **Release Changelog Automation:** GitHub Releases now automatically publish the corresponding version's changelog notes from `CHANGELOG.md` alongside `prunops-windows-x64.zip`, `SHA256SUMS.txt`, and GitHub Build Provenance attestation.
+
+### Fixed
+- **Input & Search Box Text Alignment (`ApexInput.qml`):** Switched `ApexInput` to inherit `QtQuick.Templates.TextField` directly with centered vertical alignment and an inline placeholder, eliminating Qt 6 Material's clipped floating placeholder label across all text and search fields.
+- **Escape Shortcut Disambiguation:** Scoped `Escape` shortcuts between the main window and floating `HelpWindow` so pressing `Escape` cleanly closes whichever window or text focus is active without shortcut conflicts.
+
+---
+
+## [0.1.1] - 2026-12-21
+
+### Added
+- **Clean-Slate First Install:** Fresh installs start completely blank with zero pre-loaded company data, plans, goals, or automatic `.env` import. Existing user profiles auto-migrate cleanly without showing first-run setup prompts.
+- **First-Sync Auto-Import:** Your first live FIO sync automatically detects your faction's CX exchange and imports your active bases, buildings, and live recipes into **`02. PLAN`**.
+- **Two-Phase APEX Spotlight Walkthrough & In-Memory Demo Mode:**
+  - **Phase 1 — Quick Screen Overview (`OVERVIEW 1/6`–`6/6`):** Non-interactive showcase of all 6 tabs explaining what each screen is used for.
+  - **Phase 2 — Guided Simulated Scenario (`SCENARIO 1/10`–`10/10`):** Hands-on interactive mission using in-memory **Demo Logistics Corp (`DEMO`)** data (zero disk writes) with strict interaction locking, collision-free box placement, and a draggable `⋮⋮` header bar.
+  - Pre-populated Demo Mode **`05. MARKET`** catalog (35 commodities and 21 real recipes across `FRM`, `FP`, `PP1`, `BMP`, `SME`, `INC`, and `REF`) with realistic liquidity.
+- **Burp Suite-Style Unfocused Tab Pulse:** Whenever an unfocused tab updates in the background (e.g., queuing `COF` restock or packing surplus on `01. OPS` updates `06. TRIP`), that tab subtly pulses amber until you switch to it.
+- **Windows Release Integrity:** Added `SHA256SUMS.txt` checksums and GitHub Build Provenance attestation (`actions/attest-build-provenance`) to the Windows release workflow.
+
+### Changed
+- **Cleaner Goal Rows (`03. EMPIRE`):** Removed the redundant manual **`+`** increment button on active goals since all auto-linked and advisor-monitored goals update automatically on FIO sync (use **`EDIT`** for manual adjustments and **`✓ ACK`** to archive completed goals).
+
+---
+
+## [0.1.0] - 2026-12-20
+
+### Added
+- **Initial Public Release of PrUn Ops (`prunops`):** Standalone, cross-platform C++17 / Qt 6 Quick Prosperous Universe base planner and live operations center styled after the native **APEX** interface.
+- **`01. OPS` — Live Operations Dashboard:** Spendable Cash / Daily Net Profit / Liquidation / Next Plan Funded KPIs, `XIT BURN` combining live workforce burn with real FIO `/production` queued inputs (`Queued`, `SHORT Q!`, `Safe Sell`, `14d Buy` + `+`), Fleet fuel & ship naming (`EDIT`), tabbed `PRODUCTION LINES | REPAIRS` automated ≤80% condition tracker (`+ DUE → 06. TRIP`), quick `PACK SURPLUS`, and live square-chip storage inventories.
+- **`02. PLAN` — Base Simulator & Expansion Planner:** Built-in PRUNplanner replacement with building autocomplete, live FIO recipe `Auto-sync`, plan cloning & inline `RENAME`, `Material I/O`, net `Shopping List` (`Diff vs Live Base`, `Subtract Inventory`, `+ SEND ALL TO 06. TRIP`), and `Compare Plans` with Marginal ROI payback.
+- **`03. EMPIRE` — Multi-Base Rollup, Goals & Growth Log:** Combined `EMP IO` net material balance with `+14d` shopping buttons, `AUTO-ASSESS (≤10)` live goal generator, `Completed` goal archive (`✓ ACK`), and timestamped Daily Metrics & Net Worth Δ Log.
+- **`04. FINDER` — Galaxy Planet Scout:** Offline-cached 4,576-planet FIO index with exact BFS jump distances from your CX, resource concentration / fertility / `Normal Env` / COGC filters, and one-click `+ CREATE PLAN`.
+- **`05. MARKET` — Market & Recipe Explorer:** 404-recipe `Net/Area` profitability leaderboard (accounting for inputs, workforce burn, and 180-day building repairs) with `Liquid Only` filter, plus live `CX Market Browser` with `+10` quick-buy to `06. TRIP`.
+- **`06. TRIP` — Round-Trip Haul & Shopping Planner:** Paired outbound sales (`HAUL OUT`) and return shopping (`SHOP IN`), `Buying Power at CX`, `TRIP VERDICT` (`WORTH IT` fuel-to-cargo threshold), smart fill buttons (`+ BURN RESTOCK`, `+ PLAN BUILD`, `+ BASE FUEL`, `+ REPAIRS`), and priority-ordered `FIT BUDGET & HOLD`.
+- **Polish & Packaging:** Clickable column sorting across analytical tables, global outside-click / `Escape` text-field unfocus, automated Linux & Windows CI tests, portable Windows `.zip` GitHub Release workflow, and full README with screenshots.

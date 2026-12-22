@@ -87,11 +87,14 @@ ApplicationWindow {
     Shortcut { sequence: "N"; enabled: !win.typing; onActivated: dialogs.openNewPlan("") }
     Shortcut { sequence: "A"; enabled: !win.typing; onActivated: { backend.refreshGoalSuggestions(); dialogs.openAdvisor() } }
     Shortcut { sequence: ","; enabled: !win.typing; onActivated: dialogs.openSettings() }
-    Shortcut { sequence: "?"; enabled: !win.typing; onActivated: dialogs.toggleHelp() }
+    Shortcut { sequence: "?"; enabled: !win.typing; onActivated: helpWindow.toggle() }
     Shortcut {
         sequence: "Escape"
+        enabled: !helpWindow.active
         onActivated: {
-            if (dialogs.anyOpen) {
+            if (helpWindow.visible) {
+                helpWindow.closeWindow()
+            } else if (dialogs.anyOpen) {
                 dialogs.closeAll()
             } else if (walkthrough.modalOpen) {
                 walkthrough.closeTour(false)
@@ -285,9 +288,9 @@ ApplicationWindow {
                     }
 
                     ApexButton {
-                        compact: true
-                        text: "?"
-                        onClicked: dialogs.toggleHelp()
+                        objectName: "helpButton"
+                        text: qsTr("HELP")
+                        onClicked: helpWindow.open()
                     }
                 }
             }
@@ -313,7 +316,9 @@ ApplicationWindow {
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: qsTr("Exploring sample company data (Demo Logistics Corp). Nothing is saved to disk.")
+                        text: backend.hasSavedLiveState
+                              ? qsTr("Demo sandbox active — your live game state is safely saved and will restore when you exit.")
+                              : qsTr("Exploring sample company data (Demo Logistics Corp). Nothing is saved to disk.")
                         font.pixelSize: 10; color: "#e6d4ad"; elide: Text.ElideRight
                     }
                     ApexButton {
@@ -323,6 +328,7 @@ ApplicationWindow {
                         onClicked: walkthrough.startTour(true, walkthrough.stepIndex)
                     }
                     ApexButton {
+                        visible: !backend.hasSavedLiveState
                         compact: true
                         primary: true
                         text: qsTr("CONNECT FIO")
@@ -330,7 +336,8 @@ ApplicationWindow {
                     }
                     ApexButton {
                         compact: true
-                        text: qsTr("EXIT DEMO")
+                        primary: backend.hasSavedLiveState
+                        text: backend.hasSavedLiveState ? qsTr("RESTORE LIVE GAME") : qsTr("EXIT DEMO")
                         onClicked: walkthrough.closeTour(true)
                     }
                 }
@@ -424,7 +431,7 @@ ApplicationWindow {
                         color: theme.muted
                     }
                     Label {
-                        text: "v. 0.1.1"
+                        text: "v. 0.1.2"
                         font.pixelSize: 9
                         color: "#666b70"
                     }
@@ -434,6 +441,12 @@ ApplicationWindow {
 
         AppDialogs {
             id: dialogs
+            rightToLeft: win.rightToLeft
+            onRequestLaunchTour: walkthrough.openWelcome()
+        }
+
+        HelpWindow {
+            id: helpWindow
             rightToLeft: win.rightToLeft
             onRequestLaunchTour: walkthrough.openWelcome()
         }

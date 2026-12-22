@@ -29,6 +29,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString fioUsername READ fioUsername NOTIFY settingsChanged)
     Q_PROPERTY(bool hasApiKey READ hasApiKey NOTIFY settingsChanged)
     Q_PROPERTY(bool demoMode READ demoMode NOTIFY demoModeChanged)
+    Q_PROPERTY(bool hasSavedLiveState READ hasSavedLiveState NOTIFY demoModeChanged)
     Q_PROPERTY(bool needsOnboarding READ needsOnboarding NOTIFY settingsChanged)
     Q_PROPERTY(QVariantMap settingsMap READ settingsMap NOTIFY settingsChanged)
 
@@ -92,6 +93,7 @@ public:
     QString fioUsername() const { return m_settings.fioUsername; }
     bool hasApiKey() const { return !m_settings.fioApiKey.isEmpty(); }
     bool demoMode() const { return m_demoMode; }
+    bool hasSavedLiveState() const;
     bool needsOnboarding() const { return !m_settings.onboardingSeen && !hasApiKey() && m_plans.isEmpty() && !m_demoMode; }
     QVariantMap settingsMap() const;
 
@@ -278,6 +280,30 @@ private:
     bool m_subtractInventory = true;
     bool m_diffAgainstLiveBase = true;
     bool m_demoMode = false;
+
+    struct LiveStateBackup {
+        bool valid = false;
+        prun::AppSettings settings;
+        prun::GameData gameData;
+        prun::CompanySnapshot company;
+        prun::GalaxyIndex galaxy;
+        QVector<prun::BasePlan> plans;
+        QVector<prun::GoalItem> goals;
+        QVector<prun::DailyMetric> metrics;
+        QVector<prun::HaulItem> haul;
+        QVector<prun::ShoppingItem> shopping;
+        int selectedPlanIndex = 0;
+        bool subtractInventory = true;
+        bool diffAgainstLiveBase = true;
+        prun::PlanetFilter lastPlanetFilter;
+        QString explorerQuery;
+        QString explorerBuildingFilter;
+        QString explorerTierFilter;
+        bool explorerHideIlliquid = true;
+        double explorerEffPct = 100.0;
+        QString lastActionNotice;
+    };
+    LiveStateBackup m_liveBackup;
 
     // Cached QML-ready properties
     QVariantMap m_kpis;

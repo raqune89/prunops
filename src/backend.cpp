@@ -1646,12 +1646,65 @@ void Backend::syncGalaxy() {
     m_fio.syncGalaxyIndex();
 }
 
+bool Backend::hasSavedLiveState() const {
+    if (!m_liveBackup.valid)
+        return false;
+    return !m_liveBackup.settings.fioUsername.isEmpty()
+           || !m_liveBackup.settings.fioApiKey.isEmpty()
+           || !m_liveBackup.plans.isEmpty()
+           || !m_liveBackup.company.sites.isEmpty();
+}
+
 void Backend::startDemoMode() {
     if (m_demoMode)
         return;
+
+    // 1. Persist any existing live user state cleanly to disk BEFORE locking read-only
+    const bool hasLiveUserData = !m_settings.fioUsername.isEmpty()
+                                 || !m_settings.fioApiKey.isEmpty()
+                                 || !m_plans.isEmpty()
+                                 || !m_goals.isEmpty()
+                                 || !m_metrics.isEmpty()
+                                 || !m_haul.isEmpty()
+                                 || !m_shopping.isEmpty();
+    if (hasLiveUserData) {
+        m_store.setReadOnly(false);
+        m_store.saveSettings(m_settings);
+        m_store.savePlans(m_plans);
+        m_store.saveGoals(m_goals);
+        m_store.saveMetrics(m_metrics);
+        m_store.saveHaul(m_haul);
+        m_store.saveShopping(m_shopping);
+    }
+
+    // 2. Capture an exact in-memory snapshot of the live workspace (zero loss on restore!)
+    m_liveBackup = LiveStateBackup{};
+    m_liveBackup.valid = true;
+    m_liveBackup.settings = m_settings;
+    m_liveBackup.gameData = m_gameData;
+    m_liveBackup.company = m_company;
+    m_liveBackup.galaxy = m_galaxy;
+    m_liveBackup.plans = m_plans;
+    m_liveBackup.goals = m_goals;
+    m_liveBackup.metrics = m_metrics;
+    m_liveBackup.haul = m_haul;
+    m_liveBackup.shopping = m_shopping;
+    m_liveBackup.selectedPlanIndex = m_selectedPlanIndex;
+    m_liveBackup.subtractInventory = m_subtractInventory;
+    m_liveBackup.diffAgainstLiveBase = m_diffAgainstLiveBase;
+    m_liveBackup.lastPlanetFilter = m_lastPlanetFilter;
+    m_liveBackup.explorerQuery = m_explorerQuery;
+    m_liveBackup.explorerBuildingFilter = m_explorerBuildingFilter;
+    m_liveBackup.explorerTierFilter = m_explorerTierFilter;
+    m_liveBackup.explorerHideIlliquid = m_explorerHideIlliquid;
+    m_liveBackup.explorerEffPct = m_explorerEffPct;
+    m_liveBackup.lastActionNotice = m_lastActionNotice;
+
+    // 3. Lock persistence so ZERO Demo Mode mutations ever touch disk
     m_demoMode = true;
     m_store.setReadOnly(true);
 
+    // 4. Load completely isolated Demo Logistics Corp bundle
     const DemoBundle demo = buildDemoBundle();
     m_settings = demo.settings;
     m_company = demo.company;
@@ -1661,28 +1714,35 @@ void Backend::startDemoMode() {
     m_haul = demo.haul;
     m_shopping = demo.shopping;
     m_selectedPlanIndex = 0;
+    m_subtractInventory = true;
+    m_diffAgainstLiveBase = true;
+    m_lastPlanetFilter = PlanetFilter{};
+    m_explorerQuery.clear();
+    m_explorerBuildingFilter.clear();
+    m_explorerTierFilter.clear();
+    m_explorerHideIlliquid = true;
+    m_explorerEffPct = 100.0;
 
+    m_gameData = GameData{};
+    m_galaxy = GalaxyIndex{};
     seedFallbackGameDataIfEmpty();
-    // Populate realistic sample market & recipe catalog for Demo Mode when no live FIO cache is loaded
-    if (m_gameData.buildings.size() < 15) {
-        for (const auto &m : demo.extraMaterials)
-            m_gameData.materialsByTicker.insert(m.ticker, m);
-        for (const auto &p : demo.extraPrices)
-            m_gameData.pricesByExchange[m_settings.exchange].insert(p.ticker, p);
-        for (const auto &b : demo.extraBuildings)
-            m_gameData.buildings.insert(b.ticker, b);
-    }
+    for (const auto &m : demo.extraMaterials)
+        m_gameData.materialsByTicker.insert(m.ticker, m);
+    for (const auto &p : demo.extraPrices)
+        m_gameData.pricesByExchange[m_settings.exchange].insert(p.ticker, p);
+    for (const auto &b : demo.extraBuildings)
+        m_gameData.buildings.insert(b.ticker, b);
     for (const auto &p : demo.planets)
         m_gameData.planetsById[p.naturalId] = p;
-    if (m_galaxy.planetCount() < demo.planets.size()) {
-        m_galaxy.setSystems(demo.systems);
-        m_galaxy.setPlanets(demo.planets);
-    }
+    m_galaxy.setSystems(demo.systems);
+    m_galaxy.setPlanets(demo.planets);
 
     emit demoModeChanged();
     emit settingsChanged();
     recomputeAll();
-    setActionNotice(QStringLiteral("Demo Mode active — exploring sample company data (nothing saved to disk)"));
+    setActionNotice(hasSavedLiveState()
+                        ? QStringLiteral("Demo Mode active — your live game state is safely saved and will restore when you exit")
+                        : QStringLiteral("Demo Mode active — exploring sample company data (nothing saved to disk)"));
 }
 
 void Backend::exitDemoMode() {
@@ -1691,7 +1751,36 @@ void Backend::exitDemoMode() {
     m_demoMode = false;
     m_store.setReadOnly(false);
 
-    // Reload clean/real state from disk
+    if (m_liveBackup.valid) {
+        // Restore exact pre-tour live game state with zero trace of Demo Mode
+        m_settings = m_liveBackup.settings;
+        m_gameData = m_liveBackup.gameData;
+        m_company = m_liveBackup.company;
+        m_galaxy = m_liveBackup.galaxy;
+        m_plans = m_liveBackup.plans;
+        m_goals = m_liveBackup.goals;
+        m_metrics = m_liveBackup.metrics;
+        m_haul = m_liveBackup.haul;
+        m_shopping = m_liveBackup.shopping;
+        m_selectedPlanIndex = m_liveBackup.selectedPlanIndex;
+        m_subtractInventory = m_liveBackup.subtractInventory;
+        m_diffAgainstLiveBase = m_liveBackup.diffAgainstLiveBase;
+        m_lastPlanetFilter = m_liveBackup.lastPlanetFilter;
+        m_explorerQuery = m_liveBackup.explorerQuery;
+        m_explorerBuildingFilter = m_liveBackup.explorerBuildingFilter;
+        m_explorerTierFilter = m_liveBackup.explorerTierFilter;
+        m_explorerHideIlliquid = m_liveBackup.explorerHideIlliquid;
+        m_explorerEffPct = m_liveBackup.explorerEffPct;
+        m_liveBackup = LiveStateBackup{};
+
+        emit demoModeChanged();
+        emit settingsChanged();
+        recomputeAll();
+        setActionNotice(QStringLiteral("Exited Demo Mode — restored your saved live workspace"));
+        return;
+    }
+
+    // Fallback: reload clean/real state from disk
     m_settings = m_store.loadSettings();
     m_plans = m_store.loadPlans();
     m_goals = m_store.loadGoals();
@@ -1712,6 +1801,8 @@ void Backend::exitDemoMode() {
 void Backend::markOnboardingSeen() {
     const bool wasDemo = m_demoMode;
     if (wasDemo) {
+        if (m_liveBackup.valid)
+            m_liveBackup.settings.onboardingSeen = true;
         // Persist onboardingSeen directly on the real settings file without touching demo state
         m_store.setReadOnly(false);
         AppSettings real = m_store.loadSettings();

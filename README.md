@@ -71,6 +71,9 @@ Run `prunops` from your terminal or launch **PrUn Ops** from your app launcher.
 - **Optional Two-Phase Interactive Tutorial (`TOUR`):** On first launch (or anytime via the **`TOUR`** button in the top bar), you can take a guided walkthrough powered by an in-memory **Demo Mode** company (*Demo Logistics Corp* — nothing is written to disk):
   1. **Phase 1 — Quick Screen Overview:** Non-interactive tour of all 6 tabs explaining what each screen is for.
   2. **Phase 2 — Guided Simulated Scenario:** Hands-on APEX-style spotlight mission walking you through repairs, burn restocks, surplus packing, round-trip shopping verdicts, expansion planning, auto-assessed goals, planet scouting, and CX market browsing.
+  - *Already synced?* Clicking **`TOUR`** safely saves & pauses your live company state first, runs Demo Mode in memory, and restores your exact live state automatically as soon as you finish or close the tour.
+- **Built-In Floating Manual (`HELP` / `?`):** Click **`HELP`** in the top bar (or press **`?`**) anytime to open a standalone, searchable floating APEX window with categorized instructions, formulas, and tips for every feature.
+- **Release History:** See [CHANGELOG.md](CHANGELOG.md) for detailed release notes on every version.
 
 To connect your own Prosperous Universe account:
 

@@ -277,6 +277,70 @@ private slots:
         QVERIFY(!reloaded.needsOnboarding());
     }
 
+    void tourSavesAndRestoresSyncedLiveState() {
+        QTemporaryDir dir;
+        Backend backend(dir.path(), {}, false);
+
+        // Simulate an already-synced real user with live settings, plans, goals, haul, shopping & metrics
+        backend.saveSettings("livepilot", "readonly-key-123", "OPTC", "ZV-896b", "AI1", "Ask", "Bid", 500, 500, 252, 136);
+        backend.createPlan("OPTC Harmonia Live", "ZV-896b");
+        backend.createPlan("OPTC Wave 2", "ZV-896b");
+        backend.setSelectedPlanIndex(1);
+        backend.addGoal("Phase 1", "Real OPTC Milestone", "AIC", 250000, 50000, false, "Keep safe");
+        backend.addHaulItem("RAT", 42);
+        backend.addShoppingItem("COF", 15, "MANUAL", 1);
+        backend.logTodaySnapshot("Pre-tour live snapshot");
+
+        QVERIFY(!backend.demoMode());
+        QCOMPARE(backend.plansList().size(), 2);
+        QCOMPARE(backend.selectedPlanIndex(), 1);
+        QCOMPARE(backend.goalsList().size(), 1);
+        QCOMPARE(backend.haulItems().size(), 1);
+        QCOMPARE(backend.shoppingItems().size(), 1);
+        QCOMPARE(backend.metricsList().size(), 1);
+
+        // Enter Tour / Demo Mode -> live state is saved & replaced by DEMO data
+        backend.startDemoMode();
+        QVERIFY(backend.demoMode());
+        QVERIFY(backend.hasSavedLiveState());
+        QCOMPARE(backend.settingsMap().value("companyCode").toString(), QString("DEMO"));
+        QCOMPARE(backend.selectedPlanIndex(), 0);
+
+        // Heavily mutate Demo Mode state during the tour
+        backend.addGoal("Phase 9", "Demo Tour Junk Goal", "Milestone", 1, 0, false, "");
+        backend.packSurplusIntoHaul();
+        backend.addShoppingItem("MCG", 99, "MANUAL", 2);
+        backend.logTodaySnapshot("Demo tour junk log");
+        backend.createPlan("Demo Junk Plan", "ZV-896b");
+
+        // Exit Demo Mode -> exact live OPTC state restored with ZERO trace of Demo data!
+        backend.exitDemoMode();
+        QVERIFY(!backend.demoMode());
+        QVERIFY(!backend.hasSavedLiveState());
+        QCOMPARE(backend.settingsMap().value("companyCode").toString(), QString("OPTC"));
+        QCOMPARE(backend.fioUsername(), QString("livepilot"));
+        QCOMPARE(backend.plansList().size(), 2);
+        QCOMPARE(backend.plansList().at(0).toMap().value("name").toString(), QString("OPTC Harmonia Live"));
+        QCOMPARE(backend.plansList().at(1).toMap().value("name").toString(), QString("OPTC Wave 2"));
+        QCOMPARE(backend.selectedPlanIndex(), 1);
+        QCOMPARE(backend.goalsList().size(), 1);
+        QCOMPARE(backend.goalsList().at(0).toMap().value("title").toString(), QString("Real OPTC Milestone"));
+        QCOMPARE(backend.haulItems().size(), 1);
+        QCOMPARE(backend.haulItems().at(0).toMap().value("ticker").toString(), QString("RAT"));
+        QCOMPARE(backend.haulItems().at(0).toMap().value("qty").toDouble(), 42.0);
+        QCOMPARE(backend.shoppingItems().size(), 1);
+        QCOMPARE(backend.shoppingItems().at(0).toMap().value("ticker").toString(), QString("COF"));
+        QCOMPARE(backend.metricsList().size(), 1);
+        QCOMPARE(backend.metricsList().at(0).toMap().value("notes").toString(), QString("Pre-tour live snapshot"));
+
+        // Verify disk also has zero trace of Demo data by loading a fresh Backend from the same dir
+        Backend reloaded(dir.path(), {}, false);
+        QCOMPARE(reloaded.settingsMap().value("companyCode").toString(), QString("OPTC"));
+        QCOMPARE(reloaded.plansList().size(), 2);
+        QCOMPARE(reloaded.goalsList().size(), 1);
+        QCOMPARE(reloaded.metricsList().size(), 1);
+    }
+
     void planStoreImportsDotEnvReadOnly() {
         QTemporaryDir dir;
         const QString envFile = dir.filePath(".env");
