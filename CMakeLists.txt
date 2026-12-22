@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(prunops VERSION 0.1.4 LANGUAGES CXX)
+project(prunops VERSION 0.1.5 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,13 +17,25 @@ file(GLOB prunops_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 list(REMOVE_ITEM prunops_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
 add_library(prunops_core STATIC ${prunops_sources})
 target_include_directories(prunops_core PUBLIC src)
+target_compile_definitions(prunops_core PUBLIC PRUNOPS_VERSION="${PROJECT_VERSION}")
 target_link_libraries(prunops_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Concurrent Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 target_compile_options(prunops_core PUBLIC
   $<$<CXX_COMPILER_ID:MSVC>:/W4 /utf-8>
   $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra>)
 
-add_executable(prunops src/main.cpp src/resources.qrc)
+if(WIN32)
+  add_executable(prunops src/main.cpp src/resources.qrc share/prunops.rc)
+  # Tiny zero-dependency root launcher for the portable Windows zip (spawns runtime\prunops-app.exe)
+  add_executable(prunops_launcher WIN32 src/win_launcher.c share/prunops.rc)
+  set_target_properties(prunops_launcher PROPERTIES OUTPUT_NAME "prunops-launcher")
+  if(MINGW)
+    target_compile_options(prunops_launcher PRIVATE -Wall -Wextra -municode)
+    target_link_options(prunops_launcher PRIVATE -municode -mwindows -static-libgcc)
+  endif()
+else()
+  add_executable(prunops src/main.cpp src/resources.qrc)
+endif()
 set_target_properties(prunops PROPERTIES WIN32_EXECUTABLE TRUE)
 target_link_libraries(prunops PRIVATE prunops_core)
 

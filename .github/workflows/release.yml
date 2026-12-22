@@ -42,23 +42,82 @@ jobs:
 
       - name: Bundle Portable Windows Package
         run: |
-          mkdir -p dist/prunops
-          cp build/prunops.exe dist/prunops/
+          rm -rf dist
+          mkdir -p dist/prunops/runtime/plugins
+          # Clean top-level directory: only prunops.exe launcher + docs + runtime/ folder
+          cp build/prunops-launcher.exe dist/prunops/prunops.exe
           cp README.md CHANGELOG.md LICENSE dist/prunops/
+          # All Qt6 runtime binaries, DLLs, plugins, and QML modules stay neatly inside runtime/
+          cp build/prunops.exe dist/prunops/runtime/prunops-app.exe
           WINDEPLOY=$(command -v windeployqt-qt6 || command -v windeployqt6 || command -v windeployqt)
-          "$WINDEPLOY" --release --qmldir src --no-translations --no-compiler-runtime dist/prunops/prunops.exe
-          # Ensure MinGW UCRT64 runtime + Qt6 TLS (HTTPS for FIO) + SVG plugins are bundled
+          "$WINDEPLOY" --release \
+            --dir dist/prunops/runtime \
+            --plugindir dist/prunops/runtime/plugins \
+            --qmldir src \
+            --no-translations \
+            --no-compiler-runtime \
+            dist/prunops/runtime/prunops-app.exe
+          rm -rf dist/prunops/runtime/plugins/qmltooling
+          # Crucial for MSYS2 Qt6: tell Qt where plugins/ and qml/ live relative to prunops-app.exe
+          cat > dist/prunops/runtime/qt.conf <<'EOF'
+          [Paths]
+          Prefix = .
+          Plugins = plugins
+          QmlImports = qml
+          Qml2Imports = qml
+          EOF
+          # Ensure MinGW UCRT64 runtime + all transitive DLL dependencies are bundled in runtime/
           for dll in libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll; do
-            if [ -f "/ucrt64/bin/$dll" ]; then cp "/ucrt64/bin/$dll" dist/prunops/; fi
+            if [ -f "/ucrt64/bin/$dll" ]; then cp -n "/ucrt64/bin/$dll" dist/prunops/runtime/; fi
           done
-          # Two-pass copy of all transitive UCRT64 DLL dependencies (including QML & TLS plugins)
-          for pass in 1 2; do
-            find dist/prunops -type f \( -name '*.exe' -o -name '*.dll' \) -print0 \
+          for pass in 1 2 3; do
+            find dist/prunops/runtime -type f \( -name '*.exe' -o -name '*.dll' \) -print0 \
               | xargs -0 ldd 2>/dev/null \
               | awk '/\/ucrt64\/bin\// {print $3}' | sort -u \
-              | xargs -r -I{} cp -n {} dist/prunops/
+              | xargs -r -I{} cp -n {} dist/prunops/runtime/
           done
+          echo "=== Verify root launcher has zero MSYS2 DLL dependencies ==="
+          ldd dist/prunops/prunops.exe
+          if ldd dist/prunops/prunops.exe | grep -qi '/ucrt64/bin/'; then
+            echo "ERROR: root prunops.exe must not depend on MSYS2 DLLs!" >&2
+            exit 1
+          fi
+          echo "=== Top-level extracted directory (clean) ==="
           ls -la dist/prunops/
+          echo "=== Runtime directory ==="
+          ls -la dist/prunops/runtime/
+
+      - name: Verify Bare-Windows Launch (Isolated Smoke Test)
+        shell: pwsh
+        run: |
+          $origPath = $env:PATH
+          $logFile = Join-Path (Get-Location) "smoke.log"
+          try {
+            # Simulate a clean Windows 11 machine with NO MSYS2 or Qt in PATH
+            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+            Remove-Item Env:QT_PLUGIN_PATH -ErrorAction SilentlyContinue
+            Remove-Item Env:QML_IMPORT_PATH -ErrorAction SilentlyContinue
+            Remove-Item Env:QML2_IMPORT_PATH -ErrorAction SilentlyContinue
+            Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
+            Remove-Item $logFile -ErrorAction SilentlyContinue
+
+            $proc = Start-Process -FilePath ".\dist\prunops\prunops.exe" `
+              -ArgumentList "--smoke-test", "--smoke-log=$logFile" `
+              -Wait -PassThru
+            if (Test-Path $logFile) {
+              Write-Host "=== Smoke Test Output ==="
+              Get-Content $logFile
+            }
+            if ($proc.ExitCode -ne 0) {
+              throw "Portable Windows smoke test failed with exit code $($proc.ExitCode)"
+            }
+            if (-not (Test-Path $logFile) -or -not ((Get-Content $logFile -Raw) -match "SMOKE_OK")) {
+              throw "Portable Windows smoke test did not report SMOKE_OK"
+            }
+          } finally {
+            $env:PATH = $origPath
+            Remove-Item $logFile -ErrorAction SilentlyContinue
+          }
 
       - name: Create Zip Archive & SHA256 Checksum
         shell: pwsh

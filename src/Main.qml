@@ -491,7 +491,7 @@ ApplicationWindow {
                         color: theme.muted
                     }
                     Label {
-                        text: "v. 0.1.4"
+                        text: "v. 0.1.5"
                         font.pixelSize: 9
                         color: "#666b70"
                     }

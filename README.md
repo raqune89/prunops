@@ -25,8 +25,8 @@ In Prosperous Universe, making money comes down to four questions:
 ### Windows (Easiest — Portable `.zip`, No Setup Required)
 1. Go to the **[Releases](https://github.com/raqune89/prunops/releases)** page and download **`prunops-windows-x64.zip`**.
 2. Right-click the `.zip` → **Extract All...** to any folder (e.g. `C:\Apps\prunops\`).
-3. Open the extracted folder and double-click **`prunops.exe`**.
-   - *Note:* Because this is an unsigned open-source hobby build, Windows SmartScreen may show a warning on first launch—click **More info → Run anyway**. Every release `.zip` is built directly from this repository by GitHub Actions with a published `SHA256SUMS.txt` checksum and GitHub Build Provenance attestation (never uploaded manually), or you can build from source below.
+3. Open the extracted `prunops` folder (containing just **`prunops.exe`**, docs, and a tidy `runtime/` subfolder) and double-click **`prunops.exe`**.
+   - *Note:* Keep the `runtime/` folder next to `prunops.exe`. Because this is an unsigned open-source hobby build, Windows SmartScreen may show a warning on first launch—click **More info → Run anyway**. Every release `.zip` is built and smoke-tested on a clean Windows environment directly by GitHub Actions with a published `SHA256SUMS.txt` checksum and GitHub Build Provenance attestation (never uploaded manually), or you can build from source below.
 
 #### Windows (Build from Source via MSYS2)
 1. Install **[MSYS2](https://www.msys2.org/)** and open the **MSYS2 UCRT64** terminal.

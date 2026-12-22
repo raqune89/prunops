@@ -1,6 +1,9 @@
 // prunops — Prosperous Universe base planner and operations center.
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QJsonArray>
@@ -9,11 +12,25 @@
 #include <QKeySequence>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQmlError>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QTextStream>
 #include <QTimer>
 #include <QUrl>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
+#ifndef PRUNOPS_VERSION
+#define PRUNOPS_VERSION "0.1.5"
+#endif
 
 #include "backend.h"
 #include "focusfilter.h"
@@ -37,7 +54,7 @@ bool isCliInvocation(int argc, char *argv[]) {
 int runCli(int argc, char *argv[]) {
     QCoreApplication app(argc, argv);
     app.setApplicationName("prunops");
-    app.setApplicationVersion("0.2.0");
+    app.setApplicationVersion(QStringLiteral(PRUNOPS_VERSION));
 
     QStringList args;
     for (int i = 1; i < argc; ++i)
@@ -151,10 +168,12 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("prunops");
-    app.setApplicationVersion("0.2.0");
+    app.setApplicationVersion(QStringLiteral(PRUNOPS_VERSION));
 
     QString customDataDir;
     QString customTitle = QStringLiteral("PRUN OPS // APEX");
+    bool smokeTest = false;
+    QString smokeLogPath;
     const QStringList args = app.arguments();
     for (int i = 1; i < args.size(); ++i) {
         if (args[i] == QStringLiteral("--data-dir") && i + 1 < args.size()) {
@@ -165,8 +184,18 @@ int main(int argc, char *argv[]) {
             customTitle = args[++i];
         } else if (args[i].startsWith(QStringLiteral("--title="))) {
             customTitle = args[i].mid(8);
+        } else if (args[i] == QStringLiteral("--smoke-test")) {
+            smokeTest = true;
+        } else if (args[i] == QStringLiteral("--smoke-log") && i + 1 < args.size()) {
+            smokeLogPath = args[++i];
+        } else if (args[i].startsWith(QStringLiteral("--smoke-log="))) {
+            smokeLogPath = args[i].mid(12);
         }
     }
+
+    QTemporaryDir smokeTempDir;
+    if (smokeTest && customDataDir.isEmpty() && smokeTempDir.isValid())
+        customDataDir = smokeTempDir.path();
 
     app.setDesktopFileName("prunops");
     app.setWindowIcon(QIcon::fromTheme("prunops", QIcon(":/prunops.svg")));
@@ -178,10 +207,20 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     const bool isLookShot = !qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT").isEmpty();
-    const bool allowAutoOnboarding = !isLookShot || qEnvironmentVariableIntValue("PRUNOPS_LOOK_ONBOARDING") == 1;
-    Backend backend(customDataDir, {}, !isLookShot);
+    const bool allowAutoOnboarding = !smokeTest && (!isLookShot || qEnvironmentVariableIntValue("PRUNOPS_LOOK_ONBOARDING") == 1);
+    Backend backend(customDataDir, {}, !isLookShot && !smokeTest);
 
     QQmlApplicationEngine engine;
+    const QString bundledQmlDir = QCoreApplication::applicationDirPath() + QStringLiteral("/qml");
+    if (QDir(bundledQmlDir).exists())
+        engine.addImportPath(bundledQmlDir);
+
+    QStringList qmlWarnings;
+    QObject::connect(&engine, &QQmlEngine::warnings, &app, [&qmlWarnings](const QList<QQmlError> &errors) {
+        for (const auto &e : errors)
+            qmlWarnings << e.toString();
+    });
+
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
@@ -189,11 +228,65 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("appWindowTitle", customTitle);
     engine.rootContext()->setContextProperty("allowAutoOnboarding", allowAutoOnboarding);
     engine.load(QUrl("qrc:/Main.qml"));
-    if (engine.rootObjects().isEmpty())
+
+    auto writeTextFile = [](const QString &path, const QString &content) {
+        if (path.isEmpty())
+            return;
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+            f.write(content.toUtf8());
+    };
+
+    if (engine.rootObjects().isEmpty()) {
+        const QString report = QStringLiteral(
+            "PrUn Ops %1 failed to load QML interface.\n"
+            "AppDir: %2\n"
+            "LibraryPaths: %3\n"
+            "QmlImportPaths: %4\n\n"
+            "Errors:\n%5\n")
+            .arg(QStringLiteral(PRUNOPS_VERSION),
+                 QCoreApplication::applicationDirPath(),
+                 QCoreApplication::libraryPaths().join(QStringLiteral("; ")),
+                 engine.importPathList().join(QStringLiteral("; ")),
+                 qmlWarnings.isEmpty() ? QStringLiteral("(no QML warnings captured)") : qmlWarnings.join(QStringLiteral("\n")));
+
+        QTextStream(stderr) << report;
+        if (!smokeLogPath.isEmpty())
+            writeTextFile(smokeLogPath, report);
+
+        const QString errLog = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+            + QStringLiteral("/startup-error.log");
+        writeTextFile(errLog, report);
+
+#ifdef _WIN32
+        if (!smokeTest) {
+            const std::wstring wmsg = report.toStdWString();
+            MessageBoxW(nullptr, wmsg.c_str(), L"PrUn Ops — Startup Error", MB_OK | MB_ICONERROR);
+        }
+#endif
         return 1;
+    }
 
     if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()))
         window->installEventFilter(new prun::OutsideClickUnfocusFilter(window));
+
+    if (smokeTest) {
+        QTimer::singleShot(300, &app, [&engine, &qmlWarnings, &smokeLogPath, &writeTextFile]() {
+            const bool ok = !engine.rootObjects().isEmpty() && qmlWarnings.isEmpty();
+            const QString summary = QStringLiteral(
+                "%1\nVersion: %2\nAppDir: %3\nWarnings: %4\n")
+                .arg(ok ? QStringLiteral("SMOKE_OK") : QStringLiteral("SMOKE_FAIL"),
+                     QStringLiteral(PRUNOPS_VERSION),
+                     QCoreApplication::applicationDirPath(),
+                     qmlWarnings.isEmpty() ? QStringLiteral("none") : qmlWarnings.join(QStringLiteral("\n")));
+            writeTextFile(smokeLogPath, summary);
+            if (!ok)
+                QTextStream(stderr) << summary;
+            QCoreApplication::exit(ok ? 0 : 1);
+        });
+        return app.exec();
+    }
 
     if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty()) {
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');

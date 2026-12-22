@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.1.5] - 2026-12-22
+
+### Fixed
+- **Windows 11 Silent Startup Failure (`qt.conf` & QML Import Path):** Fixed a critical packaging bug in `prunops-windows-x64.zip` where MSYS2 Qt 6 placed QML modules in `qml/` without a `qt.conf` file, causing `prunops.exe` to exit silently on Windows machines without MSYS2 installed. Added `runtime/qt.conf` (`Plugins = plugins`, `QmlImports = qml`), explicit bundled QML import path registration in `src/main.cpp`, and an automated **Bare-Windows Isolated Smoke Test** in GitHub Actions (with MSYS2 stripped from `PATH`) to verify `prunops.exe` launches cleanly on every release.
+- **Visible Windows Startup Diagnostics:** If QML initialization ever fails on Windows, PrUn Ops now writes `%LOCALAPPDATA%\prunops\startup-error.log` and shows a clear native Windows error dialog instead of exiting silently.
+
+### Changed
+- **Clean, Tidy Windows Portable Folder Layout:** Reorganized `prunops-windows-x64.zip` so the extracted root folder contains only **`prunops.exe`** (a tiny zero-dependency native Windows launcher with the PrUn Ops icon), **`README.md`**, **`CHANGELOG.md`**, **`LICENSE`**, and a single **`runtime/`** folder holding all Qt 6 DLLs, plugins, QML modules, `qt.conf`, and `prunops-app.exe`.
+- **Embedded Windows App Icon (`share/prunops.ico`):** Embedded the multi-resolution PrUn Ops hexagon icon into both `prunops.exe` and `runtime/prunops-app.exe` for Windows Explorer and Taskbar.
+
+---
+
 ## [0.1.4] - 2026-12-22
 
 ### Added
