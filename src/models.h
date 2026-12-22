@@ -380,6 +380,9 @@ struct AppSettings {
     double roundTripFf = 136.0;
     double uiZoom = 1.0;
     bool onboardingSeen = false;
+    bool checkUpdatesOnLaunch = true;
+    QString skippedUpdateVersion;
+    QString lastSeenVersion;
     QHash<QString, QString> shipAliases; // ship registration -> custom display name
 };
 

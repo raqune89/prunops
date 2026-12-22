@@ -14,6 +14,7 @@ Window {
     minimumWidth: 480
     minimumHeight: 380
     visible: false
+    flags: Qt.Window | Qt.FramelessWindowHint
     title: "PRUN OPS // " + (kind || "BUFFER") + (entityId ? (" " + entityId) : "")
     color: theme.background
 
@@ -129,11 +130,17 @@ Window {
         LayoutMirroring.enabled: inspectorWin.rightToLeft
         LayoutMirroring.childrenInherit: true
 
-        // APEX Buffer Header Bar
+        // APEX Buffer Header Bar (drag to move frameless window)
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 30
             color: theme.header
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.SizeAllCursor
+                onPressed: inspectorWin.startSystemMove()
+            }
 
             Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: theme.border }
 
@@ -1340,5 +1347,10 @@ Window {
     ShoppingQtyPopup {
         id: inspectorShopPopup
         parent: inspectorWin.contentItem
+    }
+
+    FramelessEdges {
+        targetWindow: inspectorWin
+        borderColor: inspectorWin.kind === "CONTD" ? theme.cyan : theme.border
     }
 }

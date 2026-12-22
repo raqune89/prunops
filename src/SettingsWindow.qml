@@ -12,6 +12,7 @@ Window {
     minimumWidth: 500
     minimumHeight: 460
     visible: false
+    flags: Qt.Window | Qt.FramelessWindowHint
     title: qsTr("PRUN OPS // SETTINGS")
     color: theme.background
 
@@ -84,11 +85,17 @@ Window {
         LayoutMirroring.enabled: settingsWin.rightToLeft
         LayoutMirroring.childrenInherit: true
 
-        // APEX Header Bar
+        // APEX Header Bar (drag to move frameless window)
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 32
             color: theme.header
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.SizeAllCursor
+                onPressed: settingsWin.startSystemMove()
+            }
 
             Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: theme.border }
 
@@ -370,6 +377,25 @@ Window {
                                     onClicked: backend.openDataDirectory()
                                 }
                             }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                CheckBox {
+                                    implicitHeight: 22
+                                    text: qsTr("Check for GitHub updates on launch")
+                                    font.pixelSize: 11
+                                    checked: backend.checkUpdatesOnLaunch
+                                    onToggled: backend.checkUpdatesOnLaunch = checked
+                                }
+                                Item { Layout.fillWidth: true }
+                                ApexButton {
+                                    compact: true
+                                    enabled: !Boolean(backend.updateState.checking) && !Boolean(backend.updateState.downloading)
+                                    text: Boolean(backend.updateState.checking) ? qsTr("CHECKING...") : qsTr("CHECK NOW")
+                                    onClicked: backend.checkForUpdates(true)
+                                }
+                            }
                         }
                     }
                 }
@@ -410,5 +436,10 @@ Window {
                 }
             }
         }
+    }
+
+    FramelessEdges {
+        targetWindow: settingsWin
+        borderColor: theme.border
     }
 }

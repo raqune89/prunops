@@ -20,6 +20,7 @@
 #include "simulation.h"
 #include "theme.h"
 #include "translator.h"
+#include "updatechecker.h"
 
 namespace {
 
@@ -938,6 +939,64 @@ private slots:
         QCOMPARE(translator.translate("Main", "Save"), QString("Salvar"));
         QCOMPARE(translator.translate("Main", "Open"), QString("Abrir"));
         QVERIFY(translator.translate("Main", "Quit").isNull());
+    }
+
+    void updateCheckerParsesReleasesAndVerifiesSha256() {
+        QCOMPARE(prun::UpdateChecker::normalizeVersion("v0.1.7"), QString("0.1.7"));
+        QVERIFY(prun::UpdateChecker::isNewerVersion("v0.1.7", "0.1.6"));
+        QVERIFY(prun::UpdateChecker::isNewerVersion("0.1.10", "0.1.9"));
+        QVERIFY(prun::UpdateChecker::isNewerVersion("0.2.0", "0.1.99"));
+        QVERIFY(!prun::UpdateChecker::isNewerVersion("v0.1.6", "0.1.6"));
+        QVERIFY(!prun::UpdateChecker::isNewerVersion("v0.1.5", "0.1.6"));
+
+        const QByteArray relJson =
+            "{"
+            "\"tag_name\":\"v0.1.7\","
+            "\"draft\":false,"
+            "\"prerelease\":false,"
+            "\"html_url\":\"https://github.com/raqune89/prunops/releases/tag/v0.1.7\","
+            "\"body\":\"### Added\\n- Auto-update support\","
+            "\"assets\":["
+            "  {\"name\":\"prunops-windows-x64-setup.exe\",\"size\":34446729,\"browser_download_url\":\"https://example.invalid/setup.exe\"},"
+            "  {\"name\":\"SHA256SUMS.txt\",\"size\":188,\"browser_download_url\":\"https://example.invalid/SHA256SUMS.txt\"}"
+            "]"
+            "}";
+        const QVariantMap parsed = prun::UpdateChecker::parseLatestReleaseJson(relJson, "0.1.6");
+        QCOMPARE(parsed.value("valid").toBool(), true);
+        QCOMPARE(parsed.value("hasUpdate").toBool(), true);
+        QCOMPARE(parsed.value("version").toString(), QString("0.1.7"));
+        QCOMPARE(parsed.value("setupUrl").toString(), QString("https://example.invalid/setup.exe"));
+        QCOMPARE(parsed.value("checksumsUrl").toString(), QString("https://example.invalid/SHA256SUMS.txt"));
+
+        // Verify SHA-256 parsing and file verification
+        QTemporaryDir dir;
+        const QString dummyExe = dir.filePath("prunops-windows-x64-setup.exe");
+        QVERIFY(write(dummyExe, "prunops-test-binary-payload"));
+        const QString actualHash = prun::UpdateChecker::sha256FileHex(dummyExe);
+        QCOMPARE(actualHash.size(), 64);
+        const QByteArray sums = (actualHash + "  prunops-windows-x64-setup.exe\n"
+                                 "0000000000000000000000000000000000000000000000000000000000000000  prunops-windows-x64.zip\n").toUtf8();
+        QCOMPARE(prun::UpdateChecker::extractExpectedSha256(sums, "prunops-windows-x64-setup.exe"), actualHash);
+
+        // Verify update preference persists across reload
+        Backend backend(dir.filePath("data"), dir.filePath(".env"), false);
+        QCOMPARE(backend.checkUpdatesOnLaunch(), true);
+        backend.setCheckUpdatesOnLaunch(false);
+        Backend reloaded(dir.filePath("data"), dir.filePath(".env"), false);
+        QCOMPARE(reloaded.checkUpdatesOnLaunch(), false);
+
+        // Verify changelog extraction since previous version
+        const QString md =
+            "# Changelog\n\n"
+            "## [0.1.2] - 2026-12-22\n"
+            "- New feature A\n\n"
+            "## [0.1.1] - 2026-12-21\n"
+            "- Old feature B\n";
+        const QString since = prun::UpdateChecker::extractChangelogSince(md, "0.1.1", "0.1.2");
+        QVERIFY(since.contains("0.1.2"));
+        QVERIFY(since.contains("New feature A"));
+        QVERIFY(!since.contains("Old feature B"));
+        QVERIFY(reloaded.fullChangelogText().contains("0.1.2"));
     }
 
     void englishCatalogListsEveryString() {

@@ -123,7 +123,7 @@ jobs:
         shell: pwsh
         run: |
           $ver = "${{ github.ref_name }}".TrimStart('v')
-          if (-not ($ver -match '^\d+\.\d+\.\d+')) { $ver = "0.1.6" }
+          if (-not ($ver -match '^\d+\.\d+\.\d+')) { $ver = "0.1.2" }
 
           # 1. Portable Zip Archive
           Compress-Archive -Path dist/prunops -DestinationPath prunops-windows-x64.zip -Force

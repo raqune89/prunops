@@ -29,7 +29,7 @@
 #endif
 
 #ifndef PRUNOPS_VERSION
-#define PRUNOPS_VERSION "0.1.6"
+#define PRUNOPS_VERSION "0.1.2"
 #endif
 
 #include "backend.h"

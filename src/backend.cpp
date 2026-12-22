@@ -1,9 +1,11 @@
 #include "backend.h"
 #include "demodata.h"
 
+#include <QCoreApplication>
 #include <QDate>
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QTimer>
 #include <QUrl>
 #include <QUuid>
 #include <QtMath>
@@ -31,7 +33,8 @@ QString prettyCogc(const QString &raw) {
 Backend::Backend(const QString &dataDir, const QString &envImportPath, bool autoSync, QObject *parent)
     : QObject(parent)
     , m_store(dataDir, envImportPath)
-    , m_fio(m_store.dataDir() + QStringLiteral("/cache"), this) {
+    , m_fio(m_store.dataDir() + QStringLiteral("/cache"), this)
+    , m_updater(this) {
 
     m_settings = m_store.loadSettings();
     m_plans = m_store.loadPlans();
@@ -39,6 +42,21 @@ Backend::Backend(const QString &dataDir, const QString &envImportPath, bool auto
     m_metrics = m_store.loadMetrics();
     m_haul = m_store.loadHaul();
     m_shopping = m_store.loadShopping();
+
+    connect(&m_updater, &UpdateChecker::stateChanged, this, &Backend::updateChanged);
+    connect(&m_updater, &UpdateChecker::checkFinished, this,
+            [this](bool hasUpdate, const QString &latestVersion, bool userInitiated) {
+                if (userInitiated) {
+                    emit updatePromptRequested();
+                    return;
+                }
+                if (hasUpdate && !latestVersion.isEmpty() && latestVersion != m_settings.skippedUpdateVersion) {
+                    emit updatePromptRequested();
+                }
+            });
+    connect(&m_updater, &UpdateChecker::readyToRestartForInstall, this, []() {
+        QCoreApplication::quit();
+    });
 
     connect(&m_fio, &FioClient::syncStateChanged, this, &Backend::syncChanged);
     connect(&m_fio, &FioClient::cacheUpdated, this, &Backend::reloadFromCache);
@@ -62,6 +80,42 @@ Backend::Backend(const QString &dataDir, const QString &envImportPath, bool auto
 
     if (autoSync && (hasApiKey() || m_settings.onboardingSeen))
         syncNow();
+
+    if (autoSync && m_settings.checkUpdatesOnLaunch) {
+        QTimer::singleShot(2500, this, [this]() {
+            if (!m_demoMode && m_settings.checkUpdatesOnLaunch)
+                checkForUpdates(false);
+        });
+    }
+
+    // Detect post-update launch and show What's New changelog once per upgrade
+    const QString curVer = UpdateChecker::normalizeVersion(QStringLiteral(PRUNOPS_VERSION));
+    const QString prevVer = UpdateChecker::normalizeVersion(m_settings.lastSeenVersion);
+    if (!prevVer.isEmpty() && UpdateChecker::isNewerVersion(curVer, prevVer)) {
+        const QString fullMd = fullChangelogText();
+        QString notes = UpdateChecker::extractChangelogSince(fullMd, prevVer, curVer);
+        if (notes.isEmpty())
+            notes = UpdateChecker::extractChangelogSince(fullMd, {}, curVer);
+        m_postUpdateChangelog = QVariantMap{
+            {QStringLiteral("previousVersion"), prevVer},
+            {QStringLiteral("currentVersion"), curVer},
+            {QStringLiteral("notes"), notes},
+            {QStringLiteral("releaseUrl"),
+             QStringLiteral("https://github.com/raqune89/prunops/releases/tag/v%1").arg(curVer)}
+        };
+        m_settings.lastSeenVersion = curVer;
+        m_store.saveSettings(m_settings);
+        if (autoSync) {
+            QTimer::singleShot(500, this, [this]() {
+                if (!m_demoMode)
+                    emit postUpdateChangelogReady();
+            });
+        }
+    } else if (prevVer.isEmpty() && autoSync) {
+        // Fresh install: record current version quietly without popping What's New
+        m_settings.lastSeenVersion = curVer;
+        m_store.saveSettings(m_settings);
+    }
 }
 
 void Backend::seedFallbackGameDataIfEmpty() {
@@ -2086,6 +2140,57 @@ void Backend::adjustUiZoom(double delta) {
 
 void Backend::openDataDirectory() const {
     QDesktopServices::openUrl(QUrl::fromLocalFile(m_store.dataDir()));
+}
+
+void Backend::setCheckUpdatesOnLaunch(bool enabled) {
+    if (m_settings.checkUpdatesOnLaunch == enabled)
+        return;
+    m_settings.checkUpdatesOnLaunch = enabled;
+    m_store.saveSettings(m_settings);
+    emit settingsChanged();
+}
+
+void Backend::checkForUpdates(bool userInitiated) {
+    const QString curVer = QCoreApplication::applicationVersion().isEmpty()
+                               ? QStringLiteral(PRUNOPS_VERSION)
+                               : QCoreApplication::applicationVersion();
+    m_updater.checkLatest(curVer, userInitiated);
+}
+
+void Backend::startUpdateInstall() {
+    m_updater.startDownloadAndInstall();
+}
+
+void Backend::cancelUpdateDownload() {
+    m_updater.cancelDownload();
+}
+
+void Backend::skipAvailableUpdate() {
+    const QString v = m_updater.latestVersion();
+    if (v.isEmpty())
+        return;
+    m_settings.skippedUpdateVersion = v;
+    m_store.saveSettings(m_settings);
+    emit settingsChanged();
+    setActionNotice(QStringLiteral("Skipped update reminder for v%1").arg(v));
+}
+
+void Backend::openUpdateReleasePage() const {
+    const QString url = m_updater.releaseUrl().isEmpty()
+                            ? QStringLiteral("https://github.com/raqune89/prunops/releases")
+                            : m_updater.releaseUrl();
+    QDesktopServices::openUrl(QUrl(url));
+}
+
+void Backend::openGitHubRepo() const {
+    QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/raqune89/prunops/releases")));
+}
+
+QString Backend::fullChangelogText() const {
+    QFile f(QStringLiteral(":/CHANGELOG.md"));
+    if (f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return QString::fromUtf8(f.readAll()).trimmed();
+    return {};
 }
 
 void Backend::saveSettings(const QString &username, const QString &apiKey, const QString &companyCode,

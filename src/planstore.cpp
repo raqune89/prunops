@@ -94,6 +94,9 @@ AppSettings PlanStore::loadSettings() const {
         s.onboardingSeen = o.contains(QStringLiteral("onboardingSeen"))
                                ? o.value(QStringLiteral("onboardingSeen")).toBool(false)
                                : !s.fioUsername.isEmpty();
+        s.checkUpdatesOnLaunch = o.value(QStringLiteral("checkUpdatesOnLaunch")).toBool(true);
+        s.skippedUpdateVersion = o.value(QStringLiteral("skippedUpdateVersion")).toString();
+        s.lastSeenVersion = o.value(QStringLiteral("lastSeenVersion")).toString();
         const QJsonObject aliases = o.value(QStringLiteral("shipAliases")).toObject();
         for (auto it = aliases.begin(); it != aliases.end(); ++it) {
             const QString val = it.value().toString().trimmed();
@@ -135,6 +138,11 @@ bool PlanStore::saveSettings(const AppSettings &s) const {
     o[QStringLiteral("roundTripFf")] = s.roundTripFf;
     o[QStringLiteral("uiZoom")] = s.uiZoom;
     o[QStringLiteral("onboardingSeen")] = s.onboardingSeen;
+    o[QStringLiteral("checkUpdatesOnLaunch")] = s.checkUpdatesOnLaunch;
+    if (!s.skippedUpdateVersion.isEmpty())
+        o[QStringLiteral("skippedUpdateVersion")] = s.skippedUpdateVersion;
+    if (!s.lastSeenVersion.isEmpty())
+        o[QStringLiteral("lastSeenVersion")] = s.lastSeenVersion;
     if (!s.shipAliases.isEmpty()) {
         QJsonObject aliases;
         for (auto it = s.shipAliases.cbegin(); it != s.shipAliases.cend(); ++it) {

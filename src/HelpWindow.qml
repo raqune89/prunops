@@ -13,6 +13,7 @@ Window {
     minimumWidth: 740
     minimumHeight: 500
     visible: false
+    flags: Qt.Window | Qt.FramelessWindowHint
     title: qsTr("PRUN OPS // HELP & FEATURE GUIDE")
     color: theme.background
 
@@ -90,8 +91,8 @@ Window {
                 },
                 {
                     cmd: "DATA",
-                    title: qsTr("3. Local Storage & Privacy"),
-                    body: qsTr("All plans, goals, haul/shopping lists, growth metrics, and cached FIO data stay 100% on your own computer:\n\n• Linux / macOS: ~/.local/share/prunops/\n• Windows: %LOCALAPPDATA%\\prunops\\\n\nPrUn Ops makes zero telemetry calls and only contacts rest.fnar.net when you click SYNC or SYNC 4,576 PLANETS."),
+                    title: qsTr("3. Local Storage, Updates & Privacy"),
+                    body: qsTr("All plans, goals, haul/shopping lists, growth metrics, and cached FIO data stay 100% on your own computer:\n\n• Linux / macOS: ~/.local/share/prunops/\n• Windows: %LOCALAPPDATA%\\prunops\\\n\nPrUn Ops makes zero telemetry calls. It contacts rest.fnar.net when you sync FIO, and optionally checks GitHub Releases (api.github.com/repos/raqune89/prunops/releases/latest) for new app versions (toggleable in Settings or triggered manually via Help → Check for Updates...). On Windows, auto-updates verify SHA256SUMS.txt before launching the in-place installer."),
                     tip: qsTr("All calculations run offline using your last synced FIO cache — you can plan expansions and trips even without internet access.")
                 }
             ]
@@ -355,11 +356,17 @@ Window {
         LayoutMirroring.enabled: helpWin.rightToLeft
         LayoutMirroring.childrenInherit: true
 
-        // Top APEX Header Strip
+        // Top APEX Header Strip (drag to move frameless window)
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 32
             color: theme.topBar
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.SizeAllCursor
+                onPressed: helpWin.startSystemMove()
+            }
 
             Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: theme.border }
 
@@ -838,5 +845,10 @@ Window {
                 }
             }
         }
+    }
+
+    FramelessEdges {
+        targetWindow: helpWin
+        borderColor: theme.border
     }
 }

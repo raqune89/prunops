@@ -20,7 +20,7 @@ ApplicationWindow {
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     property int currentView: 0
-    readonly property bool typing: dialogs.anyOpen || shopQtyPopup.opened || walkthrough.modalOpen || walkthrough.tourActive || (activeFocusItem !== null && activeFocusItem instanceof TextInput)
+    readonly property bool typing: dialogs.anyOpen || shopQtyPopup.opened || updateDialog.opened || changelogDialog.opened || walkthrough.modalOpen || walkthrough.tourActive || (activeFocusItem !== null && activeFocusItem instanceof TextInput)
     property var dirtyTabs: ({})
     property bool readyForTabFlash: false
     property string lastTripSig: ""
@@ -115,6 +115,14 @@ ApplicationWindow {
         function onShopPickerRequested(ticker, suggestedQty, source, priority) {
             shopQtyPopup.openFor(ticker, suggestedQty, source, priority)
         }
+        function onUpdatePromptRequested() {
+            if (!walkthrough.tourActive)
+                updateDialog.open()
+        }
+        function onPostUpdateChangelogReady() {
+            if (!walkthrough.tourActive)
+                changelogDialog.openPostUpdate()
+        }
     }
 
     Component.onCompleted: {
@@ -155,7 +163,11 @@ ApplicationWindow {
         sequence: "Escape"
         enabled: !helpWindow.active && !inspectorWindow.active && !settingsWindow.active
         onActivated: {
-            if (shopQtyPopup.opened) {
+            if (changelogDialog.opened) {
+                changelogDialog.close()
+            } else if (updateDialog.opened && !backend.updateState.downloading) {
+                updateDialog.close()
+            } else if (shopQtyPopup.opened) {
                 shopQtyPopup.close()
             } else if (settingsWindow.visible) {
                 settingsWindow.closeWindow()
@@ -329,7 +341,9 @@ ApplicationWindow {
                     id: helpMenu
                     Action { text: qsTr("Help & Feature Guide\t?"); onTriggered: helpWindow.open() }
                     Action { text: qsTr("Interactive Guided Tour"); onTriggered: walkthrough.openWelcome() }
+                    Action { text: qsTr("Release Notes / Changelog"); onTriggered: changelogDialog.openFullChangelog() }
                     MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: theme.border } }
+                    Action { text: qsTr("Check for Updates..."); onTriggered: { updateDialog.open(); backend.checkForUpdates(true) } }
                     Action { text: qsTr("About PrUn Ops"); onTriggered: dialogs.openAbout() }
                 }
             }
@@ -647,7 +661,19 @@ ApplicationWindow {
                         color: theme.muted
                     }
                     Label {
-                        text: "v. 0.1.6"
+                        visible: Boolean(backend.updateState.available)
+                        text: qsTr("UPDATE v%1 ↗").arg(backend.updateState.version || "")
+                        font.pixelSize: 9
+                        font.bold: true
+                        color: theme.accent
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: updateDialog.open()
+                        }
+                    }
+                    Label {
+                        text: "v. 0.1.2"
                         font.pixelSize: 9
                         color: "#666b70"
                     }
@@ -669,6 +695,14 @@ ApplicationWindow {
 
         ShoppingQtyPopup {
             id: shopQtyPopup
+        }
+
+        UpdateDialog {
+            id: updateDialog
+        }
+
+        ChangelogDialog {
+            id: changelogDialog
         }
 
         HelpWindow {

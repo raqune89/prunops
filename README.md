@@ -24,10 +24,10 @@ In Prosperous Universe, making money comes down to four questions:
 
 ### Windows
 
-#### Option A: Windows Installer (Recommended — Seamless In-Place Upgrades)
+#### Option A: Windows Installer (Recommended — Automatic In-Place Updates)
 1. Go to the **[Releases](https://github.com/raqune89/prunops/releases)** page and download **`prunops-windows-x64-setup.exe`**.
 2. Run the installer — it installs per-user by default (no admin prompt required), creates a **Start Menu** shortcut (plus optional Desktop icon), and registers cleanly in Windows **Installed Apps**.
-3. **Upgrading later:** Simply run the newer installer to upgrade in-place. All your FIO credentials, plans, goals, trips, and cached data live in `%LOCALAPPDATA%\prunops\` and are **always preserved** across updates.
+3. **Automatic Updates:** On launch (or via **`Help → Check for Updates...`**), PrUn Ops checks GitHub Releases and prompts you with the changelog when a newer version is available. Clicking **`UPDATE NOW`** downloads the new installer, **verifies its SHA-256 checksum against `SHA256SUMS.txt`**, upgrades in-place, and relaunches automatically — all your FIO credentials, plans, goals, trips, and cached data in `%LOCALAPPDATA%\prunops\` are **always preserved**. *(You can disable launch update checks anytime in Settings.)*
 
 #### Option B: Portable `.zip` (No Install Required)
 1. Download **`prunops-windows-x64.zip`** from **[Releases](https://github.com/raqune89/prunops/releases)** and click **Extract All...** to any folder (e.g. `C:\Apps\prunops\`).
@@ -73,7 +73,7 @@ Run `prunops` from your terminal or launch **PrUn Ops** from your app launcher.
 
 ## First-Time Setup: Optional Walkthrough & Connecting FIO (5 Minutes)
 
-**PrUn Ops** starts completely blank on a fresh install—zero pre-loaded company data, goals, or plans—and uses the community **[FIO](https://fio.fnar.net/)** API (**100% read-only**). It never asks for your Prosperous Universe password, never executes in-game actions, makes zero telemetry calls, and only talks to `rest.fnar.net`.
+**PrUn Ops** starts completely blank on a fresh install—zero pre-loaded company data, goals, or plans—and uses the community **[FIO](https://fio.fnar.net/)** API (**100% read-only**). It never asks for your Prosperous Universe password, never executes in-game actions, makes zero telemetry calls, and only talks to `rest.fnar.net` (plus an optional GitHub Releases update check you can toggle in **Settings**).
 
 - **Optional Two-Phase Interactive Tutorial (`Help → Interactive Guided Tour`):** On first launch (or anytime via **`Help → Interactive Guided Tour`** or **`LAUNCH TOUR`** inside the **`HELP`** window), you can take a guided walkthrough powered by an in-memory **Demo Mode** company (*Demo Logistics Corp* — nothing is written to disk):
   1. **Phase 1 — Quick Screen Overview:** Non-interactive tour of all 6 tabs explaining what each screen is for.

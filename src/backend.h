@@ -6,6 +6,7 @@
 #include "models.h"
 #include "planstore.h"
 #include "simulation.h"
+#include "updatechecker.h"
 
 #include <QObject>
 #include <QString>
@@ -25,6 +26,9 @@ class Backend : public QObject {
     Q_PROPERTY(QString companyCode READ companyCode NOTIFY dataChanged)
     Q_PROPERTY(QString currencyCode READ currencyCode NOTIFY settingsChanged)
     Q_PROPERTY(double uiZoom READ uiZoom WRITE setUiZoom NOTIFY settingsChanged)
+    Q_PROPERTY(bool checkUpdatesOnLaunch READ checkUpdatesOnLaunch WRITE setCheckUpdatesOnLaunch NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantMap updateState READ updateState NOTIFY updateChanged)
+    Q_PROPERTY(QVariantMap postUpdateChangelog READ postUpdateChangelog NOTIFY updateChanged)
     Q_PROPERTY(QString dataDir READ dataDir CONSTANT)
     Q_PROPERTY(QString exchange READ exchange WRITE setExchange NOTIFY settingsChanged)
     Q_PROPERTY(QString buyMode READ buyMode WRITE setBuyMode NOTIFY settingsChanged)
@@ -93,6 +97,9 @@ public:
     QString companyCode() const;
     QString currencyCode() const;
     double uiZoom() const { return m_settings.uiZoom; }
+    bool checkUpdatesOnLaunch() const { return m_settings.checkUpdatesOnLaunch; }
+    QVariantMap updateState() const { return m_updater.state(); }
+    QVariantMap postUpdateChangelog() const { return m_postUpdateChangelog; }
     QString dataDir() const { return m_store.dataDir(); }
     QString exchange() const { return m_settings.exchange; }
     QString buyMode() const { return m_settings.buyMode; }
@@ -148,8 +155,16 @@ public:
     void setBuyMode(const QString &mode);
     void setSellMode(const QString &mode);
     void setUiZoom(double zoom);
+    void setCheckUpdatesOnLaunch(bool enabled);
     Q_INVOKABLE void adjustUiZoom(double delta);
     Q_INVOKABLE void openDataDirectory() const;
+    Q_INVOKABLE void checkForUpdates(bool userInitiated = true);
+    Q_INVOKABLE void startUpdateInstall();
+    Q_INVOKABLE void cancelUpdateDownload();
+    Q_INVOKABLE void skipAvailableUpdate();
+    Q_INVOKABLE void openUpdateReleasePage() const;
+    Q_INVOKABLE void openGitHubRepo() const;
+    Q_INVOKABLE QString fullChangelogText() const;
     void setSelectedPlanIndex(int idx);
     void setSubtractInventory(bool v);
     void setDiffAgainstLiveBase(bool v);
@@ -277,6 +292,9 @@ signals:
     void inspectRequested(const QString &kind, const QString &id);
     void navigateRequested(const QString &page, const QString &query);
     void shopPickerRequested(const QString &ticker, double suggestedQty, const QString &source, int priority);
+    void updateChanged();
+    void updatePromptRequested();
+    void postUpdateChangelogReady();
 
 private:
     void seedFallbackGameDataIfEmpty();
@@ -298,6 +316,7 @@ private:
 
     prun::PlanStore m_store;
     prun::FioClient m_fio;
+    prun::UpdateChecker m_updater;
     prun::AppSettings m_settings;
     prun::GameData m_gameData;
     prun::CompanySnapshot m_company;
@@ -351,6 +370,7 @@ private:
     QVariantMap m_tripSummary;
     QStringList m_availableTickers;
     QString m_lastActionNotice;
+    QVariantMap m_postUpdateChangelog;
 
     void setActionNotice(const QString &msg);
 
