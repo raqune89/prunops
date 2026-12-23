@@ -212,7 +212,7 @@ Popup {
                 visible: pop.available
                 Layout.fillWidth: true
                 text: pop.canAutoInstall
-                      ? qsTr("Your FIO credentials, plans, goals, and trips in %LOCALAPPDATA%\\prunops are always preserved. The downloaded installer is SHA-256 verified before launching.")
+                      ? qsTr("Your FIO credentials, plans, goals, and trips are always preserved. The downloaded update is SHA-256 verified before installing and restarting.")
                       : qsTr("Your local data and plans are always preserved across upgrades. Click below to open the GitHub Release page.")
                 font.pixelSize: 10; color: theme.muted; wrapMode: Text.Wrap
             }

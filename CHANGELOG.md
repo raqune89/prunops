@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.3.0-dev.4] - 2026-12-23
+
+### Added
+- **1-Click Linux Auto-Update (`UpdateChecker` + Multi-OS GitHub Actions):**
+  - Added a `linux-release` (`archlinux:latest`) job and unified `publish-release` job to `.github/workflows/release.yml`, publishing Windows Installer, Windows Portable `.zip`, Linux `x86_64` binary, and unified `SHA256SUMS.txt` in one release.
+  - Clicking **`UPDATE NOW`** on Linux now downloads the Linux binary + `SHA256SUMS.txt` (supporting authenticated API asset downloads & S3 redirects on private `raqune89/prunops-dev`), verifies the SHA-256 checksum, atomically replaces the running executable, and relaunches straight into the new version (showing **What's New**).
+
+---
+
 ## [0.3.0-dev.3] - 2026-12-23
 
 ### Changed

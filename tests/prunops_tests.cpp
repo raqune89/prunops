@@ -970,6 +970,7 @@ private slots:
         QCOMPARE(prodIgnored.value("valid").toBool(), false);
 
 #ifdef PRUNOPS_DEV_BUILD
+#ifdef __linux__
         const QByteArray relJson =
             "{"
             "\"tag_name\":\"v0.1.7\","
@@ -978,8 +979,36 @@ private slots:
             "\"html_url\":\"https://github.com/raqune89/prunops-dev/releases/tag/v0.1.7\","
             "\"body\":\"### Added\\n- Auto-update support\","
             "\"assets\":["
-            "  {\"name\":\"prunops-dev-windows-x64-setup.exe\",\"size\":34446729,\"browser_download_url\":\"https://example.invalid/setup.exe\"},"
-            "  {\"name\":\"SHA256SUMS.txt\",\"size\":188,\"browser_download_url\":\"https://example.invalid/SHA256SUMS.txt\"}"
+            "  {\"name\":\"prunops-dev-linux-x86_64\",\"size\":34446729,\"url\":\"https://api.example.invalid/assets/1\",\"browser_download_url\":\"https://example.invalid/setup.exe\"},"
+            "  {\"name\":\"SHA256SUMS.txt\",\"size\":188,\"url\":\"https://api.example.invalid/assets/2\",\"browser_download_url\":\"https://example.invalid/SHA256SUMS.txt\"}"
+            "]"
+            "}";
+#else
+        const QByteArray relJson =
+            "{"
+            "\"tag_name\":\"v0.1.7\","
+            "\"draft\":false,"
+            "\"prerelease\":false,"
+            "\"html_url\":\"https://github.com/raqune89/prunops-dev/releases/tag/v0.1.7\","
+            "\"body\":\"### Added\\n- Auto-update support\","
+            "\"assets\":["
+            "  {\"name\":\"prunops-dev-windows-x64-setup.exe\",\"size\":34446729,\"url\":\"https://api.example.invalid/assets/1\",\"browser_download_url\":\"https://example.invalid/setup.exe\"},"
+            "  {\"name\":\"SHA256SUMS.txt\",\"size\":188,\"url\":\"https://api.example.invalid/assets/2\",\"browser_download_url\":\"https://example.invalid/SHA256SUMS.txt\"}"
+            "]"
+            "}";
+#endif
+#else
+#ifdef __linux__
+        const QByteArray relJson =
+            "{"
+            "\"tag_name\":\"v0.1.7\","
+            "\"draft\":false,"
+            "\"prerelease\":false,"
+            "\"html_url\":\"https://github.com/raqune89/prunops/releases/tag/v0.1.7\","
+            "\"body\":\"### Added\\n- Auto-update support\","
+            "\"assets\":["
+            "  {\"name\":\"prunops-linux-x86_64\",\"size\":34446729,\"url\":\"https://api.example.invalid/assets/1\",\"browser_download_url\":\"https://example.invalid/setup.exe\"},"
+            "  {\"name\":\"SHA256SUMS.txt\",\"size\":188,\"url\":\"https://api.example.invalid/assets/2\",\"browser_download_url\":\"https://example.invalid/SHA256SUMS.txt\"}"
             "]"
             "}";
 #else
@@ -991,16 +1020,18 @@ private slots:
             "\"html_url\":\"https://github.com/raqune89/prunops/releases/tag/v0.1.7\","
             "\"body\":\"### Added\\n- Auto-update support\","
             "\"assets\":["
-            "  {\"name\":\"prunops-windows-x64-setup.exe\",\"size\":34446729,\"browser_download_url\":\"https://example.invalid/setup.exe\"},"
-            "  {\"name\":\"SHA256SUMS.txt\",\"size\":188,\"browser_download_url\":\"https://example.invalid/SHA256SUMS.txt\"}"
+            "  {\"name\":\"prunops-windows-x64-setup.exe\",\"size\":34446729,\"url\":\"https://api.example.invalid/assets/1\",\"browser_download_url\":\"https://example.invalid/setup.exe\"},"
+            "  {\"name\":\"SHA256SUMS.txt\",\"size\":188,\"url\":\"https://api.example.invalid/assets/2\",\"browser_download_url\":\"https://example.invalid/SHA256SUMS.txt\"}"
             "]"
             "}";
+#endif
 #endif
         const QVariantMap parsed = prun::UpdateChecker::parseLatestReleaseJson(relJson, "0.1.6");
         QCOMPARE(parsed.value("valid").toBool(), true);
         QCOMPARE(parsed.value("hasUpdate").toBool(), true);
         QCOMPARE(parsed.value("version").toString(), QString("0.1.7"));
         QCOMPARE(parsed.value("setupUrl").toString(), QString("https://example.invalid/setup.exe"));
+        QCOMPARE(parsed.value("setupApiUrl").toString(), QString("https://api.example.invalid/assets/1"));
         QCOMPARE(parsed.value("checksumsUrl").toString(), QString("https://example.invalid/SHA256SUMS.txt"));
 
         // Verify SHA-256 parsing and file verification
@@ -1012,6 +1043,19 @@ private slots:
         const QByteArray sums = (actualHash + "  prunops-windows-x64-setup.exe\n"
                                  "0000000000000000000000000000000000000000000000000000000000000000  prunops-windows-x64.zip\n").toUtf8();
         QCOMPARE(prun::UpdateChecker::extractExpectedSha256(sums, "prunops-windows-x64-setup.exe"), actualHash);
+
+#ifdef __linux__
+        const QString staged = dir.filePath("staged-bin");
+        const QString target = dir.filePath("target-bin");
+        QVERIFY(write(staged, "new-binary"));
+        QVERIFY(write(target, "old-binary"));
+        QString repErr;
+        QVERIFY2(prun::UpdateChecker::atomicReplaceExecutable(staged, target, &repErr), qPrintable(repErr));
+        QFile checkBin(target);
+        QVERIFY(checkBin.open(QIODevice::ReadOnly));
+        QCOMPARE(checkBin.readAll(), QByteArray("new-binary"));
+        QVERIFY(QFileInfo(target).isExecutable());
+#endif
 
         // Verify update preference persists across reload
         Backend backend(dir.filePath("data"), dir.filePath(".env"), false);

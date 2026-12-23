@@ -184,59 +184,143 @@ jobs:
           $lines | Out-File -FilePath SHA256SUMS.txt -Encoding ascii
           Get-Content SHA256SUMS.txt
 
-      - name: Attest Build Provenance
-        if: startsWith(github.ref, 'refs/tags/v') && steps.flavor.outputs.is_dev == 'false'
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: |
-            prunops-windows-x64-setup.exe
-            prunops-windows-x64.zip
-
-      - name: Upload Artifact
+      - name: Upload Windows Dist Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.flavor.outputs.prefix }}-windows-x64
+          name: windows-dist
           path: |
             ${{ steps.flavor.outputs.prefix }}-windows-x64-setup.exe
             ${{ steps.flavor.outputs.prefix }}-windows-x64.zip
-            SHA256SUMS.txt
+
+  linux-release:
+    name: Build Linux x86_64 Binary
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install Build Dependencies
+        run: |
+          pacman -Syu --noconfirm --needed base-devel cmake ninja git qt6-base qt6-declarative qt6-svg
+
+      - uses: actions/checkout@v4
+
+      - name: Detect Release Flavor (Prod vs Dev)
+        id: flavor
+        run: |
+          REF="${{ github.ref_name }}"
+          REPO="${{ github.repository }}"
+          IS_DEV=false
+          if [[ "$REPO" == "raqune89/prunops-dev" || "$REF" == *"-dev"* ]]; then
+            IS_DEV=true
+          fi
+          SUFFIX=""
+          if [[ "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-.+)$ ]]; then
+            SUFFIX="${BASH_REMATCH[1]}"
+          fi
+          if [[ "$IS_DEV" == "true" ]]; then
+            echo "is_dev=true" >> "$GITHUB_OUTPUT"
+            echo "prefix=prunops-dev" >> "$GITHUB_OUTPUT"
+            echo "cmake_flags=-DPRUNOPS_DEV_BUILD=ON -DPRUNOPS_VERSION_SUFFIX=$SUFFIX" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_dev=false" >> "$GITHUB_OUTPUT"
+            echo "prefix=prunops" >> "$GITHUB_OUTPUT"
+            echo "cmake_flags=-DPRUNOPS_DEV_BUILD=OFF -DPRUNOPS_VERSION_SUFFIX=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build, Test & Smoke-Test
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ steps.flavor.outputs.cmake_flags }}
+          cmake --build build -j
+          QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -V
+          QT_QPA_PLATFORM=offscreen ./build/prunops --smoke-test
+          OUT="${{ steps.flavor.outputs.prefix }}-linux-x86_64"
+          install -m 755 build/prunops "$OUT"
+          ls -lh "$OUT"
+
+      - name: Upload Linux Dist Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-dist
+          path: ${{ steps.flavor.outputs.prefix }}-linux-x86_64
+
+  publish-release:
+    name: Publish Unified Multi-OS Release
+    needs: [windows-release, linux-release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect Release Flavor (Prod vs Dev)
+        id: flavor
+        run: |
+          REF="${{ github.ref_name }}"
+          REPO="${{ github.repository }}"
+          if [[ "$REPO" == "raqune89/prunops-dev" || "$REF" == *"-dev"* ]]; then
+            echo "is_dev=true" >> "$GITHUB_OUTPUT"
+            echo "prefix=prunops-dev" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_dev=false" >> "$GITHUB_OUTPUT"
+            echo "prefix=prunops" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download Windows & Linux Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate Unified SHA256SUMS.txt
+        run: |
+          cd release-assets
+          chmod +x "${{ steps.flavor.outputs.prefix }}-linux-x86_64"
+          sha256sum \
+            "${{ steps.flavor.outputs.prefix }}-windows-x64-setup.exe" \
+            "${{ steps.flavor.outputs.prefix }}-windows-x64.zip" \
+            "${{ steps.flavor.outputs.prefix }}-linux-x86_64" \
+            > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Attest Build Provenance
+        if: steps.flavor.outputs.is_dev == 'false'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            release-assets/prunops-windows-x64-setup.exe
+            release-assets/prunops-windows-x64.zip
+            release-assets/prunops-linux-x86_64
 
       - name: Extract Changelog Release Notes
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
         run: |
-          $ver = "${{ github.ref_name }}".TrimStart('v')
-          $lines = Get-Content -Path CHANGELOG.md -Encoding utf8
-          $capturing = $false
-          $out = New-Object System.Collections.Generic.List[string]
-          foreach ($line in $lines) {
-            if ($line -match "^## \[$([regex]::Escape($ver))\]") {
-              $capturing = $true
-              $out.Add($line)
-              continue
-            }
-            if ($capturing -and $line -match "^## \[") {
-              break
-            }
-            if ($capturing) {
-              $out.Add($line)
-            }
-          }
-          if ($out.Count -gt 0) {
-            $out | Out-File -FilePath RELEASE_NOTES.md -Encoding utf8
-          } else {
-            "Release ${{ github.ref_name }} — see [CHANGELOG.md](CHANGELOG.md) for full details." | Out-File -FilePath RELEASE_NOTES.md -Encoding utf8
-          }
-          Get-Content RELEASE_NOTES.md
+          VER="${{ github.ref_name }}"
+          VER="${VER#v}"
+          python3 - "$VER" <<'PY'
+          import re, sys
+          ver = sys.argv[1]
+          pat = re.compile(r"^## \[" + re.escape(ver) + r"\]")
+          lines = open("CHANGELOG.md", encoding="utf-8").read().splitlines()
+          out, cap = [], False
+          for line in lines:
+              if pat.match(line.strip()):
+                  cap = True
+                  out.append(line)
+                  continue
+              if cap and line.strip().startswith("## ["):
+                  break
+              if cap:
+                  out.append(line)
+          body = "\n".join(out).strip() if out else f"Release v{ver} — see [CHANGELOG.md](CHANGELOG.md) for full details."
+          open("RELEASE_NOTES.md", "w", encoding="utf-8").write(body + "\n")
+          PY
+          cat RELEASE_NOTES.md
 
       - name: Publish to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            ${{ steps.flavor.outputs.prefix }}-windows-x64-setup.exe
-            ${{ steps.flavor.outputs.prefix }}-windows-x64.zip
-            SHA256SUMS.txt
+            release-assets/${{ steps.flavor.outputs.prefix }}-windows-x64-setup.exe
+            release-assets/${{ steps.flavor.outputs.prefix }}-windows-x64.zip
+            release-assets/${{ steps.flavor.outputs.prefix }}-linux-x86_64
+            release-assets/SHA256SUMS.txt
           body_path: RELEASE_NOTES.md
           prerelease: ${{ steps.flavor.outputs.is_dev == 'true' }}
           generate_release_notes: true

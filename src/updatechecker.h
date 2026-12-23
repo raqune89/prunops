@@ -27,6 +27,9 @@ public:
                                          const QString &previousVersion,
                                          const QString &currentVersion);
     static bool isWindowsInstalledBuild();
+    static bool isLinuxSelfUpdateSupported();
+    static bool atomicReplaceExecutable(const QString &stagedPath, const QString &targetPath,
+                                        QString *errorOut = nullptr);
 
     QVariantMap state() const;
     QString latestVersion() const { return m_latestVersion; }
@@ -45,6 +48,9 @@ signals:
 private:
     void setError(const QString &err);
     void beginInstallerDownload(const QString &expectedSha256);
+    QNetworkReply *startAssetGet(const QString &browserUrl, const QString &apiUrl);
+    void attachChecksumReply(QNetworkReply *reply, int redirectDepth = 0);
+    void attachDownloadReply(QNetworkReply *reply, int redirectDepth = 0);
 
     QNetworkAccessManager m_nam;
     QPointer<QNetworkReply> m_checkReply;
@@ -57,9 +63,11 @@ private:
     QString m_releaseUrl;
     QString m_notes;
     QString m_setupUrl;
+    QString m_setupApiUrl;
     qint64 m_setupSize = 0;
     QString m_zipUrl;
     QString m_checksumsUrl;
+    QString m_checksumsApiUrl;
     QString m_expectedSha256;
     QString m_downloadPath;
 

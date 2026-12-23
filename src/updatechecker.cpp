@@ -13,6 +13,14 @@
 #include <QRegularExpression>
 #include <QUrl>
 
+#ifdef __linux__
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #ifndef PRUNOPS_VERSION
 #define PRUNOPS_VERSION "0.3.0"
 #endif
@@ -23,9 +31,15 @@ namespace {
 
 #ifdef PRUNOPS_DEV_BUILD
 constexpr const char *kLatestReleaseApi = "https://api.github.com/repos/raqune89/prunops-dev/releases?per_page=10";
-constexpr const char *kSetupAssetName = "prunops-dev-windows-x64-setup.exe";
 constexpr const char *kZipAssetName = "prunops-dev-windows-x64.zip";
 constexpr bool kAllowPrerelease = true;
+#ifdef _WIN32
+constexpr const char *kSetupAssetName = "prunops-dev-windows-x64-setup.exe";
+#elif defined(__linux__)
+constexpr const char *kSetupAssetName = "prunops-dev-linux-x86_64";
+#else
+constexpr const char *kSetupAssetName = "prunops-dev-windows-x64-setup.exe";
+#endif
 
 QString resolveDevGitHubToken() {
     const QString env1 = qEnvironmentVariable("PRUNOPS_DEV_GITHUB_TOKEN").trimmed();
@@ -72,9 +86,15 @@ QString resolveDevGitHubToken() {
 }
 #else
 constexpr const char *kLatestReleaseApi = "https://api.github.com/repos/raqune89/prunops/releases/latest";
-constexpr const char *kSetupAssetName = "prunops-windows-x64-setup.exe";
 constexpr const char *kZipAssetName = "prunops-windows-x64.zip";
 constexpr bool kAllowPrerelease = false;
+#ifdef _WIN32
+constexpr const char *kSetupAssetName = "prunops-windows-x64-setup.exe";
+#elif defined(__linux__)
+constexpr const char *kSetupAssetName = "prunops-linux-x86_64";
+#else
+constexpr const char *kSetupAssetName = "prunops-windows-x64-setup.exe";
+#endif
 #endif
 constexpr const char *kChecksumsAssetName = "SHA256SUMS.txt";
 
@@ -196,19 +216,22 @@ QVariantMap UpdateChecker::parseLatestReleaseJson(const QByteArray &jsonBytes, c
         return out;
 
     const QString cur = normalizeVersion(currentVersion);
-    QString setupUrl, zipUrl, checksumsUrl;
+    QString setupUrl, setupApiUrl, zipUrl, checksumsUrl, checksumsApiUrl;
     qint64 setupSize = 0;
     for (const QJsonValue &av : o.value(QStringLiteral("assets")).toArray()) {
         const QJsonObject ao = av.toObject();
         const QString name = ao.value(QStringLiteral("name")).toString();
         const QString dl = ao.value(QStringLiteral("browser_download_url")).toString();
+        const QString api = ao.value(QStringLiteral("url")).toString();
         if (name.compare(QLatin1String(kSetupAssetName), Qt::CaseInsensitive) == 0) {
             setupUrl = dl;
+            setupApiUrl = api;
             setupSize = static_cast<qint64>(ao.value(QStringLiteral("size")).toDouble(0.0));
         } else if (name.compare(QLatin1String(kZipAssetName), Qt::CaseInsensitive) == 0) {
             zipUrl = dl;
         } else if (name.compare(QLatin1String(kChecksumsAssetName), Qt::CaseInsensitive) == 0) {
             checksumsUrl = dl;
+            checksumsApiUrl = api;
         }
     }
 
@@ -219,9 +242,11 @@ QVariantMap UpdateChecker::parseLatestReleaseJson(const QByteArray &jsonBytes, c
     out.insert(QStringLiteral("releaseUrl"), o.value(QStringLiteral("html_url")).toString());
     out.insert(QStringLiteral("notes"), o.value(QStringLiteral("body")).toString().trimmed());
     out.insert(QStringLiteral("setupUrl"), setupUrl);
+    out.insert(QStringLiteral("setupApiUrl"), setupApiUrl);
     out.insert(QStringLiteral("setupSize"), setupSize);
     out.insert(QStringLiteral("zipUrl"), zipUrl);
     out.insert(QStringLiteral("checksumsUrl"), checksumsUrl);
+    out.insert(QStringLiteral("checksumsApiUrl"), checksumsApiUrl);
     return out;
 }
 
@@ -305,9 +330,67 @@ bool UpdateChecker::isWindowsInstalledBuild() {
 #endif
 }
 
+bool UpdateChecker::isLinuxSelfUpdateSupported() {
+#ifdef __linux__
+    const QString exe = QCoreApplication::applicationFilePath();
+    if (exe.isEmpty())
+        return false;
+    const QString dirPath = QFileInfo(exe).absolutePath();
+    return ::access(QFile::encodeName(dirPath).constData(), W_OK | X_OK) == 0;
+#else
+    return false;
+#endif
+}
+
+bool UpdateChecker::atomicReplaceExecutable(const QString &stagedPath, const QString &targetPath,
+                                            QString *errorOut) {
+#ifdef __linux__
+    const QByteArray staged = QFile::encodeName(stagedPath);
+    const QByteArray target = QFile::encodeName(targetPath);
+    if (::chmod(staged.constData(), 0755) != 0) {
+        if (errorOut)
+            *errorOut = QStringLiteral("chmod failed: %1").arg(QString::fromLocal8Bit(std::strerror(errno)));
+        return false;
+    }
+    if (::rename(staged.constData(), target.constData()) != 0) {
+        if (errorOut)
+            *errorOut = QStringLiteral("rename failed: %1").arg(QString::fromLocal8Bit(std::strerror(errno)));
+        return false;
+    }
+    return true;
+#else
+    Q_UNUSED(stagedPath);
+    Q_UNUSED(targetPath);
+    if (errorOut)
+        *errorOut = QStringLiteral("Atomic self-replace is Linux-only.");
+    return false;
+#endif
+}
+
+QNetworkReply *UpdateChecker::startAssetGet(const QString &browserUrl, const QString &apiUrl) {
+#ifdef PRUNOPS_DEV_BUILD
+    static const QString devToken = resolveDevGitHubToken();
+    if (!devToken.isEmpty() && !apiUrl.isEmpty()) {
+        QNetworkRequest req{QUrl(apiUrl)};
+        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+        req.setTransferTimeout(120000);
+        req.setHeader(QNetworkRequest::UserAgentHeader,
+                      QStringLiteral("prunops/%1 (+https://github.com/raqune89/prunops-dev)").arg(QStringLiteral(PRUNOPS_VERSION)));
+        req.setRawHeader("Accept", "application/octet-stream");
+        req.setRawHeader("Authorization", QByteArray("Bearer ") + devToken.toUtf8());
+        return m_nam.get(req);
+    }
+#else
+    Q_UNUSED(apiUrl);
+#endif
+    return m_nam.get(makeGitHubRequest(QUrl(browserUrl), false));
+}
+
 QVariantMap UpdateChecker::state() const {
 #ifdef _WIN32
     const bool canAutoInstall = !m_setupUrl.isEmpty() && !m_checksumsUrl.isEmpty();
+#elif defined(__linux__)
+    const bool canAutoInstall = isLinuxSelfUpdateSupported() && !m_setupUrl.isEmpty() && !m_checksumsUrl.isEmpty();
 #else
     const bool canAutoInstall = false;
 #endif
@@ -381,9 +464,11 @@ void UpdateChecker::checkLatest(const QString &currentVersion, bool userInitiate
         m_releaseUrl = parsed.value(QStringLiteral("releaseUrl")).toString();
         m_notes = parsed.value(QStringLiteral("notes")).toString();
         m_setupUrl = parsed.value(QStringLiteral("setupUrl")).toString();
+        m_setupApiUrl = parsed.value(QStringLiteral("setupApiUrl")).toString();
         m_setupSize = parsed.value(QStringLiteral("setupSize")).toLongLong();
         m_zipUrl = parsed.value(QStringLiteral("zipUrl")).toString();
         m_checksumsUrl = parsed.value(QStringLiteral("checksumsUrl")).toString();
+        m_checksumsApiUrl = parsed.value(QStringLiteral("checksumsApiUrl")).toString();
         m_available = parsed.value(QStringLiteral("hasUpdate")).toBool();
         m_error.clear();
         m_statusText = m_available
@@ -398,11 +483,18 @@ void UpdateChecker::startDownloadAndInstall() {
     if (!m_available || m_downloading)
         return;
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__linux__)
     if (!m_releaseUrl.isEmpty())
         QDesktopServices::openUrl(QUrl(m_releaseUrl));
     return;
 #else
+#ifdef __linux__
+    if (!isLinuxSelfUpdateSupported()) {
+        if (!m_releaseUrl.isEmpty())
+            QDesktopServices::openUrl(QUrl(m_releaseUrl));
+        return;
+    }
+#endif
     if (m_setupUrl.isEmpty() || m_checksumsUrl.isEmpty()) {
         if (!m_releaseUrl.isEmpty())
             QDesktopServices::openUrl(QUrl(m_releaseUrl));
@@ -415,12 +507,29 @@ void UpdateChecker::startDownloadAndInstall() {
     m_statusText = QStringLiteral("Fetching SHA256SUMS.txt...");
     emit stateChanged();
 
-    m_checksumReply = m_nam.get(makeGitHubRequest(QUrl(m_checksumsUrl), false));
-    connect(m_checksumReply, &QNetworkReply::finished, this, [this]() {
-        QPointer<QNetworkReply> reply = m_checksumReply;
+    m_checksumReply = startAssetGet(m_checksumsUrl, m_checksumsApiUrl);
+    attachChecksumReply(m_checksumReply, 0);
+#endif
+}
+
+void UpdateChecker::attachChecksumReply(QNetworkReply *reply, int redirectDepth) {
+    if (!reply)
+        return;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, redirectDepth]() {
         m_checksumReply = nullptr;
-        if (!reply)
-            return;
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (httpStatus >= 300 && httpStatus < 400 && redirectDepth < 3) {
+            const QUrl redir = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+            reply->deleteLater();
+            if (redir.isValid()) {
+                QNetworkRequest r2(redir);
+                r2.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+                r2.setTransferTimeout(30000);
+                m_checksumReply = m_nam.get(r2);
+                attachChecksumReply(m_checksumReply, redirectDepth + 1);
+                return;
+            }
+        }
         reply->deleteLater();
 
         if (reply->error() != QNetworkReply::NoError) {
@@ -436,32 +545,46 @@ void UpdateChecker::startDownloadAndInstall() {
         }
         beginInstallerDownload(expected);
     });
-#endif
 }
 
 void UpdateChecker::beginInstallerDownload(const QString &expectedSha256) {
     m_expectedSha256 = expectedSha256;
     const QString safeVer = m_latestVersion.isEmpty() ? QStringLiteral("latest") : m_latestVersion;
+#ifdef __linux__
+    const QString targetExe = QCoreApplication::applicationFilePath();
+    m_downloadPath = QFileInfo(targetExe).absolutePath()
+                     + QStringLiteral("/.prunops-update-%1.tmp").arg(safeVer);
+#else
     m_downloadPath = QDir::temp().filePath(QStringLiteral("prunops-setup-%1.exe").arg(safeVer));
+#endif
 
     if (m_downloadFile.isOpen())
         m_downloadFile.close();
     QFile::remove(m_downloadPath);
     m_downloadFile.setFileName(m_downloadPath);
     if (!m_downloadFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        setError(QStringLiteral("Could not create temporary installer file in %1.").arg(QDir::tempPath()));
+        setError(QStringLiteral("Could not create temporary update file at %1.").arg(m_downloadPath));
         return;
     }
 
-    m_statusText = QStringLiteral("Downloading PrUn Ops v%1 installer...").arg(m_latestVersion);
+    m_statusText = QStringLiteral("Downloading PrUn Ops v%1...").arg(m_latestVersion);
     emit stateChanged();
 
-    m_downloadReply = m_nam.get(makeGitHubRequest(QUrl(m_setupUrl), false));
-    connect(m_downloadReply, &QNetworkReply::readyRead, this, [this]() {
-        if (m_downloadReply && m_downloadFile.isOpen())
-            m_downloadFile.write(m_downloadReply->readAll());
+    m_downloadReply = startAssetGet(m_setupUrl, m_setupApiUrl);
+    attachDownloadReply(m_downloadReply, 0);
+}
+
+void UpdateChecker::attachDownloadReply(QNetworkReply *reply, int redirectDepth) {
+    if (!reply)
+        return;
+    connect(reply, &QNetworkReply::readyRead, this, [this, reply]() {
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status >= 300 && status < 400)
+            return;
+        if (m_downloadFile.isOpen())
+            m_downloadFile.write(reply->readAll());
     });
-    connect(m_downloadReply, &QNetworkReply::downloadProgress, this, [this](qint64 rec, qint64 tot) {
+    connect(reply, &QNetworkReply::downloadProgress, this, [this](qint64 rec, qint64 tot) {
         const qint64 denom = tot > 0 ? tot : m_setupSize;
         if (denom > 0)
             m_progressPct = std::clamp(static_cast<int>((rec * 100) / denom), 0, 100);
@@ -476,11 +599,22 @@ void UpdateChecker::beginInstallerDownload(const QString &expectedSha256) {
                            : QStringLiteral("Downloading v%1... %2 MB").arg(m_latestVersion).arg(recMb, 0, 'f', 1);
         emit stateChanged();
     });
-    connect(m_downloadReply, &QNetworkReply::finished, this, [this]() {
-        QPointer<QNetworkReply> reply = m_downloadReply;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, redirectDepth]() {
         m_downloadReply = nullptr;
-        if (!reply)
-            return;
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (httpStatus >= 300 && httpStatus < 400 && redirectDepth < 3) {
+            const QUrl redir = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+            reply->deleteLater();
+            if (redir.isValid()) {
+                // Follow signed S3 redirect WITHOUT Authorization header!
+                QNetworkRequest r2(redir);
+                r2.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+                r2.setTransferTimeout(120000);
+                m_downloadReply = m_nam.get(r2);
+                attachDownloadReply(m_downloadReply, redirectDepth + 1);
+                return;
+            }
+        }
         reply->deleteLater();
 
         if (m_downloadFile.isOpen()) {
@@ -509,10 +643,26 @@ void UpdateChecker::beginInstallerDownload(const QString &expectedSha256) {
         const QString actual = sha256FileHex(m_downloadPath);
         if (actual.isEmpty() || actual.compare(m_expectedSha256, Qt::CaseInsensitive) != 0) {
             QFile::remove(m_downloadPath);
-            setError(QStringLiteral("SHA-256 checksum mismatch — installer deleted and update aborted."));
+            setError(QStringLiteral("SHA-256 checksum mismatch — download deleted and update aborted."));
             return;
         }
 
+#ifdef __linux__
+        const QString targetExe = QCoreApplication::applicationFilePath();
+        QString replaceErr;
+        if (!atomicReplaceExecutable(m_downloadPath, targetExe, &replaceErr)) {
+            QFile::remove(m_downloadPath);
+            setError(QStringLiteral("Failed to replace binary: %1").arg(replaceErr));
+            return;
+        }
+        m_statusText = QStringLiteral("Verified! Restarting into PrUn Ops v%1...").arg(m_latestVersion);
+        emit stateChanged();
+        const QStringList relaunchArgs = QCoreApplication::arguments().mid(1);
+        if (!QProcess::startDetached(targetExe, relaunchArgs)) {
+            setError(QStringLiteral("Updated binary installed, but could not relaunch automatically. Please restart PrUn Ops."));
+            return;
+        }
+#else
         m_statusText = QStringLiteral("Verified! Launching PrUn Ops v%1 installer...").arg(m_latestVersion);
         emit stateChanged();
 
@@ -532,6 +682,7 @@ void UpdateChecker::beginInstallerDownload(const QString &expectedSha256) {
             setError(QStringLiteral("Could not launch downloaded installer at %1.").arg(m_downloadPath));
             return;
         }
+#endif
 
         m_downloading = false;
         emit stateChanged();
