@@ -441,4 +441,114 @@ bool PlanStore::saveShopping(const QVector<ShoppingItem> &items) const {
     return writeJsonAtomic(m_dataDir + QStringLiteral("/shopping.json"), QJsonDocument(arr).toJson(QJsonDocument::Indented));
 }
 
+QVector<FlightPlan> PlanStore::loadFlights() const {
+    const QString path = m_dataDir + QStringLiteral("/flights.json");
+    bool ok = false;
+    const QJsonDocument doc = readJsonFile(path, &ok);
+    if (!ok || !doc.isArray())
+        return {};
+    QVector<FlightPlan> out;
+    for (const QJsonValue &fv : doc.array()) {
+        const QJsonObject fo = fv.toObject();
+        FlightPlan fp;
+        fp.id = fo.value(QStringLiteral("id")).toString();
+        fp.name = fo.value(QStringLiteral("name")).toString(QStringLiteral("Flight Plan"));
+        fp.shipId = fo.value(QStringLiteral("shipId")).toString();
+        fp.shipPreset = fo.value(QStringLiteral("shipPreset")).toString(QStringLiteral("STARTER"));
+        fp.useLiveShipState = fo.value(QStringLiteral("useLiveShipState")).toBool(true);
+        fp.customWeightCap = fo.value(QStringLiteral("customWeightCap")).toDouble(500.0);
+        fp.customVolumeCap = fo.value(QStringLiteral("customVolumeCap")).toDouble(500.0);
+        fp.customStlCap = fo.value(QStringLiteral("customStlCap")).toDouble(1500.0);
+        fp.customFtlCap = fo.value(QStringLiteral("customFtlCap")).toDouble(300.0);
+        fp.customShipVolume = fo.value(QStringLiteral("customShipVolume")).toDouble(963.0);
+        fp.customOem = fo.value(QStringLiteral("customOem")).toDouble(827.8);
+        fp.customStlFlow = fo.value(QStringLiteral("customStlFlow")).toDouble(0.015);
+        fp.startSf = fo.value(QStringLiteral("startSf")).toDouble(1500.0);
+        fp.startFf = fo.value(QStringLiteral("startFf")).toDouble(300.0);
+        for (const QJsonValue &sv : fo.value(QStringLiteral("stops")).toArray()) {
+            const QJsonObject so = sv.toObject();
+            FlightStop st;
+            st.id = so.value(QStringLiteral("id")).toString();
+            st.locationId = so.value(QStringLiteral("locationId")).toString();
+            st.label = so.value(QStringLiteral("label")).toString();
+            st.systemId = so.value(QStringLiteral("systemId")).toString();
+            st.systemNaturalId = so.value(QStringLiteral("systemNaturalId")).toString();
+            st.isStation = so.value(QStringLiteral("isStation")).toBool(false);
+            st.exchangeCode = so.value(QStringLiteral("exchangeCode")).toString();
+            st.overrideSf = so.value(QStringLiteral("overrideSf")).toDouble(-1.0);
+            st.overrideFf = so.value(QStringLiteral("overrideFf")).toDouble(-1.0);
+            for (const QJsonValue &av : so.value(QStringLiteral("actions")).toArray()) {
+                const QJsonObject ao = av.toObject();
+                FlightAction act;
+                act.id = ao.value(QStringLiteral("id")).toString();
+                act.type = static_cast<FlightActionType>(ao.value(QStringLiteral("type")).toInt(0));
+                act.ticker = ao.value(QStringLiteral("ticker")).toString();
+                act.qty = ao.value(QStringLiteral("qty")).toDouble(0.0);
+                act.customWeight = ao.value(QStringLiteral("customWeight")).toDouble(0.0);
+                act.customVolume = ao.value(QStringLiteral("customVolume")).toDouble(0.0);
+                act.note = ao.value(QStringLiteral("note")).toString();
+                if (!act.ticker.isEmpty())
+                    st.actions.push_back(act);
+            }
+            fp.stops.push_back(st);
+        }
+        if (!fp.id.isEmpty())
+            out.push_back(fp);
+    }
+    return out;
+}
+
+bool PlanStore::saveFlights(const QVector<FlightPlan> &flights) const {
+    if (m_readOnly)
+        return true;
+    QJsonArray arr;
+    for (const auto &fp : flights) {
+        QJsonArray stopsArr;
+        for (const auto &st : fp.stops) {
+            QJsonArray actsArr;
+            for (const auto &act : st.actions) {
+                actsArr.append(QJsonObject{
+                    {QStringLiteral("id"), act.id},
+                    {QStringLiteral("type"), static_cast<int>(act.type)},
+                    {QStringLiteral("ticker"), act.ticker},
+                    {QStringLiteral("qty"), act.qty},
+                    {QStringLiteral("customWeight"), act.customWeight},
+                    {QStringLiteral("customVolume"), act.customVolume},
+                    {QStringLiteral("note"), act.note}
+                });
+            }
+            stopsArr.append(QJsonObject{
+                {QStringLiteral("id"), st.id},
+                {QStringLiteral("locationId"), st.locationId},
+                {QStringLiteral("label"), st.label},
+                {QStringLiteral("systemId"), st.systemId},
+                {QStringLiteral("systemNaturalId"), st.systemNaturalId},
+                {QStringLiteral("isStation"), st.isStation},
+                {QStringLiteral("exchangeCode"), st.exchangeCode},
+                {QStringLiteral("overrideSf"), st.overrideSf},
+                {QStringLiteral("overrideFf"), st.overrideFf},
+                {QStringLiteral("actions"), actsArr}
+            });
+        }
+        arr.append(QJsonObject{
+            {QStringLiteral("id"), fp.id},
+            {QStringLiteral("name"), fp.name},
+            {QStringLiteral("shipId"), fp.shipId},
+            {QStringLiteral("shipPreset"), fp.shipPreset},
+            {QStringLiteral("useLiveShipState"), fp.useLiveShipState},
+            {QStringLiteral("customWeightCap"), fp.customWeightCap},
+            {QStringLiteral("customVolumeCap"), fp.customVolumeCap},
+            {QStringLiteral("customStlCap"), fp.customStlCap},
+            {QStringLiteral("customFtlCap"), fp.customFtlCap},
+            {QStringLiteral("customShipVolume"), fp.customShipVolume},
+            {QStringLiteral("customOem"), fp.customOem},
+            {QStringLiteral("customStlFlow"), fp.customStlFlow},
+            {QStringLiteral("startSf"), fp.startSf},
+            {QStringLiteral("startFf"), fp.startFf},
+            {QStringLiteral("stops"), stopsArr}
+        });
+    }
+    return writeJsonAtomic(m_dataDir + QStringLiteral("/flights.json"), QJsonDocument(arr).toJson(QJsonDocument::Indented));
+}
+
 } // namespace prun

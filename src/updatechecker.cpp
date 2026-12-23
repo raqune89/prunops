@@ -14,7 +14,7 @@
 #include <QUrl>
 
 #ifndef PRUNOPS_VERSION
-#define PRUNOPS_VERSION "0.2.0"
+#define PRUNOPS_VERSION "0.3.0"
 #endif
 
 namespace prun {

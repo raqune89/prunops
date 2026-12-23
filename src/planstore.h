@@ -36,6 +36,9 @@ public:
     QVector<ShoppingItem> loadShopping() const;
     bool saveShopping(const QVector<ShoppingItem> &items) const;
 
+    QVector<FlightPlan> loadFlights() const;
+    bool saveFlights(const QVector<FlightPlan> &flights) const;
+
     static QVector<BasePlan> defaultPlans();
     static QVector<GoalItem> defaultGoals();
     static QVector<DailyMetric> defaultMetrics();

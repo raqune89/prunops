@@ -17,6 +17,7 @@ struct DemoBundle {
     QVector<DailyMetric> metrics;
     QVector<HaulItem> haul;
     QVector<ShoppingItem> shopping;
+    QVector<FlightPlan> flights;
     QVector<StarSystem> systems;
     QVector<PlanetInfo> planets;
     QVector<MaterialInfo> extraMaterials;
@@ -39,12 +40,12 @@ inline DemoBundle buildDemoBundle() {
     d.settings.roundTripSf = 252.0;
     d.settings.roundTripFf = 136.0;
 
-    // Sample galaxy around AI1 so 04. FINDER works even before downloading the 4,576-planet index
+    // Sample galaxy around AI1 (4-system loop so Optimizer & Galaxy Map shine in the tour)
     d.systems = {
-        {QStringLiteral("sys-ai1"), QStringLiteral("ZV-307"), QStringLiteral("Antares I"), {QStringLiteral("sys-harm"), QStringLiteral("sys-mont")}},
-        {QStringLiteral("sys-harm"), QStringLiteral("ZV-896"), QStringLiteral("Antares IV"), {QStringLiteral("sys-ai1"), QStringLiteral("sys-prom")}},
-        {QStringLiteral("sys-mont"), QStringLiteral("ZV-759"), QStringLiteral("Antares III"), {QStringLiteral("sys-ai1")}},
-        {QStringLiteral("sys-prom"), QStringLiteral("UV-351"), QStringLiteral("Benten Gate"), {QStringLiteral("sys-harm")}}
+        {QStringLiteral("sys-ai1"), QStringLiteral("ZV-307"), QStringLiteral("Antares I"), 276.1, -189.5, 89.2, QStringLiteral("sector-32"), {QStringLiteral("sys-harm"), QStringLiteral("sys-mont")}},
+        {QStringLiteral("sys-harm"), QStringLiteral("ZV-896"), QStringLiteral("Antares IV"), 379.0, -168.5, 116.5, QStringLiteral("sector-32"), {QStringLiteral("sys-ai1"), QStringLiteral("sys-prom")}},
+        {QStringLiteral("sys-mont"), QStringLiteral("ZV-759"), QStringLiteral("Antares III"), 283.0, -253.6, 91.5, QStringLiteral("sector-32"), {QStringLiteral("sys-ai1"), QStringLiteral("sys-prom")}},
+        {QStringLiteral("sys-prom"), QStringLiteral("UV-351"), QStringLiteral("Benten Gate"), 356.0, -278.0, 106.0, QStringLiteral("sector-32"), {QStringLiteral("sys-harm"), QStringLiteral("sys-mont")}}
     };
 
     PlanetInfo harmonia;
@@ -222,8 +223,12 @@ inline DemoBundle buildDemoBundle() {
     s1.registration = QStringLiteral("DMO-01AA");
     s1.name = QStringLiteral("Demo Runner I");
     s1.location = QStringLiteral("Antares IV (ZV-896) - Harmonia (ZV-896b)");
-    s1.stlFuel = 1500.0;
-    s1.ftlFuel = 300.0;
+    s1.stlFuel = 1200.0;
+    s1.ftlFuel = 95.0; // Deliberately short so + FILL NEEDED FUEL clears BLOCKED -> CLEAR in the tour!
+    s1.weightCapacity = 500.0;
+    s1.volumeCapacity = 500.0;
+    s1.stlFuelCapacity = 1500.0;
+    s1.ftlFuelCapacity = 300.0;
     s1.condition = 0.94;
     s1.lastRepairOrCreatedMs = nowMs - 14 * dayMs;
 
@@ -237,6 +242,42 @@ inline DemoBundle buildDemoBundle() {
     s2.condition = 0.87;
     s2.lastRepairOrCreatedMs = nowMs - 24 * dayMs;
     d.company.ships = {s1, s2};
+
+    // Example 5-stop scrambled flight itinerary so OPTIMIZE ROUTE & + FILL NEEDED FUEL shine in the tour
+    FlightPlan demoFlight;
+    demoFlight.id = QStringLiteral("demo-flt-1");
+    demoFlight.name = QStringLiteral("Antares Multi-Stop Run");
+    demoFlight.shipId = QStringLiteral("demo-s1");
+    demoFlight.shipPreset = QStringLiteral("STARTER");
+    demoFlight.useLiveShipState = true;
+    demoFlight.stops = {
+        {QStringLiteral("ds-1"), QStringLiteral("ZV-896b"), QStringLiteral("Harmonia (ZV-896b)"),
+         QStringLiteral("sys-harm"), QStringLiteral("ZV-896"), false, QString(),
+         {{QStringLiteral("da-1"), FlightActionType::Load, QStringLiteral("RAT"), 120.0, 0.0, 0.0, QString()},
+          {QStringLiteral("da-2"), FlightActionType::Load, QStringLiteral("VEG"), 60.0, 0.0, 0.0, QString()}},
+         -1.0, -1.0},
+        {QStringLiteral("ds-2"), QStringLiteral("ZV-759c"), QStringLiteral("Deimos (ZV-759c)"),
+         QStringLiteral("sys-mont"), QStringLiteral("ZV-759"), false, QString(),
+         {{QStringLiteral("da-3"), FlightActionType::Load, QStringLiteral("FEO"), 40.0, 0.0, 0.0, QString()}},
+         -1.0, -1.0},
+        {QStringLiteral("ds-3"), QStringLiteral("UV-351a"), QStringLiteral("Boreas (UV-351a)"),
+         QStringLiteral("sys-prom"), QStringLiteral("UV-351"), false, QString(),
+         {{QStringLiteral("da-4"), FlightActionType::Load, QStringLiteral("H2O"), 80.0, 0.0, 0.0, QString()}},
+         -1.0, -1.0},
+        {QStringLiteral("ds-4"), QStringLiteral("AI1"), QStringLiteral("Antares Station (AI1)"),
+         QStringLiteral("sys-ai1"), QStringLiteral("ZV-307"), true, QStringLiteral("AI1"),
+         {{QStringLiteral("da-5"), FlightActionType::Sell, QStringLiteral("RAT"), 120.0, 0.0, 0.0, QString()},
+          {QStringLiteral("da-6"), FlightActionType::Sell, QStringLiteral("VEG"), 60.0, 0.0, 0.0, QString()},
+          {QStringLiteral("da-7"), FlightActionType::Buy, QStringLiteral("COF"), 15.0, 0.0, 0.0, QString()}},
+         -1.0, -1.0},
+        {QStringLiteral("ds-5"), QStringLiteral("ZV-896b"), QStringLiteral("Harmonia (ZV-896b)"),
+         QStringLiteral("sys-harm"), QStringLiteral("ZV-896"), false, QString(),
+         {{QStringLiteral("da-8"), FlightActionType::Unload, QStringLiteral("FEO"), 40.0, 0.0, 0.0, QString()},
+          {QStringLiteral("da-9"), FlightActionType::Unload, QStringLiteral("H2O"), 80.0, 0.0, 0.0, QString()},
+          {QStringLiteral("da-10"), FlightActionType::Unload, QStringLiteral("COF"), 15.0, 0.0, 0.0, QString()}},
+         -1.0, -1.0}
+    };
+    d.flights = {demoFlight};
 
     // 1 Active Sample Contract (differentiated at top of 03. EMPIRE Goals!)
     ContractInfo sampleContract;

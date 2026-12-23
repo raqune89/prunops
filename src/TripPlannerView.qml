@@ -5,6 +5,9 @@ import QtQuick.Layouts
 Item {
     id: root
 
+    property int subTabIndex: 0
+    property alias flightPlanner: flightPlannerView
+
     function fmtInt(v) {
         const _lang = translator.language
         return Number(v || 0).toLocaleString(Qt.locale(), "f", 0)
@@ -34,13 +37,72 @@ Item {
     }
 
     function focusSearch() {
-        shopTickerAuto.forceActiveFocus()
+        if (subTabIndex === 0)
+            shopTickerAuto.forceActiveFocus()
+    }
+
+    function fitFlightMap() {
+        flightPlannerView.fitMapRoute()
     }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 4
         spacing: 4
+
+        // Sub-tab switcher: CX Quick Trip (default) | Flight Planner & Galaxy Map
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 26
+            color: theme.surface
+            border.width: 1
+            border.color: theme.border
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 6
+                anchors.rightMargin: 6
+                spacing: 4
+
+                ApexButton {
+                    objectName: "tripQuickTabBtn"
+                    text: qsTr("CX QUICK TRIP")
+                    compact: true
+                    primary: root.subTabIndex === 0
+                    onClicked: root.subTabIndex = 0
+                }
+                ApexButton {
+                    objectName: "tripFlightTabBtn"
+                    text: qsTr("FLIGHT PLANNER & MAP")
+                    compact: true
+                    primary: root.subTabIndex === 1
+                    onClicked: {
+                        root.subTabIndex = 1
+                        flightPlannerView.fitMapRoute()
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                ApexButton {
+                    objectName: "tripOpenFlightPlannerBtn"
+                    visible: root.subTabIndex === 0
+                    text: qsTr("→ OPEN IN FLIGHT PLANNER")
+                    compact: true
+                    onClicked: {
+                        backend.convertQuickTripToFlight()
+                        root.subTabIndex = 1
+                        flightPlannerView.fitMapRoute()
+                    }
+                }
+            }
+        }
+
+        StackLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            currentIndex: root.subTabIndex
+
+            ColumnLayout {
+                spacing: 4
 
         // Top KPI Row: Round-Trip Verdict, Buying Power at CX, Outbound Hold, Return Hold
         RowLayout {
@@ -572,6 +634,12 @@ Item {
                         }
                     }
                 }
+            }
+        }
+            }
+
+            FlightPlannerView {
+                id: flightPlannerView
             }
         }
     }

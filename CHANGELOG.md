@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.3.0-dev.1] - 2026-12-23
+
+### Added
+- **Multi-Leg Flight Planner (`06. TRIP → FLIGHT PLANNER & MAP`):**
+  - Evolved `06. TRIP` into two integrated sub-tabs (`CX QUICK TRIP` default | `FLIGHT PLANNER & MAP`) with zero duplication and a 1-click **`→ OPEN IN FLIGHT PLANNER`** bridge.
+  - Full multi-stop itinerary builder persisted atomically to `flights.json` (save, clone, rename, delete reusable route templates).
+  - Real FIO ship telemetry parsing (`StoreId`, `StlFuelStoreId`, `FtlFuelStoreId`, `WeightCapacity`, `VolumeCapacity`, exact `SF`/`FF` tank limits, `OperatingEmptyMass`, `Volume`, `StlFuelFlowRate`, and live cargo hold items), plus Starter / WCB / VCB / LCB / Custom ship presets.
+  - Real 3D parsec Dijkstra routing (`GalaxyIndex::findRoute()` using `systems.json` `PositionX/Y/Z / 12.0`, matching FIO `FtlDistance` exactly) and calibrated per-leg `SF` / `FF` burn estimates with clickable manual overrides.
+  - Per-stop `LOAD`, `UNLOAD`, `BUY`, `SELL`, `REFUEL_SF`, and `REFUEL_FF` manifests using `QtyStepper`, live On-Board Cargo ledger, **`+ CONTRACT`** active shipping/delivery contract import, **`+ FILL NEEDED FUEL`**, **`LOAD SURPLUS`**, **`UNLOAD ALL` / `SELL ALL`**, **Base Stock Reality Checks**, and 1-click **`→ DROP`** cargo pairing to the next stop.
+  - **`⚡ OPTIMIZE ROUTE` Solver (`FlightEngine::optimizeRoute()`):** Exact Held-Karp bitmask DP solver (with greedy fallback for >12 free stops) supporting locked Start stop, Open-ended / Return-to-Start / locked End stop, **Min Fuel (`FF / pc`)** vs **Min Jumps**, live Before-vs-Optimal savings preview, and automatic **pickup-before-dropoff precedence** (while keeping full manual `↑` / `↓` reordering afterwards).
+- **Interactive Zoomable Galaxy Map (`GalaxyMapView.qml`):**
+  - Pan/drag and cursor-anchored zoom across 3 semantic levels: full **Galaxy**, **Region** (with viewport-culled labels & leg summary pills), and **System** close-up orbital rings displaying planets & CX stations.
+  - Renders active multi-leg routes as curved non-overlapping Bezier arcs with **Focus Leg** clarity mode (`FOCUS LEG` / `ALL LEGS` toggle), crisp dark-outlined tangent chevrons showing flight direction, hollow transit rings (`○`) for jump-through systems, numbered clickable Stop pins, status coloring (clear/tight/blocked), live ship markers, base/CX rings, an interactive bottom-right **`RUN:`** leg legend, and an **`ALL ROUTES`** toggle to compare saved flights visually.
+  - Clicking any star system opens its **System Drawer** with 1-click **`+ STOP`** and **`ZOOM`** controls; search box jumps straight to any CX, system, or planet.
+
+---
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

@@ -2,6 +2,7 @@
 
 #include "advisor.h"
 #include "fioclient.h"
+#include "flightengine.h"
 #include "galaxyindex.h"
 #include "models.h"
 #include "planstore.h"
@@ -85,6 +86,16 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList recipeLeaderboard READ recipeLeaderboard NOTIFY explorerChanged)
     Q_PROPERTY(QVariantList marketList READ marketList NOTIFY explorerChanged)
 
+    // Multi-Leg Flight Planner & Interactive Galaxy Map (View 6 sub-tab)
+    Q_PROPERTY(QVariantList flightsList READ flightsList NOTIFY flightsChanged)
+    Q_PROPERTY(int selectedFlightIndex READ selectedFlightIndex WRITE setSelectedFlightIndex NOTIFY flightsChanged)
+    Q_PROPERTY(QVariantMap activeFlight READ activeFlight NOTIFY flightsChanged)
+    Q_PROPERTY(QVariantMap activeFlightSimulation READ activeFlightSimulation NOTIFY flightsChanged)
+    Q_PROPERTY(QVariantList flightShipOptions READ flightShipOptions NOTIFY flightsChanged)
+    Q_PROPERTY(QStringList flightLocationOptions READ flightLocationOptions NOTIFY flightsChanged)
+    Q_PROPERTY(QVariantList activeContractsForFlight READ activeContractsForFlight NOTIFY flightsChanged)
+    Q_PROPERTY(QVariantMap galaxyMapData READ galaxyMapData NOTIFY flightsChanged)
+
 public:
     explicit Backend(const QString &dataDir = {}, const QString &envImportPath = {}, bool autoSync = false,
                      QObject *parent = nullptr);
@@ -151,6 +162,15 @@ public:
 
     QVariantList recipeLeaderboard() const { return m_recipeLeaderboard; }
     QVariantList marketList() const { return m_marketList; }
+
+    QVariantList flightsList() const { return m_flightsList; }
+    int selectedFlightIndex() const { return m_selectedFlightIndex; }
+    QVariantMap activeFlight() const { return m_activeFlightMap; }
+    QVariantMap activeFlightSimulation() const { return m_activeFlightSimMap; }
+    QVariantList flightShipOptions() const { return m_flightShipOptions; }
+    QStringList flightLocationOptions() const { return m_flightLocationOptions; }
+    QVariantList activeContractsForFlight() const { return m_activeContractsForFlight; }
+    QVariantMap galaxyMapData() const { return m_galaxyMapData; }
 
     // Setters
     void setExchange(const QString &ex);
@@ -266,6 +286,39 @@ public:
                                     const QString &tierFilter = {}, bool hideIlliquid = true,
                                     double customEfficiencyPct = 100.0);
 
+    // Multi-Leg Flight Planner actions
+    Q_INVOKABLE void setSelectedFlightIndex(int idx);
+    Q_INVOKABLE void createFlight(const QString &name = {});
+    Q_INVOKABLE void cloneActiveFlight();
+    Q_INVOKABLE void renameActiveFlight(const QString &name);
+    Q_INVOKABLE void deleteActiveFlight();
+    Q_INVOKABLE void setFlightShip(const QString &shipIdOrPreset);
+    Q_INVOKABLE void setFlightUseLiveState(bool live);
+    Q_INVOKABLE void setFlightCustomSpecs(double wCap, double vCap, double sfCap, double ffCap,
+                                          double startSf, double startFf);
+    Q_INVOKABLE void addFlightStop(const QString &locationId);
+    Q_INVOKABLE void moveFlightStop(int idx, int delta);
+    Q_INVOKABLE void removeFlightStop(int idx);
+    Q_INVOKABLE void setFlightLegFuelOverride(int stopIdx, double sfOverride, double ffOverride);
+    Q_INVOKABLE void addFlightAction(int stopIdx, const QString &typeStr, const QString &ticker,
+                                     double qty, double customW = 0.0, double customV = 0.0,
+                                     const QString &note = {});
+    Q_INVOKABLE void updateFlightActionQty(int stopIdx, int actionIdx, double qty);
+    Q_INVOKABLE void removeFlightAction(int stopIdx, int actionIdx);
+    Q_INVOKABLE void fillExactFuelForStop(int stopIdx);
+    Q_INVOKABLE void loadBaseSurplusAtStop(int stopIdx);
+    Q_INVOKABLE void unloadAllAtStop(int stopIdx);
+    Q_INVOKABLE void sellAllAtStop(int stopIdx);
+    Q_INVOKABLE void pairCargoDropoff(int fromStopIdx, int toStopIdx, const QString &ticker,
+                                      double qty, bool isSell);
+    Q_INVOKABLE void convertQuickTripToFlight();
+    Q_INVOKABLE void appendContractToFlight(const QString &contractLocalId);
+    Q_INVOKABLE QVariantMap resolveFlightLocation(const QString &query) const;
+    Q_INVOKABLE QVariantMap previewOptimizeFlight(int startIdx, int endIdx, bool returnToStart,
+                                                  bool minimizeJumps, bool respectCargoOrder) const;
+    Q_INVOKABLE void applyOptimizeFlight(int startIdx, int endIdx, bool returnToStart,
+                                         bool minimizeJumps, bool respectCargoOrder);
+
     // Floating APEX Inspector Buffer lookups (Goals, Materials, Buildings, Ships, Planets)
     Q_INVOKABLE void requestInspect(const QString &kind, const QString &id);
     Q_INVOKABLE void requestInspectGoal(int goalIndex);
@@ -294,6 +347,7 @@ signals:
     void metricsChanged();
     void galaxyChanged();
     void explorerChanged();
+    void flightsChanged();
     void inspectRequested(const QString &kind, const QString &id);
     void navigateRequested(const QString &page, const QString &query);
     void shopPickerRequested(const QString &ticker, double suggestedQty, const QString &source, int priority);
@@ -311,6 +365,8 @@ private:
     void recomputeGoals();
     void recomputeMetrics();
     void recomputeExplorer();
+    void recomputeFlights();
+    void rebuildGalaxyMapData(const prun::FlightSimResult &activeSim);
 
     prun::PlanetInfo resolvePlanet(const QString &planetId) const;
     QHash<QString, double> aggregateOwnedInventory() const;
@@ -332,7 +388,9 @@ private:
     QVector<prun::DailyMetric> m_metrics;
     QVector<prun::HaulItem> m_haul;
     QVector<prun::ShoppingItem> m_shopping;
+    QVector<prun::FlightPlan> m_flights;
     int m_selectedPlanIndex = 0;
+    int m_selectedFlightIndex = 0;
     bool m_subtractInventory = true;
     bool m_diffAgainstLiveBase = true;
     bool m_demoMode = false;
@@ -348,7 +406,9 @@ private:
         QVector<prun::DailyMetric> metrics;
         QVector<prun::HaulItem> haul;
         QVector<prun::ShoppingItem> shopping;
+        QVector<prun::FlightPlan> flights;
         int selectedPlanIndex = 0;
+        int selectedFlightIndex = 0;
         bool subtractInventory = true;
         bool diffAgainstLiveBase = true;
         prun::PlanetFilter lastPlanetFilter;
@@ -404,4 +464,12 @@ private:
     double m_explorerEffPct = 100.0;
     QVariantList m_recipeLeaderboard;
     QVariantList m_marketList;
+
+    QVariantList m_flightsList;
+    QVariantMap m_activeFlightMap;
+    QVariantMap m_activeFlightSimMap;
+    QVariantList m_flightShipOptions;
+    QStringList m_flightLocationOptions;
+    QVariantList m_activeContractsForFlight;
+    QVariantMap m_galaxyMapData;
 };

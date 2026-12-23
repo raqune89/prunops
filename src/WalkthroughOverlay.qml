@@ -18,6 +18,7 @@ Item {
     property var planView: null
     property var finderView: null
     property var marketView: null
+    property var tripView: null
     property bool rightToLeft: false
     property bool tourActive: false
     property int stepIndex: 0
@@ -28,6 +29,8 @@ Item {
     // Baseline counters for reactive task detection
     property int stepStartGoalCount: 0
     property int stepStartShopCount: 0
+    property int stepStartFlightJumps: 0
+    property int stepStartStopActions: 0
     property bool stepCompletedFlag: false
     property bool userDragged: false
     property int preTourView: 0
@@ -70,11 +73,11 @@ Item {
         },
 
         // =====================================================================
-        // PHASE 1: BRIEF NON-INTERACTIVE SCREEN OVERVIEW (6 SCREENS)
+        // PHASE 1: BRIEF NON-INTERACTIVE SCREEN OVERVIEW (7 STEPS)
         // =====================================================================
         {
             phase: "OVERVIEW",
-            badge: "OVERVIEW 1 / 6",
+            badge: "OVERVIEW 1 / 7",
             title: qsTr("01. OPS — Daily Operations Dashboard"),
             view: 0,
             target: "screenTab0",
@@ -91,7 +94,7 @@ Item {
         },
         {
             phase: "OVERVIEW",
-            badge: "OVERVIEW 2 / 6",
+            badge: "OVERVIEW 2 / 7",
             title: qsTr("02. PLAN — Base Simulator & Expansion"),
             view: 1,
             target: "screenTab1",
@@ -108,7 +111,7 @@ Item {
         },
         {
             phase: "OVERVIEW",
-            badge: "OVERVIEW 3 / 6",
+            badge: "OVERVIEW 3 / 7",
             title: qsTr("03. EMPIRE — Multi-Base Rollup & Goals"),
             view: 2,
             target: "screenTab2",
@@ -125,7 +128,7 @@ Item {
         },
         {
             phase: "OVERVIEW",
-            badge: "OVERVIEW 4 / 6",
+            badge: "OVERVIEW 4 / 7",
             title: qsTr("04. FINDER — Galaxy Planet Scout"),
             view: 3,
             target: "screenTab3",
@@ -142,7 +145,7 @@ Item {
         },
         {
             phase: "OVERVIEW",
-            badge: "OVERVIEW 5 / 6",
+            badge: "OVERVIEW 5 / 7",
             title: qsTr("05. MARKET — Profit Leaderboard & CX Browser"),
             view: 4,
             target: "screenTab4",
@@ -159,9 +162,10 @@ Item {
         },
         {
             phase: "OVERVIEW",
-            badge: "OVERVIEW 6 / 6",
+            badge: "OVERVIEW 6 / 7",
             title: qsTr("06. TRIP — Round-Trip Haul & Shopping"),
             view: 5,
+            tripSubTab: 0,
             target: "screenTab5",
             keepClear: "screenTab5",
             preferPos: "bottom-right",
@@ -172,7 +176,25 @@ Item {
             taskText: "",
             doneText: "",
             autoAdvance: false,
-            body: qsTr("Your logistics planner. Use 06. TRIP to pair outbound sales with return shopping — outbound exports raise your Buying Power at the CX, hold & cash limits are checked automatically, and TRIP VERDICT flags when a run is worth the fuel.\n\nOverview complete! Next, let's run a hands-on scenario with Demo Logistics Corp (DEMO).")
+            body: qsTr("Your fast daily logistics view. Use CX Quick Trip to pair outbound sales with return shopping — outbound exports raise your Buying Power at the CX, hold & cash limits are checked automatically, and TRIP VERDICT flags when a run is worth the fuel.")
+        },
+        {
+            phase: "OVERVIEW",
+            badge: "OVERVIEW 7 / 7",
+            title: qsTr("06. TRIP — Flight Planner & Galaxy Map"),
+            view: 5,
+            tripSubTab: 1,
+            target: "tripFlightTabBtn",
+            keepClear: "flightMapArea",
+            preferPos: "bottom-left",
+            overview: true,
+            interactive: false,
+            needsDemo: true,
+            taskKey: "",
+            taskText: "",
+            doneText: "",
+            autoAdvance: false,
+            body: qsTr("Your multi-stop logistics & star-map planner! Here you see Demo Logistics Corp's 5-stop 'Antares Multi-Stop Run' plotted as curved, color-coded legs on the zoomable Galaxy Map.\n\n• Live FIO ships & presets (hold t/m³, SF & FF tanks)\n• ⚡ OPTIMIZE ROUTE to minimize fuel or jumps\n• Per-stop LOAD/UNLOAD/BUY/SELL/REFUEL manifests & + CONTRACT import\n• FOCUS LEG clarity mode with Bezier chevrons & system zoom-in\n\nOverview complete! Next, let's walk through a hands-on scenario including optimizing and fueling this flight.")
         },
 
         // =====================================================================
@@ -180,7 +202,7 @@ Item {
         // =====================================================================
         {
             phase: "SCENARIO",
-            badge: "SCENARIO 1 / 10",
+            badge: "SCENARIO 1 / 14",
             title: qsTr("Check Degraded Buildings (Repairs)"),
             view: 0,
             target: "opsRepairsTabBtn",
@@ -197,7 +219,7 @@ Item {
         },
         {
             phase: "SCENARIO",
-            badge: "SCENARIO 2 / 10",
+            badge: "SCENARIO 2 / 14",
             title: qsTr("Queue Low Consumables (COF)"),
             view: 0,
             target: "opsBurnCofRow",
@@ -214,7 +236,7 @@ Item {
         },
         {
             phase: "SCENARIO",
-            badge: "SCENARIO 3 / 10",
+            badge: "SCENARIO 3 / 14",
             title: qsTr("Pack Safe Surplus Exports"),
             view: 0,
             target: "opsPackSurplusBtn",
@@ -231,7 +253,7 @@ Item {
         },
         {
             phase: "SCENARIO",
-            badge: "SCENARIO 4 / 10",
+            badge: "SCENARIO 4 / 14",
             title: qsTr("Open the Flashing 06. TRIP Tab"),
             view: 0,
             target: "screenTab5",
@@ -248,9 +270,10 @@ Item {
         },
         {
             phase: "SCENARIO",
-            badge: "SCENARIO 5 / 10",
+            badge: "SCENARIO 5 / 14",
             title: qsTr("Add Repair Mats & Check Verdict"),
             view: 5,
+            tripSubTab: 0,
             target: "tripAddRepairsBtn",
             keepClear: "tripRightTile",
             preferPos: "bottom-left",
@@ -259,13 +282,88 @@ Item {
             needsDemo: true,
             taskKey: "trip_add_repairs",
             taskText: qsTr("Click '+ REPAIRS (1)' to add the missing mats for that 77% Farm."),
-            doneText: qsTr("Repair mats added! Your Buying Power at AI1 covers the whole return list and TRIP VERDICT shows the run is WORTH IT. Click NEXT →."),
+            doneText: qsTr("Repair mats added! Your Buying Power at AI1 covers the whole return list and TRIP VERDICT shows the run is WORTH IT. Click NEXT → to plot it on the Galaxy Map."),
             autoAdvance: false,
             body: qsTr("Your packed exports (left) and COF restock (right) are already here! Selling exports boosts your Buying Power at AI1.\n\nPull in the repair materials for the degraded Farm from Step 1 (and remember: FIT BUDGET & HOLD trims a shopping list anytime it exceeds cash or 500t/500m³).")
         },
         {
             phase: "SCENARIO",
-            badge: "SCENARIO 6 / 10",
+            badge: "SCENARIO 6 / 14",
+            title: qsTr("Convert Quick Trip to a Flight Plan"),
+            view: 5,
+            tripSubTab: 0,
+            target: "tripOpenFlightPlannerBtn",
+            keepClear: "flightPlannerWorkspace",
+            preferPos: "bottom-left",
+            overview: false,
+            interactive: true,
+            needsDemo: true,
+            taskKey: "open_flight_planner",
+            taskText: qsTr("Click '→ OPEN IN FLIGHT PLANNER' to convert this round-trip into a 3-stop flight."),
+            doneText: qsTr("Converted! Your Quick Trip is now a multi-leg itinerary on the Galaxy Map. Click NEXT → to optimize a complex 5-stop run."),
+            autoAdvance: false,
+            body: qsTr("Whenever a simple Base ↔ CX run grows extra stops — like a second base, warehouse pickup, or contract delivery — one click converts it into an editable multi-leg flight with zero re-entry.")
+        },
+        {
+            phase: "SCENARIO",
+            badge: "SCENARIO 7 / 14",
+            title: qsTr("Optimize a Multi-Stop Route"),
+            view: 5,
+            tripSubTab: 1,
+            demoFlightIndex: 0,
+            target: "flightOptimizeBtn",
+            keepClear: "flightMapArea",
+            preferPos: "right",
+            overview: false,
+            interactive: true,
+            needsDemo: true,
+            taskKey: "optimize_demo_route",
+            taskText: qsTr("Click '⚡ OPTIMIZE ROUTE', inspect the before/after savings preview, then click 'APPLY OPTIMAL ORDER'."),
+            doneText: qsTr("Optimized! Backtracking is gone — jumps & FF fuel dropped cleanly while keeping every pickup before its drop-off. You can still tweak any stop with ↑ / ↓ afterwards. Click NEXT →."),
+            autoAdvance: false,
+            body: qsTr("We switched to 'Antares Multi-Stop Run' — a deliberately scrambled 5-stop loop across Harmonia, Deimos, Boreas, and AI1.\n\n⚡ OPTIMIZE ROUTE lets you lock a Start & End (or Return to Start), pick MIN FUEL or MIN JUMPS, and automatically keeps every LOAD/BUY before its matching UNLOAD/SELL.")
+        },
+        {
+            phase: "SCENARIO",
+            badge: "SCENARIO 8 / 14",
+            title: qsTr("Fix Short Fuel & Stop Manifests"),
+            view: 5,
+            tripSubTab: 1,
+            demoFlightIndex: 0,
+            target: "flightFillFuelBtn",
+            keepClear: "flightKpiRow",
+            preferPos: "above",
+            overview: false,
+            interactive: true,
+            needsDemo: true,
+            taskKey: "flight_fill_fuel",
+            taskText: qsTr("Click '+ FILL NEEDED FUEL' on Stop #1 to add the exact FF needed and clear the red BLOCKED alert."),
+            doneText: qsTr("Fuel topped up — check the top Flight Status KPI! Notice how '+ CONTRACT' also imports shipping contracts, base stores warn if you're short on stock, and '→ DROP' pairs cargo to the next stop. Click NEXT →."),
+            autoAdvance: false,
+            body: qsTr("Look at the top KPI bar: 'Antares Multi-Stop Run' is flagged BLOCKED because Demo Runner I only has 95 FF in its tank.\n\nEach stop's MANIFEST schedules LOAD, UNLOAD, BUY, SELL, and REFUEL actions, while '+ FILL NEEDED FUEL' calculates the exact SF/FF required for all remaining legs.")
+        },
+        {
+            phase: "SCENARIO",
+            badge: "SCENARIO 9 / 14",
+            title: qsTr("Explore Focus Leg & Galaxy Map"),
+            view: 5,
+            tripSubTab: 1,
+            demoFlightIndex: 0,
+            target: "mapRunLegend",
+            keepClear: "flightMapArea",
+            preferPos: "above",
+            overview: false,
+            interactive: true,
+            needsDemo: true,
+            taskKey: "inspect_flight_map",
+            taskText: qsTr("Click 'FOCUS LEG' (to toggle ALL LEGS) or click 'L2: 2→3' in the RUN bar to spotlight a different leg."),
+            doneText: qsTr("Nice! Curved Bezier arcs & dark-outlined chevrons show travel direction, hollow rings (○) mark pass-through jumps, and double-clicking any star system zooms into its planets to click '+ STOP'. Click NEXT →."),
+            autoAdvance: false,
+            body: qsTr("Multi-stop loops can get busy fast. FOCUS LEG mode highlights your selected leg while dimming the rest, and clicking any L# chip jumps straight to that stop's manifest.\n\nTry the RUN bar controls at the bottom-right of the map.")
+        },
+        {
+            phase: "SCENARIO",
+            badge: "SCENARIO 10 / 14",
             title: qsTr("Test a Safe Expansion Draft"),
             view: 1,
             target: "planWave2Row",
@@ -282,7 +380,7 @@ Item {
         },
         {
             phase: "SCENARIO",
-            badge: "SCENARIO 7 / 10",
+            badge: "SCENARIO 11 / 14",
             title: qsTr("Inspect Expansion Shopping List"),
             view: 1,
             target: "planShoppingTabBtn",
@@ -299,7 +397,7 @@ Item {
         },
         {
             phase: "SCENARIO",
-            badge: "SCENARIO 8 / 10",
+            badge: "SCENARIO 12 / 14",
             title: qsTr("Auto-Assess Your Empire Roadmap"),
             view: 2,
             target: "empireAutoAssessBtn",
@@ -316,7 +414,7 @@ Item {
         },
         {
             phase: "SCENARIO",
-            badge: "SCENARIO 9 / 10",
+            badge: "SCENARIO 13 / 14",
             title: qsTr("Filter for Normal-Env Planets"),
             view: 3,
             target: "finderNormalEnvCheck",
@@ -333,7 +431,7 @@ Item {
         },
         {
             phase: "SCENARIO",
-            badge: "SCENARIO 10 / 10",
+            badge: "SCENARIO 14 / 14",
             title: qsTr("Browse Live CX Prices"),
             view: 4,
             target: "marketBrowserTabBtn",
@@ -372,8 +470,17 @@ Item {
     readonly property var currentStep: steps[Math.max(0, Math.min(stepIndex, steps.length - 1))]
     readonly property bool hasTask: (currentStep.taskKey || "").length > 0
     readonly property bool isOverview: Boolean(currentStep.overview)
+    readonly property bool isLastOverview: isOverview && stepIndex + 1 < steps.length && steps[stepIndex + 1].phase === "SCENARIO"
     // True ONLY when the user should be allowed to click inside the spotlight hole
     readonly property bool holeInteractive: tourActive && hasTarget && Boolean(currentStep.interactive) && !currentTaskDone
+
+    function firstScenarioStepIndex() {
+        for (let i = 0; i < steps.length; ++i) {
+            if (steps[i].phase === "SCENARIO")
+                return i
+        }
+        return stepIndex
+    }
 
     // Live reactive task completion check
     readonly property bool currentTaskDone: {
@@ -400,6 +507,19 @@ Item {
             }
             return list.length !== stepStartShopCount
         }
+        if (k === "open_flight_planner")
+            return tripView !== null && tripView.subTabIndex === 1
+        if (k === "optimize_demo_route")
+            return Number((backend.activeFlightSimulation || {}).totalJumps || 0) < stepStartFlightJumps
+                   && stepStartFlightJumps > 0
+        if (k === "flight_fill_fuel") {
+            const sim = backend.activeFlightSimulation || {}
+            const stops = sim.stops || []
+            const curActs = stops.length > 0 ? ((stops[0].actions || []).length) : 0
+            return curActs > stepStartStopActions || (String(sim.status || "") !== "BLOCKED" && curActs >= stepStartStopActions)
+        }
+        if (k === "inspect_flight_map")
+            return tripView !== null && tripView.flightPlanner !== null && tripView.flightPlanner.mapTourInteracted === true
         if (k === "select_wave2")
             return backend.selectedPlanIndex === 1
         if (k === "open_shopping")
@@ -650,6 +770,27 @@ Item {
             finderView.resetNormalEnv()
         if (st.taskKey === "open_market_browser" && marketView)
             marketView.subTab = 0
+        if (tripView) {
+            if (st.demoFlightIndex !== undefined) {
+                backend.setSelectedFlightIndex(st.demoFlightIndex)
+                if (tripView.flightPlanner)
+                    tripView.flightPlanner.selectedStopIndex = 0
+            }
+            if (st.tripSubTab !== undefined) {
+                tripView.subTabIndex = st.tripSubTab
+                if (st.tripSubTab === 1)
+                    Qt.callLater(function() { tripView.fitFlightMap() })
+            } else if (st.view === 5 || st.taskKey === "open_trip_tab" || st.taskKey === "trip_add_repairs") {
+                tripView.subTabIndex = 0
+            }
+            if (st.taskKey === "inspect_flight_map" && tripView.flightPlanner)
+                tripView.flightPlanner.resetMapTourFlag()
+        }
+
+        const fSim = backend.activeFlightSimulation || {}
+        stepStartFlightJumps = Number(fSim.totalJumps || 0)
+        const fStops = fSim.stops || []
+        stepStartStopActions = fStops.length > 0 ? ((fStops[0].actions || []).length) : 0
 
         root.requestView(st.view)
         layoutSettleTimer.restart()
@@ -1059,10 +1200,10 @@ Item {
                     Item { Layout.fillWidth: true }
                     ApexButton {
                         compact: true
-                        visible: root.isOverview && root.stepIndex < 6
+                        visible: root.isOverview && !root.isLastOverview
                         text: qsTr("Skip to Scenario")
                         onClicked: {
-                            root.stepIndex = 7
+                            root.stepIndex = root.firstScenarioStepIndex()
                             root.applyCurrentStep()
                         }
                     }
@@ -1077,7 +1218,7 @@ Item {
                         visible: root.stepIndex > 0 && root.stepIndex < root.steps.length - 1
                         enabled: !root.hasTask || root.currentTaskDone
                         primary: !root.hasTask || root.currentTaskDone
-                        text: root.stepIndex === 6 ? qsTr("START SCENARIO →") : qsTr("NEXT →")
+                        text: root.isLastOverview ? qsTr("START SCENARIO →") : qsTr("NEXT →")
                         onClicked: root.nextStep()
                     }
                     ApexButton {
@@ -1171,7 +1312,7 @@ Item {
                     Layout.fillWidth: true
                     text: root.hasLiveUser
                           ? qsTr("As soon as you finish or close the tour, your exact live company state, plans, goals, and trips are restored automatically with zero trace of test data.")
-                          : qsTr("Take the optional two-part tutorial? First a quick overview of all 6 screens, then a hands-on scenario in Demo Mode (nothing is saved to disk).")
+                          : qsTr("Take the optional two-part tutorial? First a quick overview of every screen (including the Flight Planner & Galaxy Map), then a hands-on scenario in Demo Mode (nothing is saved to disk).")
                     font.pixelSize: 11; color: theme.muted; wrapMode: Text.Wrap
                 }
 

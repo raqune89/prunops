@@ -20,6 +20,8 @@
         <file alias="PlanetFinderView.qml">PlanetFinderView.qml</file>
         <file alias="MarketRecipesView.qml">MarketRecipesView.qml</file>
         <file alias="TripPlannerView.qml">TripPlannerView.qml</file>
+        <file alias="FlightPlannerView.qml">FlightPlannerView.qml</file>
+        <file alias="GalaxyMapView.qml">GalaxyMapView.qml</file>
         <file alias="WalkthroughOverlay.qml">WalkthroughOverlay.qml</file>
         <file alias="HelpWindow.qml">HelpWindow.qml</file>
         <file alias="InspectorWindow.qml">InspectorWindow.qml</file>

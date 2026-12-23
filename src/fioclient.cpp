@@ -311,6 +311,10 @@ QVector<StarSystem> FioClient::parseSystemsJson(const QByteArray &bytes) {
         s.systemId = o.value(QStringLiteral("SystemId")).toString();
         s.naturalId = o.value(QStringLiteral("NaturalId")).toString();
         s.name = o.value(QStringLiteral("Name")).toString();
+        s.x = o.value(QStringLiteral("PositionX")).toDouble(0.0);
+        s.y = o.value(QStringLiteral("PositionY")).toDouble(0.0);
+        s.z = o.value(QStringLiteral("PositionZ")).toDouble(0.0);
+        s.sectorId = o.value(QStringLiteral("SectorId")).toString();
         for (const QJsonValue &cv : o.value(QStringLiteral("Connections")).toArray()) {
             const QString conn = cv.toObject().value(QStringLiteral("ConnectingId")).toString();
             if (!conn.isEmpty())
@@ -381,7 +385,10 @@ void FioClient::parseStorageJson(const QByteArray &bytes, CompanySnapshot &compa
         st.id = o.value(QStringLiteral("StorageId")).toString();
         st.name = o.value(QStringLiteral("Name")).toString();
         st.type = o.value(QStringLiteral("Type")).toString(QStringLiteral("STORE"));
-        st.planetOrShip = st.name.isEmpty() ? o.value(QStringLiteral("AddressableId")).toString().left(8) : st.name;
+        st.addressableId = o.value(QStringLiteral("AddressableId")).toString();
+        st.weightCapacity = o.value(QStringLiteral("WeightCapacity")).toDouble(0.0);
+        st.volumeCapacity = o.value(QStringLiteral("VolumeCapacity")).toDouble(0.0);
+        st.planetOrShip = st.name.isEmpty() ? st.addressableId.left(8) : st.name;
         for (const QJsonValue &iv : o.value(QStringLiteral("StorageItems")).toArray()) {
             const QJsonObject io = iv.toObject();
             const QString t = io.value(QStringLiteral("MaterialTicker")).toString();
@@ -477,7 +484,13 @@ void FioClient::parseShipsAndFlightsJson(const QByteArray &shipsBytes, const QBy
         sh.shipId = so.value(QStringLiteral("ShipId")).toString();
         sh.registration = so.value(QStringLiteral("Registration")).toString();
         sh.name = so.value(QStringLiteral("Name")).toString();
+        sh.storeId = so.value(QStringLiteral("StoreId")).toString();
+        sh.stlFuelStoreId = so.value(QStringLiteral("StlFuelStoreId")).toString();
+        sh.ftlFuelStoreId = so.value(QStringLiteral("FtlFuelStoreId")).toString();
         sh.location = so.value(QStringLiteral("Location")).toString();
+        sh.operatingEmptyMass = so.value(QStringLiteral("OperatingEmptyMass")).toDouble(827.8);
+        sh.shipVolume = so.value(QStringLiteral("Volume")).toDouble(963.0);
+        sh.stlFuelFlowRate = so.value(QStringLiteral("StlFuelFlowRate")).toDouble(0.015);
         sh.condition = so.value(QStringLiteral("Condition")).toDouble(1.0);
         const qint64 lastRep = static_cast<qint64>(so.value(QStringLiteral("LastRepairEpochMs")).toDouble(0.0));
         const qint64 comm = static_cast<qint64>(so.value(QStringLiteral("CommissioningTimeEpochMs")).toDouble(0.0));
@@ -499,14 +512,56 @@ void FioClient::parseShipsAndFlightsJson(const QByteArray &shipsBytes, const QBy
                 sh.arrivalMs = arrMs;
             }
         }
-        // Attach fuel from matching storages if already parsed
+        // Attach cargo hold and fuel tanks from matching storages (ID match first, name/registration fallback)
+        bool matchedStoreById = false;
+        bool matchedStlById = false;
+        bool matchedFtlById = false;
         for (const auto &st : company.storages) {
-            if (st.name == sh.registration || st.name == sh.name) {
+            if (!sh.storeId.isEmpty() && st.id == sh.storeId) {
+                matchedStoreById = true;
+                if (st.weightCapacity > 0.0) sh.weightCapacity = st.weightCapacity;
+                if (st.volumeCapacity > 0.0) sh.volumeCapacity = st.volumeCapacity;
+                for (const auto &it : st.items)
+                    sh.cargoItems.push_back({it.ticker, it.amount});
+            } else if (!sh.stlFuelStoreId.isEmpty() && st.id == sh.stlFuelStoreId) {
+                matchedStlById = true;
+                if (st.weightCapacity > 0.0) sh.stlFuelCapacity = std::floor(st.weightCapacity / 0.06);
                 for (const auto &it : st.items) {
-                    if (st.type == QStringLiteral("STL_FUEL_STORE") && it.ticker == QStringLiteral("SF"))
+                    if (it.ticker == QStringLiteral("SF"))
                         sh.stlFuel += it.amount;
-                    if (st.type == QStringLiteral("FTL_FUEL_STORE") && it.ticker == QStringLiteral("FF"))
+                }
+            } else if (!sh.ftlFuelStoreId.isEmpty() && st.id == sh.ftlFuelStoreId) {
+                matchedFtlById = true;
+                if (st.weightCapacity > 0.0) sh.ftlFuelCapacity = std::floor(st.weightCapacity / 0.05);
+                for (const auto &it : st.items) {
+                    if (it.ticker == QStringLiteral("FF"))
                         sh.ftlFuel += it.amount;
+                }
+            }
+        }
+        if (!matchedStoreById || !matchedStlById || !matchedFtlById) {
+            for (const auto &st : company.storages) {
+                if (st.name == sh.registration || (!sh.name.isEmpty() && st.name == sh.name)) {
+                    if (!matchedStoreById && st.type == QStringLiteral("SHIP_STORE")) {
+                        if (st.weightCapacity > 0.0) sh.weightCapacity = st.weightCapacity;
+                        if (st.volumeCapacity > 0.0) sh.volumeCapacity = st.volumeCapacity;
+                        for (const auto &it : st.items)
+                            sh.cargoItems.push_back({it.ticker, it.amount});
+                    }
+                    if (!matchedStlById && st.type == QStringLiteral("STL_FUEL_STORE")) {
+                        if (st.weightCapacity > 0.0) sh.stlFuelCapacity = std::floor(st.weightCapacity / 0.06);
+                        for (const auto &it : st.items) {
+                            if (it.ticker == QStringLiteral("SF"))
+                                sh.stlFuel += it.amount;
+                        }
+                    }
+                    if (!matchedFtlById && st.type == QStringLiteral("FTL_FUEL_STORE")) {
+                        if (st.weightCapacity > 0.0) sh.ftlFuelCapacity = std::floor(st.weightCapacity / 0.05);
+                        for (const auto &it : st.items) {
+                            if (it.ticker == QStringLiteral("FF"))
+                                sh.ftlFuel += it.amount;
+                        }
+                    }
                 }
             }
         }

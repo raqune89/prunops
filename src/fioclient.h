@@ -14,6 +14,10 @@ struct StarSystem {
     QString systemId;
     QString naturalId;
     QString name;
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
+    QString sectorId;
     QStringList connections;
 };
 

@@ -169,6 +169,9 @@ struct StorageInfo {
     QString name;
     QString type; // STORE, WAREHOUSE_STORE, SHIP_STORE, STL_FUEL_STORE, FTL_FUEL_STORE
     QString planetOrShip;
+    QString addressableId;
+    double weightCapacity = 0.0;
+    double volumeCapacity = 0.0;
     QVector<StorageItem> items;
 };
 
@@ -197,12 +200,23 @@ struct ShipInfo {
     QString shipId;
     QString registration;
     QString name;
+    QString storeId;
+    QString stlFuelStoreId;
+    QString ftlFuelStoreId;
     QString location;
     bool inFlight = false;
     QString destination;
     qint64 arrivalMs = 0;
     double stlFuel = 0.0;
     double ftlFuel = 0.0;
+    double weightCapacity = 500.0;
+    double volumeCapacity = 500.0;
+    double stlFuelCapacity = 1500.0;
+    double ftlFuelCapacity = 300.0;
+    double operatingEmptyMass = 827.8;
+    double shipVolume = 963.0;
+    double stlFuelFlowRate = 0.015;
+    QVector<MaterialAmount> cargoItems;
     double condition = 1.0;
     qint64 lastRepairOrCreatedMs = 0;
     QVector<MaterialAmount> repairMaterials;
@@ -364,6 +378,56 @@ struct ShoppingItem {
     double qty = 0.0;
     QString source = QStringLiteral("MANUAL"); // BURN, BUILD, FUEL, IMPORT, MKT, MANUAL
     int priority = 2; // 0=Fuel/Short, 1=Restock, 2=Build/Import/Manual
+};
+
+enum class FlightActionType {
+    Load = 0,
+    Unload,
+    Buy,
+    Sell,
+    RefuelSf,
+    RefuelFf
+};
+
+struct FlightAction {
+    QString id;
+    FlightActionType type = FlightActionType::Load;
+    QString ticker;
+    double qty = 0.0;
+    double customWeight = 0.0;
+    double customVolume = 0.0;
+    QString note;
+};
+
+struct FlightStop {
+    QString id;
+    QString locationId;
+    QString label;
+    QString systemId;
+    QString systemNaturalId;
+    bool isStation = false;
+    QString exchangeCode;
+    QVector<FlightAction> actions;
+    double overrideSf = -1.0;
+    double overrideFf = -1.0;
+};
+
+struct FlightPlan {
+    QString id;
+    QString name;
+    QString shipId;
+    QString shipPreset = QStringLiteral("STARTER");
+    bool useLiveShipState = true;
+    double customWeightCap = 500.0;
+    double customVolumeCap = 500.0;
+    double customStlCap = 1500.0;
+    double customFtlCap = 300.0;
+    double customShipVolume = 963.0;
+    double customOem = 827.8;
+    double customStlFlow = 0.015;
+    double startSf = 1500.0;
+    double startFf = 300.0;
+    QVector<FlightStop> stops;
 };
 
 struct AppSettings {

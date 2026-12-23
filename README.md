@@ -232,6 +232,11 @@ Every flight to the CX burns real fuel (`SF` + `FF`). **`06. TRIP`** evaluates y
   - Build your shopping list with one-click buttons (**`+ BURN RESTOCK`**, **`+ PLAN BUILD`**, **`+ BASE FUEL`**, **`+ REPAIRS`**), the manual add bar, or **`+` / `+ SHOP` / `+14d`** buttons anywhere in the app — every shopping input supports typing a custom amount or stepping by **`-100 / -10 / -1 / +1 / +10 / +100`** (both in the add popup and inline on every shopping list row).
   - Each row's **`Fit`** column shows live **`OK`**, **`OVER CASH (max N)`**, or **`OVER HOLD (max N)`** in priority order (**`FUEL → BURN → REPAIR → BUILD / MANUAL`**).
   - Click **`FIT BUDGET & HOLD`** to automatically scale your shopping list down to the exact maximum you can afford and fit in your ship!
+- **Multi-Leg Flight Planner & Interactive Galaxy Map (`FLIGHT PLANNER & MAP` sub-tab):**
+  - Click **`→ OPEN IN FLIGHT PLANNER`** from `CX Quick Trip` (or switch directly to the **`FLIGHT PLANNER & MAP`** sub-tab) to plan multi-stop itineraries across bases, CX stations, warehouses, and planets.
+  - **Real FIO Ship Capacities & Parsec Routing:** Selects live FIO ships (with exact cargo hold, `SF`/`FF` tank capacities, ship volume, flow rate, and optional live cargo/fuel) or Starter / WCB / VCB / LCB / Custom presets, routing every leg via Dijkstra over real 3D parsec coordinates (`systems.json`).
+  - **Per-Stop Manifests & Fuel/Hold Simulation:** Schedule `LOAD`, `UNLOAD`, `BUY`, `SELL`, `REFUEL_SF`, and `REFUEL_FF` per stop with base-store stock checks, **`⚡ OPTIMIZE ROUTE`** (exact Held-Karp solver with Start/End lock, Min Fuel vs Min Jumps, and pickup-before-dropoff ordering — still manually reorderable anytime), 1-click **`+ FILL NEEDED FUEL`**, **`+ CONTRACT`** import, **`→ DROP`** cargo pairing, per-leg `SF`/`FF` manual overrides, and reusable saved routes in `flights.json`.
+  - **Zoomable Galaxy Map:** Pan & zoom smoothly from full Galaxy view down to Region labels and System orbital rings showing planets and CX stations. **`FOCUS LEG`** mode dims other legs and draws sharp outlined directional chevrons along curved Bezier arcs, hollow rings (`○`) mark jump-through transit systems, and the clickable **`RUN:`** bar toggles **`FOCUS LEG` / `ALL LEGS`** or jumps straight to any leg. Double-click any system to zoom in or click to add a stop directly.
 
 ---
 

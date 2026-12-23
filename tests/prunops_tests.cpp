@@ -14,6 +14,7 @@
 #include "advisor.h"
 #include "backend.h"
 #include "fioclient.h"
+#include "flightengine.h"
 #include "focusfilter.h"
 #include "galaxyindex.h"
 #include "planstore.h"
@@ -873,9 +874,9 @@ private slots:
         using namespace prun;
         GalaxyIndex idx;
         idx.setSystems({
-            {"sys-hub", "ZV-307", "Antares I", {"sys-1"}},
-            {"sys-1", "ZV-896", "Antares IV", {"sys-hub", "sys-2"}},
-            {"sys-2", "XX-001", "Far Star", {"sys-1"}}
+            {"sys-hub", "ZV-307", "Antares I", 0.0, 0.0, 0.0, {}, {"sys-1"}},
+            {"sys-1", "ZV-896", "Antares IV", 0.0, 0.0, 0.0, {}, {"sys-hub", "sys-2"}},
+            {"sys-2", "XX-001", "Far Star", 0.0, 0.0, 0.0, {}, {"sys-1"}}
         });
 
         PlanetInfo p1;
@@ -1147,6 +1148,282 @@ private slots:
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
+    }
+
+    void galaxyRouteAndParsecDistance() {
+        const QByteArray systemsJson = QByteArray(
+            "["
+            "{\"SystemId\":\"s1\",\"NaturalId\":\"ZV-896\",\"Name\":\"Antares IV\","
+            "\"PositionX\":379.0,\"PositionY\":-168.5,\"PositionZ\":116.5,"
+            "\"Connections\":[{\"ConnectingId\":\"s2\"}]},"
+            "{\"SystemId\":\"s2\",\"NaturalId\":\"ZV-759\",\"Name\":\"Antares II\","
+            "\"PositionX\":283.0,\"PositionY\":-253.6,\"PositionZ\":91.5,"
+            "\"Connections\":[{\"ConnectingId\":\"s1\"},{\"ConnectingId\":\"s3\"}]},"
+            "{\"SystemId\":\"s3\",\"NaturalId\":\"ZV-307\",\"Name\":\"Antares I\","
+            "\"PositionX\":276.1,\"PositionY\":-189.5,\"PositionZ\":89.2,"
+            "\"Connections\":[{\"ConnectingId\":\"s2\"}]}"
+            "]");
+        const auto systems = prun::FioClient::parseSystemsJson(systemsJson);
+        QCOMPARE(systems.size(), 3);
+        QCOMPARE(systems[0].x, 379.0);
+
+        prun::GalaxyIndex gx;
+        gx.setSystems(systems);
+        const auto rr = gx.findRoute("s1", "s3");
+        QVERIFY(rr.reachable);
+        QCOMPARE(rr.jumpCount, 2);
+        QCOMPARE(rr.systemNaturalIds, QStringList({"ZV-896", "ZV-759", "ZV-307"}));
+        QVERIFY(rr.totalParsecs > 13.0 && rr.totalParsecs < 17.0);
+
+        const auto same = gx.findRoute("s1", "s1");
+        QVERIFY(same.reachable && same.sameSystem && same.jumpCount == 0);
+    }
+
+    void shipStorageCapacityLinking() {
+        prun::CompanySnapshot comp;
+        const QByteArray storeJson = QByteArray(
+            "["
+            "{\"StorageId\":\"hold1\",\"Name\":\"Test Ship\",\"Type\":\"SHIP_STORE\","
+            "\"WeightCapacity\":500,\"VolumeCapacity\":500,"
+            "\"StorageItems\":[{\"MaterialTicker\":\"RAT\",\"MaterialAmount\":100}]},"
+            "{\"StorageId\":\"stl1\",\"Name\":\"Test Ship\",\"Type\":\"STL_FUEL_STORE\","
+            "\"WeightCapacity\":90,\"VolumeCapacity\":90,"
+            "\"StorageItems\":[{\"MaterialTicker\":\"SF\",\"MaterialAmount\":1200}]},"
+            "{\"StorageId\":\"ftl1\",\"Name\":\"Test Ship\",\"Type\":\"FTL_FUEL_STORE\","
+            "\"WeightCapacity\":15,\"VolumeCapacity\":3,"
+            "\"StorageItems\":[{\"MaterialTicker\":\"FF\",\"MaterialAmount\":220}]}"
+            "]");
+        const QByteArray shipJson = QByteArray(
+            "{\"Ships\":[{\"ShipId\":\"sh1\",\"Registration\":\"AVI-TEST\",\"Name\":\"Test Ship\","
+            "\"StoreId\":\"hold1\",\"StlFuelStoreId\":\"stl1\",\"FtlFuelStoreId\":\"ftl1\","
+            "\"OperatingEmptyMass\":827.8,\"Volume\":963.0,\"StlFuelFlowRate\":0.015}]}");
+        prun::FioClient::parseStorageJson(storeJson, comp);
+        prun::FioClient::parseShipsAndFlightsJson(shipJson, QByteArray("[]"), comp);
+        QCOMPARE(comp.ships.size(), 1);
+        const auto &sh = comp.ships[0];
+        QCOMPARE(sh.weightCapacity, 500.0);
+        QCOMPARE(sh.volumeCapacity, 500.0);
+        QCOMPARE(sh.stlFuelCapacity, 1500.0);
+        QCOMPARE(sh.ftlFuelCapacity, 300.0);
+        QCOMPARE(sh.stlFuel, 1200.0);
+        QCOMPARE(sh.ftlFuel, 220.0);
+        QCOMPARE(sh.cargoItems.size(), 1);
+        QCOMPARE(sh.cargoItems[0].ticker, QStringLiteral("RAT"));
+    }
+
+    void flightEngineMultiLegSimulationAndPersistence() {
+        prun::GameData gd;
+        gd.materialsByTicker["RAT"] = {"RAT", "m1", "Rations", "Food", 0.21, 0.1};
+        gd.materialsByTicker["H2O"] = {"H2O", "m2", "Water", "Liquid", 0.2, 0.2};
+        gd.materialsByTicker["SF"] = {"SF", "m3", "STL Fuel", "Fuel", 0.06, 0.06};
+        gd.materialsByTicker["FF"] = {"FF", "m4", "FTL Fuel", "Fuel", 0.05, 0.01};
+        gd.pricesByExchange["AI1"]["RAT"] = {"RAT", "AI1", 100, 90, 95, 100, 100, 50};
+        gd.pricesByExchange["AI1"]["H2O"] = {"H2O", "AI1", 40, 35, 38, 100, 100, 50};
+        gd.pricesByExchange["AI1"]["SF"] = {"SF", "AI1", 15, 14, 14.5, 500, 500, 200};
+        gd.pricesByExchange["AI1"]["FF"] = {"FF", "AI1", 20, 18, 19, 500, 500, 200};
+
+        prun::PlanetInfo harmonia;
+        harmonia.naturalId = "ZV-896b";
+        harmonia.name = "Harmonia";
+        harmonia.systemId = "s1";
+        harmonia.gravity = 1.0;
+        gd.planetsById["ZV-896b"] = harmonia;
+
+        const QByteArray systemsJson = QByteArray(
+            "["
+            "{\"SystemId\":\"s1\",\"NaturalId\":\"ZV-896\",\"Name\":\"Antares IV\","
+            "\"PositionX\":379.0,\"PositionY\":-168.5,\"PositionZ\":116.5,"
+            "\"Connections\":[{\"ConnectingId\":\"s2\"}]},"
+            "{\"SystemId\":\"s2\",\"NaturalId\":\"ZV-759\",\"Name\":\"Antares II\","
+            "\"PositionX\":283.0,\"PositionY\":-253.6,\"PositionZ\":91.5,"
+            "\"Connections\":[{\"ConnectingId\":\"s1\"},{\"ConnectingId\":\"s3\"}]},"
+            "{\"SystemId\":\"s3\",\"NaturalId\":\"ZV-307\",\"Name\":\"Antares I\","
+            "\"PositionX\":276.1,\"PositionY\":-189.5,\"PositionZ\":89.2,"
+            "\"Connections\":[{\"ConnectingId\":\"s2\"}]}"
+            "]");
+        prun::GalaxyIndex gx;
+        gx.setSystems(prun::FioClient::parseSystemsJson(systemsJson));
+        gx.setPlanets({harmonia});
+
+        prun::CompanySnapshot comp;
+        comp.balances["AIC"] = 50000.0;
+        prun::AppSettings settings;
+        settings.exchange = "AI1";
+        settings.homePlanet = "ZV-896b";
+
+        // 3-stop round trip with overweight check & fuel override
+        prun::FlightPlan fp;
+        fp.id = "flt_test";
+        fp.name = "Test Loop";
+        fp.shipPreset = "STARTER";
+        fp.useLiveShipState = false;
+        fp.startSf = 1500.0;
+        fp.startFf = 300.0;
+        fp.stops.push_back({"st1", "ZV-896b", "Harmonia", "s1", "ZV-896", false, "",
+                            {{"a1", prun::FlightActionType::Load, "RAT", 3000.0, 0, 0, ""}}, -1, -1});
+        fp.stops.push_back({"st2", "AI1", "AI1", "s3", "ZV-307", true, "AI1",
+                            {{"a2", prun::FlightActionType::Sell, "RAT", 3000.0, 0, 0, ""},
+                             {"a3", prun::FlightActionType::Buy, "H2O", 500.0, 0, 0, ""}}, -1, -1});
+        fp.stops.push_back({"st3", "ZV-896b", "Harmonia", "s1", "ZV-896", false, "",
+                            {{"a4", prun::FlightActionType::Unload, "H2O", 500.0, 0, 0, ""}}, -1, -1});
+
+        const auto simOver = prun::FlightEngine::simulate(fp, gd, gx, comp, settings, "AIC");
+        QCOMPARE(simOver.status, QStringLiteral("BLOCKED"));
+        QVERIFY(simOver.stops[0].overweight);
+
+        // Reduce load so trip clears
+        fp.stops[0].actions[0].qty = 1000.0;
+        fp.stops[1].actions[0].qty = 1000.0;
+        const auto simOk = prun::FlightEngine::simulate(fp, gd, gx, comp, settings, "AIC");
+        QCOMPARE(simOk.status, QStringLiteral("CLEAR"));
+        QCOMPARE(simOk.totalJumps, 4);
+        QVERIFY(simOk.totalFfBurn > 100.0 && simOk.totalFfBurn < 200.0);
+
+        // Stranded fuel detection + refuel calculator
+        fp.startFf = 50.0;
+        const auto simLow = prun::FlightEngine::simulate(fp, gd, gx, comp, settings, "AIC");
+        QCOMPARE(simLow.status, QStringLiteral("BLOCKED"));
+        const auto refuel = prun::FlightEngine::computeRefuelNeeded(simLow, 0);
+        QVERIFY(refuel.ffNeeded > 50.0 && refuel.ffAddable > 50.0);
+
+        // Manual leg fuel override
+        fp.stops[0].overrideFf = 10.0;
+        const auto simOv = prun::FlightEngine::simulate(fp, gd, gx, comp, settings, "AIC");
+        QVERIFY(simOv.legs[0].ffOverridden);
+        QCOMPARE(simOv.legs[0].ffBurn, 10.0);
+
+        // Convert Quick Trip & Contract import helpers
+        const auto conv = prun::FlightEngine::convertQuickTripToFlight(
+            {{"RAT", 100.0}}, {{"H2O", 200.0, "BURN", 1}}, comp, gx, gd, settings);
+        QCOMPARE(conv.stops.size(), 3);
+
+        prun::ContractInfo c;
+        c.contractLocalId = "C123";
+        prun::ContractConditionInfo pick;
+        pick.type = "PICKUP_SHIPMENT";
+        pick.status = "PENDING";
+        pick.address = "ZV-896b";
+        pick.weight = 120.0;
+        pick.volume = 80.0;
+        prun::ContractConditionInfo deliv;
+        deliv.type = "DELIVERY_SHIPMENT";
+        deliv.status = "PENDING";
+        deliv.destination = "AI1";
+        deliv.weight = 120.0;
+        deliv.volume = 80.0;
+        c.conditions = {pick, deliv};
+        QVERIFY(prun::FlightEngine::appendContractStops(fp, c, gx, comp, gd));
+
+        // JSON persistence round-trip
+        QTemporaryDir dir;
+        prun::PlanStore store(dir.path());
+        QVERIFY(store.saveFlights({fp}));
+        const auto loaded = store.loadFlights();
+        QCOMPARE(loaded.size(), 1);
+        QCOMPARE(loaded[0].name, QStringLiteral("Test Loop"));
+        QCOMPARE(loaded[0].stops[0].overrideFf, 10.0);
+
+        // Verify Demo Mode includes example multi-stop flight + flat even-length jump-lane edges
+        Backend demoBackend(dir.path(), {}, false);
+        demoBackend.startDemoMode();
+        QVERIFY(demoBackend.flightsList().size() >= 1);
+        const QVariantMap mapData = demoBackend.galaxyMapData();
+        const QVariantList edges = mapData.value(QStringLiteral("edges")).toList();
+        QVERIFY(edges.size() >= 2 && edges.size() % 2 == 0);
+        const int sysCount = mapData.value(QStringLiteral("systems")).toList().size();
+        for (const QVariant &ev : edges) {
+            bool ok = false;
+            const int idx = ev.toInt(&ok);
+            QVERIFY(ok && idx >= 0 && idx < sysCount);
+        }
+        const QStringList locs = demoBackend.flightLocationOptions();
+        QVERIFY(locs.contains(QStringLiteral("Harmonia (ZV-896b)")));
+        QVERIFY(locs.contains(QStringLiteral("AI1")));
+        QVERIFY(locs.contains(QStringLiteral("Antares IV (ZV-896)")));
+
+        // Demo "Antares Multi-Stop Run" starts scrambled & short on FF, optimizes shorter, and refuels to CLEAR!
+        demoBackend.setSelectedFlightIndex(0);
+        const QVariantMap simBefore = demoBackend.activeFlightSimulation();
+        const int jumpsBefore = simBefore.value(QStringLiteral("totalJumps")).toInt();
+        QCOMPARE(simBefore.value(QStringLiteral("status")).toString(), QStringLiteral("BLOCKED"));
+        const QVariantMap optPrev = demoBackend.previewOptimizeFlight(0, 4, false, false, true);
+        QVERIFY(optPrev.value(QStringLiteral("valid")).toBool());
+        QVERIFY(optPrev.value(QStringLiteral("improved")).toBool());
+        QVERIFY(optPrev.value(QStringLiteral("newJumps")).toInt() < jumpsBefore);
+        demoBackend.applyOptimizeFlight(0, 4, false, false, true);
+        const QVariantMap simAfterOpt = demoBackend.activeFlightSimulation();
+        QVERIFY(simAfterOpt.value(QStringLiteral("totalJumps")).toInt() < jumpsBefore);
+        QCOMPARE(simAfterOpt.value(QStringLiteral("status")).toString(), QStringLiteral("BLOCKED"));
+        demoBackend.fillExactFuelForStop(0);
+        QVERIFY(demoBackend.activeFlightSimulation().value(QStringLiteral("status")).toString() != QStringLiteral("BLOCKED"));
+        demoBackend.exitDemoMode();
+    }
+
+    void flightEngineOptimizesMultiStopRoute() {
+        prun::GameData gd;
+        gd.materialsByTicker["RAT"] = {"RAT", "m1", "Rations", "Food", 0.21, 0.1};
+        gd.materialsByTicker["SF"] = {"SF", "m3", "STL Fuel", "Fuel", 0.06, 0.06};
+        gd.materialsByTicker["FF"] = {"FF", "m4", "FTL Fuel", "Fuel", 0.05, 0.01};
+
+        // Real Antares/Halas/Core loop: ZV-896 <-> YK-649 <-> YK-005 <-> QJ-149 <-> QJ-684 <-> ZV-307 <-> ZV-759 <-> ZV-896
+        const QByteArray systemsJson = QByteArray(
+            "["
+            "{\"SystemId\":\"s-iv\",\"NaturalId\":\"ZV-896\",\"Name\":\"Antares IV\",\"PositionX\":379.0,\"PositionY\":-168.5,\"PositionZ\":116.5,\"Connections\":[{\"ConnectingId\":\"s-yk\"},{\"ConnectingId\":\"s-ii\"}]},"
+            "{\"SystemId\":\"s-yk\",\"NaturalId\":\"YK-649\",\"Name\":\"YK-649\",\"PositionX\":372.8,\"PositionY\":-64.1,\"PositionZ\":100.0,\"Connections\":[{\"ConnectingId\":\"s-iv\"},{\"ConnectingId\":\"s-hl\"}]},"
+            "{\"SystemId\":\"s-hl\",\"NaturalId\":\"YK-005\",\"Name\":\"Halas\",\"PositionX\":376.5,\"PositionY\":-96.3,\"PositionZ\":100.0,\"Connections\":[{\"ConnectingId\":\"s-yk\"},{\"ConnectingId\":\"s-co\"}]},"
+            "{\"SystemId\":\"s-co\",\"NaturalId\":\"QJ-149\",\"Name\":\"Core\",\"PositionX\":413.7,\"PositionY\":-209.3,\"PositionZ\":100.0,\"Connections\":[{\"ConnectingId\":\"s-hl\"},{\"ConnectingId\":\"s-ac\"}]},"
+            "{\"SystemId\":\"s-ac\",\"NaturalId\":\"QJ-684\",\"Name\":\"Acetares\",\"PositionX\":340.0,\"PositionY\":-210.0,\"PositionZ\":95.0,\"Connections\":[{\"ConnectingId\":\"s-co\"},{\"ConnectingId\":\"s-i\"}]},"
+            "{\"SystemId\":\"s-i\",\"NaturalId\":\"ZV-307\",\"Name\":\"Antares I\",\"PositionX\":276.1,\"PositionY\":-189.5,\"PositionZ\":89.2,\"Connections\":[{\"ConnectingId\":\"s-ac\"},{\"ConnectingId\":\"s-ii\"}]},"
+            "{\"SystemId\":\"s-ii\",\"NaturalId\":\"ZV-759\",\"Name\":\"Antares II\",\"PositionX\":262.1,\"PositionY\":-153.9,\"PositionZ\":91.5,\"Connections\":[{\"ConnectingId\":\"s-i\"},{\"ConnectingId\":\"s-iv\"}]}"
+            "]");
+        prun::GalaxyIndex gx;
+        gx.setSystems(prun::FioClient::parseSystemsJson(systemsJson));
+        prun::CompanySnapshot comp;
+        prun::AppSettings settings;
+        settings.exchange = "AI1";
+
+        // Intentionally scrambled order: Harmonia -> Core -> Halas -> AI1 -> Harmonia (backtracks heavily!)
+        prun::FlightPlan fp;
+        fp.id = "flt_opt";
+        fp.name = "Scrambled Loop";
+        fp.shipPreset = "STARTER";
+        fp.useLiveShipState = false;
+        fp.stops = {
+            {"st0", "ZV-896", "Antares IV", "s-iv", "ZV-896", false, "", {}, -1, -1},
+            {"st1", "QJ-149", "Core", "s-co", "QJ-149", false, "", {}, -1, -1},
+            {"st2", "YK-005", "Halas", "s-hl", "YK-005", false, "", {}, -1, -1},
+            {"st3", "AI1", "AI1", "s-i", "ZV-307", true, "AI1", {}, -1, -1},
+            {"st4", "ZV-896", "Antares IV", "s-iv", "ZV-896", false, "", {}, -1, -1}
+        };
+
+        prun::OptimizeRouteOptions opts;
+        opts.startStopIndex = 0;
+        opts.endStopIndex = 4;
+        opts.minimizeJumps = false;
+        opts.respectCargoOrder = false;
+
+        const auto res = prun::FlightEngine::optimizeRoute(fp, opts, gd, gx, comp, settings, "AIC");
+        QVERIFY(res.valid);
+        QVERIFY(res.improved);
+        QVERIFY(res.newJumps < res.oldJumps);
+        QVERIFY(res.newFf < res.oldFf);
+        QCOMPARE(res.orderedStopIndices.first(), 0);
+        QCOMPARE(res.orderedStopIndices.last(), 4);
+
+        // Now enforce pickup-before-dropoff: LOAD RAT at Core (st1), UNLOAD RAT at Halas (st2)
+        fp.stops[1].actions.push_back({"a1", prun::FlightActionType::Load, "RAT", 100.0, 0, 0, "Contract 1"});
+        fp.stops[2].actions.push_back({"a2", prun::FlightActionType::Unload, "RAT", 100.0, 0, 0, "Contract 1"});
+        opts.respectCargoOrder = true;
+        const auto resOrd = prun::FlightEngine::optimizeRoute(fp, opts, gd, gx, comp, settings, "AIC");
+        QVERIFY(resOrd.valid);
+        const int posLoad = resOrd.orderedStopIndices.indexOf(1);
+        const int posUnload = resOrd.orderedStopIndices.indexOf(2);
+        QVERIFY(posLoad >= 0 && posUnload >= 0 && posLoad < posUnload);
+
+        prun::FlightEngine::applyOptimizedOrder(fp, resOrd);
+        QCOMPARE(fp.stops.size(), 5);
+        QCOMPARE(fp.stops.first().locationId, QStringLiteral("ZV-896"));
+        QCOMPARE(fp.stops.last().locationId, QStringLiteral("ZV-896"));
     }
 };
 

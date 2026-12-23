@@ -762,6 +762,7 @@ ApplicationWindow {
             planView: basePlannerView
             finderView: planetFinderView
             marketView: marketRecipesView
+            tripView: tripPlannerView
             rightToLeft: win.rightToLeft
             onRequestView: function(idx) { win.currentView = idx }
             onRequestOpenSettings: dialogs.openSettings()

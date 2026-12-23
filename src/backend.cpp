@@ -46,6 +46,7 @@ Backend::Backend(const QString &dataDir, const QString &envImportPath, bool auto
     m_metrics = m_store.loadMetrics();
     m_haul = m_store.loadHaul();
     m_shopping = m_store.loadShopping();
+    m_flights = m_store.loadFlights();
 
     connect(&m_updater, &UpdateChecker::stateChanged, this, &Backend::updateChanged);
     connect(&m_updater, &UpdateChecker::checkFinished, this,
@@ -78,6 +79,7 @@ Backend::Backend(const QString &dataDir, const QString &envImportPath, bool auto
                       m_lastPlanetFilter.normalEnvOnly, m_lastPlanetFilter.cogcFilter,
                       m_lastPlanetFilter.maxJumps);
         recomputePlans();
+        recomputeFlights();
     });
 
     reloadFromCache();
@@ -294,6 +296,7 @@ void Backend::recomputeAll() {
     recomputeGoals();
     recomputeMetrics();
     recomputeExplorer();
+    recomputeFlights();
     searchPlanets(m_lastPlanetFilter.query, m_lastPlanetFilter.resourceTicker,
                   m_lastPlanetFilter.minConcentrationPct, m_lastPlanetFilter.fertileOnly,
                   m_lastPlanetFilter.normalEnvOnly, m_lastPlanetFilter.cogcFilter,
@@ -1984,7 +1987,9 @@ void Backend::startDemoMode() {
     m_liveBackup.metrics = m_metrics;
     m_liveBackup.haul = m_haul;
     m_liveBackup.shopping = m_shopping;
+    m_liveBackup.flights = m_flights;
     m_liveBackup.selectedPlanIndex = m_selectedPlanIndex;
+    m_liveBackup.selectedFlightIndex = m_selectedFlightIndex;
     m_liveBackup.subtractInventory = m_subtractInventory;
     m_liveBackup.diffAgainstLiveBase = m_diffAgainstLiveBase;
     m_liveBackup.lastPlanetFilter = m_lastPlanetFilter;
@@ -2008,7 +2013,9 @@ void Backend::startDemoMode() {
     m_metrics = demo.metrics;
     m_haul = demo.haul;
     m_shopping = demo.shopping;
+    m_flights = demo.flights;
     m_selectedPlanIndex = 0;
+    m_selectedFlightIndex = 0;
     m_subtractInventory = true;
     m_diffAgainstLiveBase = true;
     m_lastPlanetFilter = PlanetFilter{};
@@ -2057,7 +2064,9 @@ void Backend::exitDemoMode() {
         m_metrics = m_liveBackup.metrics;
         m_haul = m_liveBackup.haul;
         m_shopping = m_liveBackup.shopping;
+        m_flights = m_liveBackup.flights;
         m_selectedPlanIndex = m_liveBackup.selectedPlanIndex;
+        m_selectedFlightIndex = m_liveBackup.selectedFlightIndex;
         m_subtractInventory = m_liveBackup.subtractInventory;
         m_diffAgainstLiveBase = m_liveBackup.diffAgainstLiveBase;
         m_lastPlanetFilter = m_liveBackup.lastPlanetFilter;
@@ -2082,7 +2091,9 @@ void Backend::exitDemoMode() {
     m_metrics = m_store.loadMetrics();
     m_haul = m_store.loadHaul();
     m_shopping = m_store.loadShopping();
+    m_flights = m_store.loadFlights();
     m_selectedPlanIndex = 0;
+    m_selectedFlightIndex = 0;
     m_company = CompanySnapshot{};
     m_gameData = GameData{};
     m_galaxy = GalaxyIndex{};
@@ -4155,4 +4166,917 @@ QVariantMap Backend::inspectPlanet(const QString &planetIdRaw) const {
         {QStringLiteral("hasLiveBase"), hasLiveBase},
         {QStringLiteral("liveArea"), liveArea}
     };
+}
+
+// ---------------------------------------------------------------------------
+// Multi-Leg Flight Planner & Interactive Galaxy Map
+// ---------------------------------------------------------------------------
+
+void Backend::recomputeFlights() {
+    // Ship selector options: live FIO ships first, then built-in presets
+    QVariantList shipOpts;
+    for (const auto &sh : m_company.ships) {
+        const QString alias = m_settings.shipAliases.value(sh.registration.toUpper());
+        const QString disp = !alias.isEmpty() ? alias : (sh.name.isEmpty() ? sh.registration : sh.name);
+        shipOpts.append(QVariantMap{
+            {QStringLiteral("id"), sh.shipId},
+            {QStringLiteral("label"), QStringLiteral("%1 (%2) · %3t/%4m³")
+                                          .arg(disp, sh.registration)
+                                          .arg(qRound(sh.weightCapacity))
+                                          .arg(qRound(sh.volumeCapacity))},
+            {QStringLiteral("isLive"), true},
+            {QStringLiteral("location"), sh.inFlight && !sh.destination.isEmpty() ? sh.destination : sh.location},
+            {QStringLiteral("sf"), sh.stlFuel},
+            {QStringLiteral("sfCap"), sh.stlFuelCapacity},
+            {QStringLiteral("ff"), sh.ftlFuel},
+            {QStringLiteral("ffCap"), sh.ftlFuelCapacity}
+        });
+    }
+    shipOpts.append(QVariantMap{{QStringLiteral("id"), QStringLiteral("PRESET:STARTER")}, {QStringLiteral("label"), QStringLiteral("Preset: Starter (500t / 500m³)")}, {QStringLiteral("isLive"), false}});
+    shipOpts.append(QVariantMap{{QStringLiteral("id"), QStringLiteral("PRESET:WCB")}, {QStringLiteral("label"), QStringLiteral("Preset: WCB (1000t / 1000m³)")}, {QStringLiteral("isLive"), false}});
+    shipOpts.append(QVariantMap{{QStringLiteral("id"), QStringLiteral("PRESET:VCB")}, {QStringLiteral("label"), QStringLiteral("Preset: VCB (2000t / 1000m³)")}, {QStringLiteral("isLive"), false}});
+    shipOpts.append(QVariantMap{{QStringLiteral("id"), QStringLiteral("PRESET:LCB")}, {QStringLiteral("label"), QStringLiteral("Preset: LCB (3000t / 1000m³)")}, {QStringLiteral("isLive"), false}});
+    shipOpts.append(QVariantMap{{QStringLiteral("id"), QStringLiteral("PRESET:CUSTOM")}, {QStringLiteral("label"), QStringLiteral("Preset: Custom Ship")}, {QStringLiteral("isLive"), false}});
+    m_flightShipOptions = shipOpts;
+
+    // Location autocomplete options (CX stations, owned bases/warehouses, planets)
+    QStringList locs;
+    QSet<QString> seenLoc;
+    auto addLoc = [&](const QString &s) {
+        if (!s.isEmpty() && !seenLoc.contains(s)) {
+            seenLoc.insert(s);
+            locs << s;
+        }
+    };
+    for (const QString &cx : {QStringLiteral("AI1"), QStringLiteral("CI1"), QStringLiteral("NC1"),
+                              QStringLiteral("IC1"), QStringLiteral("CI2"), QStringLiteral("NC2")}) {
+        addLoc(cx);
+    }
+    for (const auto &site : m_company.sites) {
+        if (!site.planetName.isEmpty() && site.planetName != site.planetId)
+            addLoc(QStringLiteral("%1 (%2)").arg(site.planetName, site.planetId));
+        else
+            addLoc(site.planetId);
+    }
+    for (const auto &st : m_company.storages) {
+        if (st.type == QStringLiteral("WAREHOUSE_STORE") && !st.name.isEmpty())
+            addLoc(st.name);
+    }
+    // Include ALL planets (named planets first for instant autocomplete hits) and all star systems
+    QVector<PlanetInfo> sortedPlanets = m_galaxy.planets();
+    std::sort(sortedPlanets.begin(), sortedPlanets.end(), [](const PlanetInfo &a, const PlanetInfo &b) {
+        const bool aNamed = !a.name.isEmpty() && a.name != a.naturalId;
+        const bool bNamed = !b.name.isEmpty() && b.name != b.naturalId;
+        if (aNamed != bNamed)
+            return aNamed;
+        return aNamed ? (a.name.compare(b.name, Qt::CaseInsensitive) < 0)
+                      : (a.naturalId < b.naturalId);
+    });
+    for (const auto &p : sortedPlanets) {
+        addLoc(p.name.isEmpty() || p.name == p.naturalId
+                   ? p.naturalId
+                   : QStringLiteral("%1 (%2)").arg(p.name, p.naturalId));
+    }
+    const auto &allSystems = m_galaxy.systemsById();
+    for (auto it = allSystems.cbegin(); it != allSystems.cend(); ++it) {
+        const auto &sys = it.value();
+        addLoc(sys.name.isEmpty() || sys.name == sys.naturalId
+                   ? sys.naturalId
+                   : QStringLiteral("%1 (%2)").arg(sys.name, sys.naturalId));
+    }
+    m_flightLocationOptions = locs;
+
+    // Active contracts with shipping/delivery conditions for 1-click import
+    QVariantList contractOpts;
+    for (const auto &c : m_company.contracts) {
+        if (c.status == QStringLiteral("FULFILLED") || c.status == QStringLiteral("CANCELLED")
+            || c.status == QStringLiteral("TERMINATED") || c.status == QStringLiteral("BREACHED"))
+            continue;
+        QStringList summary;
+        bool hasLogistics = false;
+        for (const auto &cond : c.conditions) {
+            if (cond.status == QStringLiteral("FULFILLED"))
+                continue;
+            if (cond.type == QStringLiteral("PICKUP_SHIPMENT")) {
+                hasLogistics = true;
+                summary << QStringLiteral("Pickup %1t/%2m³ @ %3").arg(cond.weight, 0, 'f', 0).arg(cond.volume, 0, 'f', 0).arg(cond.address);
+            } else if (cond.type == QStringLiteral("DELIVERY_SHIPMENT")) {
+                hasLogistics = true;
+                summary << QStringLiteral("Deliver @ %1").arg(cond.destination);
+            } else if ((cond.type == QStringLiteral("DELIVERY") || cond.type == QStringLiteral("PROVISION"))
+                       && !cond.materialTicker.isEmpty() && cond.materialAmount > 0) {
+                hasLogistics = true;
+                summary << QStringLiteral("Deliver %1 %2 @ %3").arg(cond.materialAmount).arg(cond.materialTicker, cond.destination.isEmpty() ? cond.address : cond.destination);
+            }
+        }
+        if (hasLogistics) {
+            contractOpts.append(QVariantMap{
+                {QStringLiteral("id"), c.contractLocalId},
+                {QStringLiteral("name"), c.name.isEmpty() ? c.contractLocalId : c.name},
+                {QStringLiteral("partner"), c.partnerName.isEmpty() ? c.partnerCode : c.partnerName},
+                {QStringLiteral("summary"), summary.join(QStringLiteral(" · "))}
+            });
+        }
+    }
+    m_activeContractsForFlight = contractOpts;
+
+    // Saved flights list
+    if (m_selectedFlightIndex >= m_flights.size())
+        m_selectedFlightIndex = std::max(0, static_cast<int>(m_flights.size()) - 1);
+    if (m_selectedFlightIndex < 0)
+        m_selectedFlightIndex = 0;
+
+    QVariantList fList;
+    for (int i = 0; i < m_flights.size(); ++i) {
+        const auto &fp = m_flights[i];
+        fList.append(QVariantMap{
+            {QStringLiteral("index"), i},
+            {QStringLiteral("id"), fp.id},
+            {QStringLiteral("name"), fp.name},
+            {QStringLiteral("stopCount"), fp.stops.size()}
+        });
+    }
+    m_flightsList = fList;
+
+    FlightSimResult sim;
+    if (!m_flights.isEmpty() && m_selectedFlightIndex < m_flights.size()) {
+        const FlightPlan &fp = m_flights[m_selectedFlightIndex];
+        sim = FlightEngine::simulate(fp, m_gameData, m_galaxy, m_company, m_settings, currencyCode());
+
+        m_activeFlightMap = QVariantMap{
+            {QStringLiteral("id"), fp.id},
+            {QStringLiteral("name"), fp.name},
+            {QStringLiteral("shipId"), fp.shipId},
+            {QStringLiteral("shipPreset"), fp.shipPreset},
+            {QStringLiteral("shipSelector"), fp.shipId.isEmpty() ? (QStringLiteral("PRESET:") + fp.shipPreset) : fp.shipId},
+            {QStringLiteral("useLiveShipState"), fp.useLiveShipState},
+            {QStringLiteral("customWeightCap"), fp.customWeightCap},
+            {QStringLiteral("customVolumeCap"), fp.customVolumeCap},
+            {QStringLiteral("customStlCap"), fp.customStlCap},
+            {QStringLiteral("customFtlCap"), fp.customFtlCap},
+            {QStringLiteral("startSf"), fp.startSf},
+            {QStringLiteral("startFf"), fp.startFf}
+        };
+
+        QVariantList stopsVar;
+        for (const auto &sr : sim.stops) {
+            QVariantList actsVar;
+            for (const auto &ar : sr.actions) {
+                actsVar.append(QVariantMap{
+                    {QStringLiteral("id"), ar.id},
+                    {QStringLiteral("type"), FlightEngine::actionTypeToString(ar.type)},
+                    {QStringLiteral("ticker"), ar.ticker},
+                    {QStringLiteral("qty"), ar.qty},
+                    {QStringLiteral("executedQty"), ar.executedQty},
+                    {QStringLiteral("weight"), ar.weight},
+                    {QStringLiteral("volume"), ar.volume},
+                    {QStringLiteral("cashDelta"), ar.cashDelta},
+                    {QStringLiteral("warning"), ar.warning},
+                    {QStringLiteral("note"), ar.note}
+                });
+            }
+            QVariantList cargoVar;
+            for (const auto &cr : sr.cargoAfter) {
+                cargoVar.append(QVariantMap{
+                    {QStringLiteral("ticker"), cr.ticker},
+                    {QStringLiteral("qty"), cr.qty},
+                    {QStringLiteral("totalWeight"), cr.totalWeight},
+                    {QStringLiteral("totalVolume"), cr.totalVolume},
+                    {QStringLiteral("holdPct"), cr.holdPct}
+                });
+            }
+            const RefuelNeeded rn = FlightEngine::computeRefuelNeeded(sim, sr.stopIndex);
+            stopsVar.append(QVariantMap{
+                {QStringLiteral("stopIndex"), sr.stopIndex},
+                {QStringLiteral("id"), sr.id},
+                {QStringLiteral("locationId"), sr.locationId},
+                {QStringLiteral("label"), sr.label},
+                {QStringLiteral("systemId"), sr.systemId},
+                {QStringLiteral("systemNaturalId"), sr.systemNaturalId},
+                {QStringLiteral("isStation"), sr.isStation},
+                {QStringLiteral("exchangeCode"), sr.exchangeCode},
+                {QStringLiteral("hasBaseStore"), sr.hasBaseStore},
+                {QStringLiteral("sfBefore"), sr.sfBefore},
+                {QStringLiteral("ffBefore"), sr.ffBefore},
+                {QStringLiteral("sfAfter"), sr.sfAfter},
+                {QStringLiteral("ffAfter"), sr.ffAfter},
+                {QStringLiteral("cashBefore"), sr.cashBefore},
+                {QStringLiteral("cashAfter"), sr.cashAfter},
+                {QStringLiteral("weightAfter"), sr.weightAfter},
+                {QStringLiteral("volumeAfter"), sr.volumeAfter},
+                {QStringLiteral("holdPctAfter"), sr.holdPctAfter},
+                {QStringLiteral("overweight"), sr.overweight},
+                {QStringLiteral("overVolume"), sr.overVolume},
+                {QStringLiteral("alerts"), sr.alerts},
+                {QStringLiteral("stockWarnings"), sr.stockWarnings},
+                {QStringLiteral("actions"), actsVar},
+                {QStringLiteral("cargoAfter"), cargoVar},
+                {QStringLiteral("refuelSfNeeded"), rn.sfNeeded},
+                {QStringLiteral("refuelFfNeeded"), rn.ffNeeded},
+                {QStringLiteral("refuelSfAddable"), rn.sfAddable},
+                {QStringLiteral("refuelFfAddable"), rn.ffAddable},
+                {QStringLiteral("refuelNeedsIntermediate"), rn.needsIntermediateRefuel}
+            });
+        }
+
+        QVariantList legsVar;
+        for (const auto &lr : sim.legs) {
+            legsVar.append(QVariantMap{
+                {QStringLiteral("legIndex"), lr.legIndex},
+                {QStringLiteral("fromStopIndex"), lr.fromStopIndex},
+                {QStringLiteral("toStopIndex"), lr.toStopIndex},
+                {QStringLiteral("reachable"), lr.reachable},
+                {QStringLiteral("sameSystem"), lr.sameSystem},
+                {QStringLiteral("jumpCount"), lr.jumpCount},
+                {QStringLiteral("totalParsecs"), lr.totalParsecs},
+                {QStringLiteral("routeText"), lr.systemNaturalIds.join(QStringLiteral(" → "))},
+                {QStringLiteral("autoSf"), lr.autoSf},
+                {QStringLiteral("autoFf"), lr.autoFf},
+                {QStringLiteral("sfBurn"), lr.sfBurn},
+                {QStringLiteral("ffBurn"), lr.ffBurn},
+                {QStringLiteral("sfOverridden"), lr.sfOverridden},
+                {QStringLiteral("ffOverridden"), lr.ffOverridden},
+                {QStringLiteral("sfBefore"), lr.sfBefore},
+                {QStringLiteral("ffBefore"), lr.ffBefore},
+                {QStringLiteral("sfAfter"), lr.sfAfter},
+                {QStringLiteral("ffAfter"), lr.ffAfter},
+                {QStringLiteral("weightCarried"), lr.weightCarried},
+                {QStringLiteral("volumeCarried"), lr.volumeCarried},
+                {QStringLiteral("holdPct"), lr.holdPct},
+                {QStringLiteral("fuelCost"), lr.fuelCost},
+                {QStringLiteral("status"), lr.status},
+                {QStringLiteral("statusTone"), lr.statusTone},
+                {QStringLiteral("alerts"), lr.alerts}
+            });
+        }
+
+        m_activeFlightSimMap = QVariantMap{
+            {QStringLiteral("shipLabel"), sim.ship.label},
+            {QStringLiteral("isLiveShip"), sim.ship.isLiveShip},
+            {QStringLiteral("weightCap"), sim.ship.weightCapacity},
+            {QStringLiteral("volumeCap"), sim.ship.volumeCapacity},
+            {QStringLiteral("stlCap"), sim.ship.stlFuelCapacity},
+            {QStringLiteral("ftlCap"), sim.ship.ftlFuelCapacity},
+            {QStringLiteral("startSf"), sim.ship.startSf},
+            {QStringLiteral("startFf"), sim.ship.startFf},
+            {QStringLiteral("status"), sim.status},
+            {QStringLiteral("statusTone"), sim.statusTone},
+            {QStringLiteral("firstAlert"), sim.firstAlert},
+            {QStringLiteral("startCash"), sim.startCash},
+            {QStringLiteral("endCash"), sim.endCash},
+            {QStringLiteral("totalBuyCost"), sim.totalBuyCost},
+            {QStringLiteral("totalSellRevenue"), sim.totalSellRevenue},
+            {QStringLiteral("totalSfBurn"), sim.totalSfBurn},
+            {QStringLiteral("totalFfBurn"), sim.totalFfBurn},
+            {QStringLiteral("totalFuelCost"), sim.totalFuelCost},
+            {QStringLiteral("netCashFlow"), sim.netCashFlow},
+            {QStringLiteral("peakWeight"), sim.peakWeight},
+            {QStringLiteral("peakVolume"), sim.peakVolume},
+            {QStringLiteral("peakHoldPct"), sim.peakHoldPct},
+            {QStringLiteral("bottleneckLegIndex"), sim.bottleneckLegIndex},
+            {QStringLiteral("totalJumps"), sim.totalJumps},
+            {QStringLiteral("totalParsecs"), sim.totalParsecs},
+            {QStringLiteral("stops"), stopsVar},
+            {QStringLiteral("legs"), legsVar}
+        };
+    } else {
+        m_activeFlightMap.clear();
+        m_activeFlightSimMap = QVariantMap{
+            {QStringLiteral("status"), QStringLiteral("EMPTY")},
+            {QStringLiteral("statusTone"), QStringLiteral("muted")},
+            {QStringLiteral("stops"), QVariantList{}},
+            {QStringLiteral("legs"), QVariantList{}}
+        };
+    }
+
+    rebuildGalaxyMapData(sim);
+    emit flightsChanged();
+}
+
+void Backend::rebuildGalaxyMapData(const FlightSimResult &activeSim) {
+    const auto &sysMap = m_galaxy.systemsById();
+    QList<QString> sysIds = sysMap.keys();
+    std::sort(sysIds.begin(), sysIds.end());
+
+    // Group planets by systemId
+    QHash<QString, QVariantList> planetsBySys;
+    QSet<QString> basePlanetIds;
+    QHash<QString, QStringList> baseNamesBySys;
+    for (const auto &site : m_company.sites)
+        basePlanetIds.insert(site.planetId.toUpper());
+
+    for (const auto &p : m_galaxy.planets()) {
+        const bool isBase = basePlanetIds.contains(p.naturalId.toUpper());
+        if (isBase)
+            baseNamesBySys[p.systemId] << (p.name.isEmpty() ? p.naturalId : p.name);
+        planetsBySys[p.systemId].append(QVariantMap{
+            {QStringLiteral("naturalId"), p.naturalId},
+            {QStringLiteral("name"), p.name.isEmpty() ? p.naturalId : p.name},
+            {QStringLiteral("fertility"), p.fertility},
+            {QStringLiteral("cogc"), prettyCogc(p.activeCogc)},
+            {QStringLiteral("hasBase"), isBase}
+        });
+    }
+
+    QHash<QString, int> sysIdxById;
+    QVariantList systemsArr;
+    double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    bool hasCoords = false;
+
+    for (int i = 0; i < sysIds.size(); ++i) {
+        const StarSystem &s = sysMap.value(sysIds[i]);
+        sysIdxById[s.systemId] = i;
+        if (std::abs(s.x) > 1e-3 || std::abs(s.y) > 1e-3 || std::abs(s.z) > 1e-3) {
+            minX = std::min(minX, s.x);
+            maxX = std::max(maxX, s.x);
+            minY = std::min(minY, s.y);
+            maxY = std::max(maxY, s.y);
+            hasCoords = true;
+        }
+        const QString cxCode = GalaxyIndex::exchangeCodeForSystemNaturalId(s.naturalId);
+        const QStringList bNames = baseNamesBySys.value(s.systemId);
+        const QVariantList pList = planetsBySys.value(s.systemId);
+        systemsArr.append(QVariantMap{
+            {QStringLiteral("systemId"), s.systemId},
+            {QStringLiteral("naturalId"), s.naturalId},
+            {QStringLiteral("name"), s.name.isEmpty() ? s.naturalId : s.name},
+            {QStringLiteral("x"), s.x},
+            {QStringLiteral("y"), s.y},
+            {QStringLiteral("z"), s.z},
+            {QStringLiteral("isCx"), !cxCode.isEmpty()},
+            {QStringLiteral("cxCode"), cxCode},
+            {QStringLiteral("hasBase"), !bNames.isEmpty()},
+            {QStringLiteral("baseNames"), bNames},
+            {QStringLiteral("planetCount"), pList.size()},
+            {QStringLiteral("planets"), pList}
+        });
+    }
+
+    if (!hasCoords) {
+        minX = -500; maxX = 500; minY = -500; maxY = 500;
+    }
+
+    // Deduplicated undirected jump lanes (flat index pairs — avoids QVariantList auto-flatten!)
+    QVariantList edgesArr;
+    for (int i = 0; i < sysIds.size(); ++i) {
+        const StarSystem &s = sysMap.value(sysIds[i]);
+        for (const QString &conn : s.connections) {
+            const int j = sysIdxById.value(conn, -1);
+            if (j > i) {
+                edgesArr.append(i);
+                edgesArr.append(j);
+            }
+        }
+    }
+
+    // Active flight route
+    QVariantList routeStops;
+    for (const auto &sr : activeSim.stops) {
+        const int sIdx = sysIdxById.value(sr.systemId, -1);
+        routeStops.append(QVariantMap{
+            {QStringLiteral("stopIndex"), sr.stopIndex},
+            {QStringLiteral("systemIdx"), sIdx},
+            {QStringLiteral("label"), sr.label},
+            {QStringLiteral("isStation"), sr.isStation},
+            {QStringLiteral("hasAlert"), !sr.alerts.isEmpty() || !sr.stockWarnings.isEmpty()},
+            {QStringLiteral("status"), !sr.alerts.isEmpty() ? QStringLiteral("BLOCKED")
+                                       : (!sr.stockWarnings.isEmpty() ? QStringLiteral("TIGHT") : QStringLiteral("CLEAR"))}
+        });
+    }
+
+    QVariantList routeLegs;
+    for (const auto &lr : activeSim.legs) {
+        QVariantList pathIdx;
+        for (const QString &sid : lr.systemIds) {
+            const int idx = sysIdxById.value(sid, -1);
+            if (idx >= 0)
+                pathIdx.append(idx);
+        }
+        routeLegs.append(QVariantMap{
+            {QStringLiteral("legIndex"), lr.legIndex},
+            {QStringLiteral("pathSystemIndices"), pathIdx},
+            {QStringLiteral("status"), lr.status},
+            {QStringLiteral("tone"), lr.statusTone},
+            {QStringLiteral("jumps"), lr.jumpCount},
+            {QStringLiteral("parsecs"), lr.totalParsecs},
+            {QStringLiteral("sfBurn"), lr.sfBurn},
+            {QStringLiteral("ffBurn"), lr.ffBurn},
+            {QStringLiteral("holdPct"), lr.holdPct}
+        });
+    }
+
+    // Other saved flights for visual comparison on the map
+    QVariantList otherRoutes;
+    for (int f = 0; f < m_flights.size(); ++f) {
+        if (f == m_selectedFlightIndex)
+            continue;
+        const auto &fp = m_flights[f];
+        if (fp.stops.size() < 2)
+            continue;
+        QVariantList oLegs;
+        for (int i = 0; i + 1 < fp.stops.size(); ++i) {
+            const auto rlA = m_galaxy.resolveLocation(fp.stops[i].locationId, m_company, m_gameData);
+            const auto rlB = m_galaxy.resolveLocation(fp.stops[i + 1].locationId, m_company, m_gameData);
+            const QString sidA = rlA.valid ? rlA.systemId : fp.stops[i].systemId;
+            const QString sidB = rlB.valid ? rlB.systemId : fp.stops[i + 1].systemId;
+            const auto rr = m_galaxy.findRoute(sidA, sidB);
+            if (rr.reachable) {
+                QVariantList pIdx;
+                for (const QString &sid : rr.systemIds) {
+                    const int idx = sysIdxById.value(sid, -1);
+                    if (idx >= 0)
+                        pIdx.append(idx);
+                }
+                oLegs.append(QVariantMap{{QStringLiteral("pathSystemIndices"), pIdx}});
+            }
+        }
+        if (!oLegs.isEmpty()) {
+            otherRoutes.append(QVariantMap{
+                {QStringLiteral("flightIndex"), f},
+                {QStringLiteral("name"), fp.name},
+                {QStringLiteral("legs"), oLegs}
+            });
+        }
+    }
+
+    // Live ship markers
+    QVariantList shipsArr;
+    for (const auto &sh : m_company.ships) {
+        const auto loc = m_galaxy.resolveLocation(sh.location, m_company, m_gameData);
+        const auto dst = sh.inFlight ? m_galaxy.resolveLocation(sh.destination, m_company, m_gameData) : ResolvedLocation{};
+        const int sIdx = loc.valid ? sysIdxById.value(loc.systemId, -1) : -1;
+        const int dIdx = dst.valid ? sysIdxById.value(dst.systemId, -1) : -1;
+        if (sIdx >= 0 || dIdx >= 0) {
+            const QString alias = m_settings.shipAliases.value(sh.registration.toUpper());
+            shipsArr.append(QVariantMap{
+                {QStringLiteral("name"), !alias.isEmpty() ? alias : sh.name},
+                {QStringLiteral("registration"), sh.registration},
+                {QStringLiteral("systemIdx"), sIdx >= 0 ? sIdx : dIdx},
+                {QStringLiteral("destSystemIdx"), dIdx},
+                {QStringLiteral("inFlight"), sh.inFlight}
+            });
+        }
+    }
+
+    // Home system index for quick camera focus
+    const auto homeLoc = m_galaxy.resolveLocation(
+        !m_settings.homePlanet.isEmpty() ? m_settings.homePlanet
+                                         : (!m_company.sites.isEmpty() ? m_company.sites.first().planetId : m_settings.exchange),
+        m_company, m_gameData);
+    const int homeSysIdx = homeLoc.valid ? sysIdxById.value(homeLoc.systemId, -1) : -1;
+
+    m_galaxyMapData = QVariantMap{
+        {QStringLiteral("systems"), systemsArr},
+        {QStringLiteral("edges"), edgesArr},
+        {QStringLiteral("homeSystemIdx"), homeSysIdx},
+        {QStringLiteral("activeRoute"), QVariantMap{
+            {QStringLiteral("stops"), routeStops},
+            {QStringLiteral("legs"), routeLegs}
+        }},
+        {QStringLiteral("otherRoutes"), otherRoutes},
+        {QStringLiteral("ships"), shipsArr},
+        {QStringLiteral("bounds"), QVariantMap{
+            {QStringLiteral("minX"), minX},
+            {QStringLiteral("maxX"), maxX},
+            {QStringLiteral("minY"), minY},
+            {QStringLiteral("maxY"), maxY}
+        }}
+    };
+}
+
+void Backend::setSelectedFlightIndex(int idx) {
+    if (idx < 0 || idx >= m_flights.size() || idx == m_selectedFlightIndex)
+        return;
+    m_selectedFlightIndex = idx;
+    recomputeFlights();
+}
+
+void Backend::createFlight(const QString &name) {
+    FlightPlan fp;
+    fp.id = FlightEngine::makeId(QStringLiteral("flt"));
+    fp.name = name.trimmed().isEmpty()
+                  ? QStringLiteral("Flight #%1").arg(m_flights.size() + 1)
+                  : name.trimmed();
+    if (!m_company.ships.isEmpty()) {
+        fp.shipId = m_company.ships.first().shipId;
+        fp.useLiveShipState = true;
+    } else {
+        fp.shipPreset = QStringLiteral("STARTER");
+        fp.useLiveShipState = false;
+    }
+    const QString homeId = !m_settings.homePlanet.isEmpty()
+                               ? m_settings.homePlanet
+                               : (!m_company.sites.isEmpty() ? m_company.sites.first().planetId : QString());
+    if (!homeId.isEmpty()) {
+        const auto rl = m_galaxy.resolveLocation(homeId, m_company, m_gameData);
+        FlightStop s1;
+        s1.id = FlightEngine::makeId(QStringLiteral("stp"));
+        s1.locationId = rl.valid ? rl.locationId : homeId;
+        s1.label = rl.valid ? rl.label : homeId;
+        s1.systemId = rl.systemId;
+        s1.systemNaturalId = rl.systemNaturalId;
+        fp.stops.push_back(s1);
+    }
+    m_flights.push_back(fp);
+    m_selectedFlightIndex = static_cast<int>(m_flights.size()) - 1;
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+    setActionNotice(QStringLiteral("Created flight \"%1\"").arg(fp.name));
+}
+
+void Backend::cloneActiveFlight() {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    FlightPlan copy = m_flights[m_selectedFlightIndex];
+    copy.id = FlightEngine::makeId(QStringLiteral("flt"));
+    copy.name = copy.name + QStringLiteral(" (Copy)");
+    for (auto &s : copy.stops) {
+        s.id = FlightEngine::makeId(QStringLiteral("stp"));
+        for (auto &a : s.actions)
+            a.id = FlightEngine::makeId(QStringLiteral("act"));
+    }
+    m_flights.push_back(copy);
+    m_selectedFlightIndex = static_cast<int>(m_flights.size()) - 1;
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+}
+
+void Backend::renameActiveFlight(const QString &name) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    const QString n = name.trimmed();
+    if (n.isEmpty())
+        return;
+    m_flights[m_selectedFlightIndex].name = n;
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+}
+
+void Backend::deleteActiveFlight() {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    m_flights.removeAt(m_selectedFlightIndex);
+    m_selectedFlightIndex = std::max(0, std::min(m_selectedFlightIndex, static_cast<int>(m_flights.size()) - 1));
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+}
+
+void Backend::setFlightShip(const QString &shipIdOrPreset) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    FlightPlan &fp = m_flights[m_selectedFlightIndex];
+    if (shipIdOrPreset.startsWith(QStringLiteral("PRESET:"))) {
+        fp.shipId.clear();
+        fp.shipPreset = shipIdOrPreset.mid(7).toUpper();
+        fp.useLiveShipState = false;
+    } else {
+        fp.shipId = shipIdOrPreset;
+        fp.useLiveShipState = true;
+    }
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+}
+
+void Backend::setFlightUseLiveState(bool live) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    m_flights[m_selectedFlightIndex].useLiveShipState = live;
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+}
+
+void Backend::setFlightCustomSpecs(double wCap, double vCap, double sfCap, double ffCap,
+                                   double startSf, double startFf) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    FlightPlan &fp = m_flights[m_selectedFlightIndex];
+    fp.customWeightCap = std::max(1.0, wCap);
+    fp.customVolumeCap = std::max(1.0, vCap);
+    fp.customStlCap = std::max(1.0, sfCap);
+    fp.customFtlCap = std::max(1.0, ffCap);
+    fp.startSf = std::max(0.0, startSf);
+    fp.startFf = std::max(0.0, startFf);
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+}
+
+void Backend::addFlightStop(const QString &locationId) {
+    if (m_flights.isEmpty())
+        createFlight();
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    const QString trimmed = locationId.trimmed();
+    if (trimmed.isEmpty())
+        return;
+    const auto rl = m_galaxy.resolveLocation(trimmed, m_company, m_gameData);
+    FlightStop s;
+    s.id = FlightEngine::makeId(QStringLiteral("stp"));
+    s.locationId = rl.valid ? rl.locationId : trimmed;
+    s.label = rl.valid ? rl.label : trimmed;
+    s.systemId = rl.systemId;
+    s.systemNaturalId = rl.systemNaturalId;
+    s.isStation = rl.isStation;
+    s.exchangeCode = rl.exchangeCode;
+    m_flights[m_selectedFlightIndex].stops.push_back(s);
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+}
+
+void Backend::moveFlightStop(int idx, int delta) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    auto &stops = m_flights[m_selectedFlightIndex].stops;
+    const int dst = idx + delta;
+    if (idx < 0 || idx >= stops.size() || dst < 0 || dst >= stops.size())
+        return;
+    stops.swapItemsAt(idx, dst);
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+}
+
+void Backend::removeFlightStop(int idx) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    auto &stops = m_flights[m_selectedFlightIndex].stops;
+    if (idx < 0 || idx >= stops.size())
+        return;
+    stops.removeAt(idx);
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+}
+
+void Backend::setFlightLegFuelOverride(int stopIdx, double sfOverride, double ffOverride) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    auto &stops = m_flights[m_selectedFlightIndex].stops;
+    if (stopIdx < 0 || stopIdx >= stops.size())
+        return;
+    stops[stopIdx].overrideSf = sfOverride;
+    stops[stopIdx].overrideFf = ffOverride;
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+}
+
+void Backend::addFlightAction(int stopIdx, const QString &typeStr, const QString &ticker,
+                              double qty, double customW, double customV, const QString &note) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    auto &stops = m_flights[m_selectedFlightIndex].stops;
+    if (stopIdx < 0 || stopIdx >= stops.size())
+        return;
+    const QString t = ticker.trimmed().toUpper();
+    const FlightActionType type = FlightEngine::actionTypeFromString(typeStr);
+    const QString finalTicker = (type == FlightActionType::RefuelSf) ? QStringLiteral("SF")
+                                : (type == FlightActionType::RefuelFf) ? QStringLiteral("FF") : t;
+    if (finalTicker.isEmpty() || qty <= 0.0)
+        return;
+    stops[stopIdx].actions.push_back({
+        FlightEngine::makeId(QStringLiteral("act")), type, finalTicker, qty, customW, customV, note
+    });
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+}
+
+void Backend::updateFlightActionQty(int stopIdx, int actionIdx, double qty) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    auto &stops = m_flights[m_selectedFlightIndex].stops;
+    if (stopIdx < 0 || stopIdx >= stops.size())
+        return;
+    auto &acts = stops[stopIdx].actions;
+    if (actionIdx < 0 || actionIdx >= acts.size())
+        return;
+    if (qty <= 0.0) {
+        acts.removeAt(actionIdx);
+    } else {
+        acts[actionIdx].qty = qty;
+    }
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+}
+
+void Backend::removeFlightAction(int stopIdx, int actionIdx) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    auto &stops = m_flights[m_selectedFlightIndex].stops;
+    if (stopIdx < 0 || stopIdx >= stops.size())
+        return;
+    auto &acts = stops[stopIdx].actions;
+    if (actionIdx < 0 || actionIdx >= acts.size())
+        return;
+    acts.removeAt(actionIdx);
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+}
+
+void Backend::fillExactFuelForStop(int stopIdx) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    FlightPlan &fp = m_flights[m_selectedFlightIndex];
+    if (stopIdx < 0 || stopIdx >= fp.stops.size())
+        return;
+    const FlightSimResult sim = FlightEngine::simulate(fp, m_gameData, m_galaxy, m_company, m_settings, currencyCode());
+    const RefuelNeeded rn = FlightEngine::computeRefuelNeeded(sim, stopIdx);
+    if (rn.sfAddable > 0.0) {
+        fp.stops[stopIdx].actions.push_back({
+            FlightEngine::makeId(QStringLiteral("act")), FlightActionType::RefuelSf,
+            QStringLiteral("SF"), rn.sfAddable, 0.0, 0.0, QStringLiteral("Auto-fill")
+        });
+    }
+    if (rn.ffAddable > 0.0) {
+        fp.stops[stopIdx].actions.push_back({
+            FlightEngine::makeId(QStringLiteral("act")), FlightActionType::RefuelFf,
+            QStringLiteral("FF"), rn.ffAddable, 0.0, 0.0, QStringLiteral("Auto-fill")
+        });
+    }
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+    if (rn.needsIntermediateRefuel)
+        setActionNotice(QStringLiteral("Filled tanks to max — an intermediate refuel stop is still needed for this route!"));
+    else if (rn.sfAddable > 0.0 || rn.ffAddable > 0.0)
+        setActionNotice(QStringLiteral("Added +%1 SF / +%2 FF to Stop %3")
+                            .arg(qRound(rn.sfAddable)).arg(qRound(rn.ffAddable)).arg(stopIdx + 1));
+    else
+        setActionNotice(QStringLiteral("Tanks already cover all remaining legs."));
+}
+
+void Backend::loadBaseSurplusAtStop(int stopIdx) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    FlightPlan &fp = m_flights[m_selectedFlightIndex];
+    if (stopIdx < 0 || stopIdx >= fp.stops.size())
+        return;
+    int added = 0;
+    for (const auto &v : m_burnList) {
+        const auto m = v.toMap();
+        const double surp = m.value(QStringLiteral("surplus")).toDouble();
+        const QString t = m.value(QStringLiteral("ticker")).toString();
+        if (surp >= 1.0 && !t.isEmpty()) {
+            fp.stops[stopIdx].actions.push_back({
+                FlightEngine::makeId(QStringLiteral("act")), FlightActionType::Load,
+                t, std::floor(surp), 0.0, 0.0, QStringLiteral("Base Surplus")
+            });
+            added++;
+        }
+    }
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+    setActionNotice(added > 0
+                        ? QStringLiteral("Loaded %1 surplus commodity row(s) onto Stop %2").arg(added).arg(stopIdx + 1)
+                        : QStringLiteral("No positive surplus available right now."));
+}
+
+void Backend::unloadAllAtStop(int stopIdx) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    FlightPlan &fp = m_flights[m_selectedFlightIndex];
+    if (stopIdx < 0 || stopIdx >= fp.stops.size())
+        return;
+    const FlightSimResult sim = FlightEngine::simulate(fp, m_gameData, m_galaxy, m_company, m_settings, currencyCode());
+    if (stopIdx >= sim.stops.size())
+        return;
+    for (const auto &cr : sim.stops[stopIdx].cargoAfter) {
+        fp.stops[stopIdx].actions.push_back({
+            FlightEngine::makeId(QStringLiteral("act")), FlightActionType::Unload,
+            cr.ticker, cr.qty, 0.0, 0.0, QStringLiteral("Unload All")
+        });
+    }
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+}
+
+void Backend::sellAllAtStop(int stopIdx) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    FlightPlan &fp = m_flights[m_selectedFlightIndex];
+    if (stopIdx < 0 || stopIdx >= fp.stops.size())
+        return;
+    const FlightSimResult sim = FlightEngine::simulate(fp, m_gameData, m_galaxy, m_company, m_settings, currencyCode());
+    if (stopIdx >= sim.stops.size())
+        return;
+    for (const auto &cr : sim.stops[stopIdx].cargoAfter) {
+        fp.stops[stopIdx].actions.push_back({
+            FlightEngine::makeId(QStringLiteral("act")), FlightActionType::Sell,
+            cr.ticker, cr.qty, 0.0, 0.0, QStringLiteral("Sell All")
+        });
+    }
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+}
+
+void Backend::pairCargoDropoff(int fromStopIdx, int toStopIdx, const QString &ticker,
+                               double qty, bool isSell) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    FlightPlan &fp = m_flights[m_selectedFlightIndex];
+    if (toStopIdx < 0 || toStopIdx >= fp.stops.size() || qty <= 0.0)
+        return;
+    fp.stops[toStopIdx].actions.push_back({
+        FlightEngine::makeId(QStringLiteral("act")),
+        isSell ? FlightActionType::Sell : FlightActionType::Unload,
+        ticker.toUpper(), qty, 0.0, 0.0,
+        QStringLiteral("Paired from Stop %1").arg(fromStopIdx + 1)
+    });
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+    setActionNotice(QStringLiteral("Scheduled %1 %2 %3 at Stop %4")
+                        .arg(isSell ? QStringLiteral("SELL") : QStringLiteral("UNLOAD"))
+                        .arg(qRound(qty)).arg(ticker.toUpper()).arg(toStopIdx + 1));
+}
+
+void Backend::convertQuickTripToFlight() {
+    FlightPlan fp = FlightEngine::convertQuickTripToFlight(
+        m_haul, m_shopping, m_company, m_galaxy, m_gameData, m_settings);
+    m_flights.push_back(fp);
+    m_selectedFlightIndex = static_cast<int>(m_flights.size()) - 1;
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+    setActionNotice(QStringLiteral("Converted CX Quick Trip into multi-leg flight \"%1\"").arg(fp.name));
+}
+
+void Backend::appendContractToFlight(const QString &contractLocalId) {
+    if (m_flights.isEmpty())
+        createFlight(QStringLiteral("Contract Run"));
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    for (const auto &c : m_company.contracts) {
+        if (c.contractLocalId == contractLocalId) {
+            const bool ok = FlightEngine::appendContractStops(
+                m_flights[m_selectedFlightIndex], c, m_galaxy, m_company, m_gameData);
+            if (ok) {
+                m_store.saveFlights(m_flights);
+                recomputeFlights();
+                setActionNotice(QStringLiteral("Imported contract %1 into flight plan").arg(contractLocalId));
+            }
+            return;
+        }
+    }
+}
+
+QVariantMap Backend::resolveFlightLocation(const QString &query) const {
+    const auto rl = m_galaxy.resolveLocation(query, m_company, m_gameData);
+    return QVariantMap{
+        {QStringLiteral("valid"), rl.valid},
+        {QStringLiteral("locationId"), rl.locationId},
+        {QStringLiteral("label"), rl.label},
+        {QStringLiteral("systemNaturalId"), rl.systemNaturalId},
+        {QStringLiteral("isStation"), rl.isStation}
+    };
+}
+
+QVariantMap Backend::previewOptimizeFlight(int startIdx, int endIdx, bool returnToStart,
+                                           bool minimizeJumps, bool respectCargoOrder) const {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return QVariantMap{{QStringLiteral("valid"), false}, {QStringLiteral("message"), QStringLiteral("No flight selected.")}};
+    OptimizeRouteOptions opts;
+    opts.startStopIndex = startIdx;
+    opts.endStopIndex = endIdx;
+    opts.returnToStart = returnToStart;
+    opts.minimizeJumps = minimizeJumps;
+    opts.respectCargoOrder = respectCargoOrder;
+    const OptimizeRouteResult res = FlightEngine::optimizeRoute(
+        m_flights[m_selectedFlightIndex], opts, m_gameData, m_galaxy, m_company, m_settings, currencyCode());
+    QVariantList idxList;
+    for (int i : res.orderedStopIndices)
+        idxList.append(i);
+    return QVariantMap{
+        {QStringLiteral("valid"), res.valid},
+        {QStringLiteral("improved"), res.improved},
+        {QStringLiteral("appendReturnStop"), res.appendReturnStop},
+        {QStringLiteral("orderedStopIndices"), idxList},
+        {QStringLiteral("orderedLabels"), res.orderedLabels},
+        {QStringLiteral("oldJumps"), res.oldJumps},
+        {QStringLiteral("oldParsecs"), res.oldParsecs},
+        {QStringLiteral("oldFf"), res.oldFf},
+        {QStringLiteral("newJumps"), res.newJumps},
+        {QStringLiteral("newParsecs"), res.newParsecs},
+        {QStringLiteral("newFf"), res.newFf},
+        {QStringLiteral("savedJumps"), res.oldJumps - res.newJumps},
+        {QStringLiteral("savedParsecs"), res.oldParsecs - res.newParsecs},
+        {QStringLiteral("savedFf"), res.oldFf - res.newFf},
+        {QStringLiteral("message"), res.message}
+    };
+}
+
+void Backend::applyOptimizeFlight(int startIdx, int endIdx, bool returnToStart,
+                                  bool minimizeJumps, bool respectCargoOrder) {
+    if (m_selectedFlightIndex < 0 || m_selectedFlightIndex >= m_flights.size())
+        return;
+    OptimizeRouteOptions opts;
+    opts.startStopIndex = startIdx;
+    opts.endStopIndex = endIdx;
+    opts.returnToStart = returnToStart;
+    opts.minimizeJumps = minimizeJumps;
+    opts.respectCargoOrder = respectCargoOrder;
+    FlightPlan &fp = m_flights[m_selectedFlightIndex];
+    const OptimizeRouteResult res = FlightEngine::optimizeRoute(
+        fp, opts, m_gameData, m_galaxy, m_company, m_settings, currencyCode());
+    if (!res.valid) {
+        setActionNotice(res.message);
+        return;
+    }
+    FlightEngine::applyOptimizedOrder(fp, res);
+    m_store.saveFlights(m_flights);
+    recomputeFlights();
+    setActionNotice(QStringLiteral("Optimized \"%1\": %2").arg(fp.name, res.message));
 }

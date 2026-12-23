@@ -235,15 +235,15 @@ Window {
         },
         {
             code: "06. TRIP",
-            title: qsTr("06. TRIP — Round-Trip Haul & Shopping Planner"),
-            summary: qsTr("Combine outbound export sales with return CX shopping, verify Buying Power & 500t/500m³ hold limits, and check whether a flight is worth the fuel."),
+            title: qsTr("06. TRIP — Quick Trip, Flight Planner & Galaxy Map"),
+            summary: qsTr("Use CX Quick Trip for fast 2-leg base-to-CX runs, or switch to Flight Planner & Map for multi-stop routes, per-leg weight/volume/fuel simulation, contract legs, and a zoomable galaxy map."),
             sections: [
                 {
                     cmd: "VERDICT",
-                    title: qsTr("Trip Verdict & Buying Power at CX"),
+                    title: qsTr("CX Quick Trip: Verdict & Buying Power"),
                     image: "qrc:/help/06_trip.png",
                     imageCaption: qsTr("06. TRIP — Round-Trip Haul Out, Return Shopping, Buying Power & Trip Verdict"),
-                    body: qsTr("• Buying Power at CX = Current Liquid Cash + Outbound Sales Revenue. Selling your exports at the CX funds your return shopping list in the same trip!\n• After Shop: Remaining cash balance once you buy everything on your Return Shopping list (turns red if you exceed Buying Power).\n• TRIP VERDICT:\n  - WORTH IT (green): Round-trip fuel cost is ≤10% of total cargo value moved (exports + return purchases) and fits within cash & ship hold.\n  - LOW MARGIN (amber): Fuel eats 10–25% of cargo value — consider waiting for more surplus or combining a shopping run.\n  - OVER BUDGET / OVER HOLD (red): Click 'FIT BUDGET & HOLD' to trim automatically."),
+                    body: qsTr("• Buying Power at CX = Current Liquid Cash + Outbound Sales Revenue. Selling your exports at the CX funds your return shopping list in the same trip!\n• After Shop: Remaining cash balance once you buy everything on your Return Shopping list (turns red if you exceed Buying Power).\n• TRIP VERDICT:\n  - WORTH IT (green): Round-trip fuel cost is ≤10% of total cargo value moved (exports + return purchases) and fits within cash & ship hold.\n  - LOW MARGIN (amber): Fuel eats 10–25% of cargo value — consider waiting for more surplus or combining a shopping run.\n  - OVER BUDGET / OVER HOLD (red): Click 'FIT BUDGET & HOLD' to trim automatically.\n• Click '→ OPEN IN FLIGHT PLANNER' anytime to convert your Quick Trip into an editable multi-leg flight itinerary."),
                     tip: qsTr("Always check both Outbound Hold % and Return Hold % — starter ships hold 500t AND 500m³ (whichever hits 100% first caps the load).")
                 },
                 {
@@ -257,6 +257,18 @@ Window {
                     title: qsTr("Return Shopping Leg (CX → Base) & FIT BUDGET & HOLD"),
                     body: qsTr("Add items from anywhere in the app ('+' in XIT BURN, '+ SHOP' in 02. PLAN / 05. MARKET / CONTD, '+14d' in EMP IO, or MAT Inspector) — every button lets you type a custom amount or step by -100, -10, -1, +1, +10, or +100! On 06. TRIP you can also edit any row inline with the same stepper or use the one-click toolbar:\n\n• + BURN RESTOCK: Adds all consumables/inputs below 14 days.\n• + PLAN BUILD: Adds net missing construction prefabs for your active plan.\n• + BASE FUEL: Tops up your home base SF & FF fuel reserves.\n• + REPAIRS: Adds net missing repair mats for every building/ship at ≤80% condition.\n• FIT BUDGET & HOLD: Automatically trims lower-priority items in strict priority order (FUEL → BURN → BUILD/MANUAL) until your shopping list fits BOTH your Buying Power at CX and your ship's 500t / 500m³ hold!"),
                     tip: qsTr("Priority order ensures you never accidentally trim return fuel or critical workforce consumables when buying construction prefabs.")
+                },
+                {
+                    cmd: "FLT PLAN",
+                    title: qsTr("Multi-Leg Flight Planner (Pickups, Drop-offs & Fuel)"),
+                    body: qsTr("Switch to the 'FLIGHT PLANNER & MAP' sub-tab to plan complex multi-stop journeys across bases, CX stations, warehouses, and planets:\n\n• Live Ship Specs & Presets: Choose any real FIO ship (auto-loading exact cargo hold caps, SF/FF tank capacities, ship volume, flow rate, and optional live cargo/fuel) or Starter / WCB / VCB / LCB / Custom presets.\n• Per-Stop Actions (MANIFEST): Schedule LOAD, UNLOAD, BUY, SELL, REFUEL_SF, and REFUEL_FF at every stop with instant base-store stock reality checks.\n• Per-Leg Simulation: Uses exact FIO star-system 3D parsec routing to calculate hops, parsecs, FTL (FF) and STL (SF) fuel burn, remaining tank levels, and carried Weight/Volume % — flagging OVERWEIGHT, OVER-VOLUME, SHORT SF/FF, LOW FUEL, or NEGATIVE CARGO automatically. Click any leg's fuel pill to override with exact APEX SFC values.\n• ⚡ OPTIMIZE ROUTE: Pick a Start stop, optional End stop (or Open-ended / Return to Start), choose MIN FUEL or MIN JUMPS, and keep pickups before drop-offs automatically. Uses exact Held-Karp optimization (≤12 free stops) with live savings preview — and you can still rearrange any stop manually with ↑ / ↓ afterwards.\n• One-Click Helpers: '+ CONTRACT' imports active FIO shipping/delivery contracts; '+ FILL NEEDED FUEL' adds exact SF/FF needed for remaining legs; '→ DROP' pairs on-board cargo straight into the next stop; save & clone reusable routes in flights.json."),
+                    tip: qsTr("Use the SPLIT / MAP / MANIFEST toggle to focus full-screen on either the Galaxy Map or the stop cargo manifests.")
+                },
+                {
+                    cmd: "GALAXY",
+                    title: qsTr("Interactive Zoomable Galaxy Map"),
+                    body: qsTr("Visualizes all synced star systems, jump lanes, CX hubs, bases, live ships, and multi-leg flight paths:\n\n• Pan & Zoom: Drag to pan and scroll to zoom smoothly from full Galaxy view down to Region labels and System orbital rings showing individual planets and CX stations.\n• Clean Focus & Direction: FOCUS LEG mode (default) spotlights your selected leg with outlined Bezier chevrons while dimming the rest of the route — toggle ALL LEGS anytime in the RUN bar. Jump-through transit systems show hollow rings (○) so you can easily tell them apart from numbered landing stops.\n• Click to Act: Double-click any system to zoom in; single-click to open its System Drawer and add any planet or CX station directly as a flight stop ('+ STOP'). Click any numbered Stop pin or RUN leg chip to inspect that stop's manifest."),
+                    tip: qsTr("If planets inside a system aren't listed yet, click 'SYNC 4,576 PLANETS' in 04. FINDER once to populate the full offline index.")
                 }
             ]
         },
