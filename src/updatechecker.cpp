@@ -21,9 +21,61 @@ namespace prun {
 
 namespace {
 
+#ifdef PRUNOPS_DEV_BUILD
+constexpr const char *kLatestReleaseApi = "https://api.github.com/repos/raqune89/prunops-dev/releases?per_page=10";
+constexpr const char *kSetupAssetName = "prunops-dev-windows-x64-setup.exe";
+constexpr const char *kZipAssetName = "prunops-dev-windows-x64.zip";
+constexpr bool kAllowPrerelease = true;
+
+QString resolveDevGitHubToken() {
+    const QString env1 = qEnvironmentVariable("PRUNOPS_DEV_GITHUB_TOKEN").trimmed();
+    if (!env1.isEmpty())
+        return env1;
+    const QString env2 = qEnvironmentVariable("GITHUB_TOKEN").trimmed();
+    if (!env2.isEmpty())
+        return env2;
+
+    // Try GitHub CLI token if available
+    {
+        QProcess gh;
+        gh.start(QStringLiteral("gh"), {QStringLiteral("auth"), QStringLiteral("token")});
+        if (gh.waitForFinished(1500) && gh.exitCode() == 0) {
+            const QString tok = QString::fromUtf8(gh.readAllStandardOutput()).trimmed();
+            if (!tok.isEmpty())
+                return tok;
+        }
+    }
+
+    // Try non-interactive git credential helper for private raqune89/prunops-dev
+    {
+        QProcess cred;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
+        cred.setProcessEnvironment(env);
+        cred.start(QStringLiteral("git"), {QStringLiteral("credential"), QStringLiteral("fill")});
+        if (cred.waitForStarted(1000)) {
+            cred.write("protocol=https\nhost=github.com\n\n");
+            cred.closeWriteChannel();
+            if (cred.waitForFinished(1500) && cred.exitCode() == 0) {
+                const QString out = QString::fromUtf8(cred.readAllStandardOutput());
+                for (const QString &line : out.split('\n')) {
+                    if (line.startsWith(QStringLiteral("password="))) {
+                        const QString tok = line.mid(9).trimmed();
+                        if (!tok.isEmpty())
+                            return tok;
+                    }
+                }
+            }
+        }
+    }
+    return {};
+}
+#else
 constexpr const char *kLatestReleaseApi = "https://api.github.com/repos/raqune89/prunops/releases/latest";
 constexpr const char *kSetupAssetName = "prunops-windows-x64-setup.exe";
 constexpr const char *kZipAssetName = "prunops-windows-x64.zip";
+constexpr bool kAllowPrerelease = false;
+#endif
 constexpr const char *kChecksumsAssetName = "SHA256SUMS.txt";
 
 QVector<int> parseSemverParts(const QString &raw) {
@@ -47,6 +99,11 @@ QNetworkRequest makeGitHubRequest(const QUrl &url, bool apiJson) {
                   QStringLiteral("prunops/%1 (+https://github.com/raqune89/prunops)").arg(QStringLiteral(PRUNOPS_VERSION)));
     if (apiJson)
         req.setRawHeader("Accept", "application/vnd.github+json");
+#ifdef PRUNOPS_DEV_BUILD
+    static const QString devToken = resolveDevGitHubToken();
+    if (!devToken.isEmpty() && apiJson)
+        req.setRawHeader("Authorization", QByteArray("Bearer ") + devToken.toUtf8());
+#endif
     return req;
 }
 
@@ -74,19 +131,64 @@ bool UpdateChecker::isNewerVersion(const QString &candidate, const QString &curr
         if (a[i] != b[i])
             return a[i] > b[i];
     }
-    return false;
+
+    // SemVer 2.0 pre-release comparison (e.g. 0.3.0 > 0.3.0-dev.10 > 0.3.0-dev.2)
+    const QString preA = cNorm.contains('-') ? cNorm.section('-', 1) : QString();
+    const QString preB = curNorm.contains('-') ? curNorm.section('-', 1) : QString();
+    if (preA == preB)
+        return false;
+    if (preA.isEmpty())
+        return true;  // stable > prerelease
+    if (preB.isEmpty())
+        return false; // prerelease < stable
+
+    const QStringList idA = preA.split('.', Qt::SkipEmptyParts);
+    const QStringList idB = preB.split('.', Qt::SkipEmptyParts);
+    const int n = std::min(idA.size(), idB.size());
+    for (int i = 0; i < n; ++i) {
+        if (idA[i] == idB[i])
+            continue;
+        bool numA = false, numB = false;
+        const int vA = idA[i].toInt(&numA);
+        const int vB = idB[i].toInt(&numB);
+        if (numA && numB)
+            return vA > vB;
+        if (numA != numB)
+            return numB; // numeric < non-numeric per SemVer 2.0
+        return QString::compare(idA[i], idB[i], Qt::CaseSensitive) > 0;
+    }
+    return idA.size() > idB.size();
 }
 
-QVariantMap UpdateChecker::parseLatestReleaseJson(const QByteArray &jsonBytes, const QString &currentVersion) {
+QVariantMap UpdateChecker::parseLatestReleaseJson(const QByteArray &jsonBytes, const QString &currentVersion,
+                                                  bool allowPrerelease) {
     QVariantMap out;
     out.insert(QStringLiteral("valid"), false);
     const QJsonDocument doc = QJsonDocument::fromJson(jsonBytes);
-    if (!doc.isObject())
-        return out;
 
-    const QJsonObject o = doc.object();
-    if (o.value(QStringLiteral("draft")).toBool(false) || o.value(QStringLiteral("prerelease")).toBool(false))
+    QJsonObject o;
+    if (doc.isObject()) {
+        const QJsonObject cand = doc.object();
+        if (cand.value(QStringLiteral("draft")).toBool(false))
+            return out;
+        if (!allowPrerelease && cand.value(QStringLiteral("prerelease")).toBool(false))
+            return out;
+        o = cand;
+    } else if (doc.isArray()) {
+        for (const QJsonValue &v : doc.array()) {
+            const QJsonObject cand = v.toObject();
+            if (cand.value(QStringLiteral("draft")).toBool(false))
+                continue;
+            if (!allowPrerelease && cand.value(QStringLiteral("prerelease")).toBool(false))
+                continue;
+            o = cand;
+            break;
+        }
+        if (o.isEmpty())
+            return out;
+    } else {
         return out;
+    }
 
     const QString tag = o.value(QStringLiteral("tag_name")).toString();
     const QString ver = normalizeVersion(tag);
@@ -264,7 +366,7 @@ void UpdateChecker::checkLatest(const QString &currentVersion, bool userInitiate
             return;
         }
 
-        const QVariantMap parsed = parseLatestReleaseJson(reply->readAll(), m_currentVersion);
+        const QVariantMap parsed = parseLatestReleaseJson(reply->readAll(), m_currentVersion, kAllowPrerelease);
         m_checking = false;
         if (!parsed.value(QStringLiteral("valid")).toBool()) {
             m_statusText.clear();

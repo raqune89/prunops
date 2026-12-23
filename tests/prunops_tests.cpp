@@ -949,7 +949,40 @@ private slots:
         QVERIFY(prun::UpdateChecker::isNewerVersion("0.2.0", "0.1.99"));
         QVERIFY(!prun::UpdateChecker::isNewerVersion("v0.1.6", "0.1.6"));
         QVERIFY(!prun::UpdateChecker::isNewerVersion("v0.1.5", "0.1.6"));
+        // SemVer 2.0 pre-release comparison (Dev track)
+        QVERIFY(prun::UpdateChecker::isNewerVersion("0.3.0-dev.3", "0.3.0-dev.2"));
+        QVERIFY(prun::UpdateChecker::isNewerVersion("0.3.0-dev.10", "0.3.0-dev.2"));
+        QVERIFY(prun::UpdateChecker::isNewerVersion("0.3.0", "0.3.0-dev.3"));
+        QVERIFY(!prun::UpdateChecker::isNewerVersion("0.3.0-dev.3", "0.3.0"));
+        QVERIFY(!prun::UpdateChecker::isNewerVersion("0.3.0-dev.2", "0.3.0-dev.3"));
 
+        const QByteArray relArrayJson =
+            "["
+            "{\"tag_name\":\"v0.3.0-dev.3\",\"draft\":false,\"prerelease\":true,"
+            "\"html_url\":\"https://github.com/raqune89/prunops-dev/releases/tag/v0.3.0-dev.3\","
+            "\"body\":\"Dev test release\",\"assets\":[]}"
+            "]";
+        const QVariantMap devParsed = prun::UpdateChecker::parseLatestReleaseJson(relArrayJson, "0.3.0-dev.2", true);
+        QCOMPARE(devParsed.value("valid").toBool(), true);
+        QCOMPARE(devParsed.value("hasUpdate").toBool(), true);
+        QCOMPARE(devParsed.value("version").toString(), QString("0.3.0-dev.3"));
+        const QVariantMap prodIgnored = prun::UpdateChecker::parseLatestReleaseJson(relArrayJson, "0.3.0-dev.2", false);
+        QCOMPARE(prodIgnored.value("valid").toBool(), false);
+
+#ifdef PRUNOPS_DEV_BUILD
+        const QByteArray relJson =
+            "{"
+            "\"tag_name\":\"v0.1.7\","
+            "\"draft\":false,"
+            "\"prerelease\":false,"
+            "\"html_url\":\"https://github.com/raqune89/prunops-dev/releases/tag/v0.1.7\","
+            "\"body\":\"### Added\\n- Auto-update support\","
+            "\"assets\":["
+            "  {\"name\":\"prunops-dev-windows-x64-setup.exe\",\"size\":34446729,\"browser_download_url\":\"https://example.invalid/setup.exe\"},"
+            "  {\"name\":\"SHA256SUMS.txt\",\"size\":188,\"browser_download_url\":\"https://example.invalid/SHA256SUMS.txt\"}"
+            "]"
+            "}";
+#else
         const QByteArray relJson =
             "{"
             "\"tag_name\":\"v0.1.7\","
@@ -962,6 +995,7 @@ private slots:
             "  {\"name\":\"SHA256SUMS.txt\",\"size\":188,\"browser_download_url\":\"https://example.invalid/SHA256SUMS.txt\"}"
             "]"
             "}";
+#endif
         const QVariantMap parsed = prun::UpdateChecker::parseLatestReleaseJson(relJson, "0.1.6");
         QCOMPARE(parsed.value("valid").toBool(), true);
         QCOMPARE(parsed.value("hasUpdate").toBool(), true);

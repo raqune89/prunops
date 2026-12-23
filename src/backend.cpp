@@ -107,7 +107,12 @@ Backend::Backend(const QString &dataDir, const QString &envImportPath, bool auto
             {QStringLiteral("currentVersion"), curVer},
             {QStringLiteral("notes"), notes},
             {QStringLiteral("releaseUrl"),
-             QStringLiteral("https://github.com/raqune89/prunops/releases/tag/v%1").arg(curVer)}
+#ifdef PRUNOPS_DEV_BUILD
+             QStringLiteral("https://github.com/raqune89/prunops-dev/releases/tag/v%1").arg(curVer)
+#else
+             QStringLiteral("https://github.com/raqune89/prunops/releases/tag/v%1").arg(curVer)
+#endif
+            }
         };
         m_settings.lastSeenVersion = curVer;
         m_store.saveSettings(m_settings);

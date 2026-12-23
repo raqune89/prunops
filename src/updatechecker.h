@@ -19,7 +19,8 @@ public:
     // Pure testable helpers
     static QString normalizeVersion(const QString &raw);
     static bool isNewerVersion(const QString &candidate, const QString &current);
-    static QVariantMap parseLatestReleaseJson(const QByteArray &jsonBytes, const QString &currentVersion);
+    static QVariantMap parseLatestReleaseJson(const QByteArray &jsonBytes, const QString &currentVersion,
+                                              bool allowPrerelease = false);
     static QString extractExpectedSha256(const QByteArray &checksumsBytes, const QString &fileName);
     static QString sha256FileHex(const QString &filePath);
     static QString extractChangelogSince(const QString &changelogMarkdown,

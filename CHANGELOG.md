@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.3.0-dev.2] - 2026-12-23
+
+### Added
+- **Dev-Channel Pre-Release Update Checker (`UpdateChecker`):**
+  - Dev builds (`PRUNOPS_DEV_BUILD`) now check `raqune89/prunops-dev` pre-releases (using `PRUNOPS_DEV_GITHUB_TOKEN`, `GITHUB_TOKEN`, `gh auth token`, or non-interactive `git credential fill` when available) while Production continues checking public `raqune89/prunops/releases/latest`.
+  - Upgraded `UpdateChecker::isNewerVersion()` to full SemVer 2.0 pre-release comparison (`0.3.0 > 0.3.0-dev.10 > 0.3.0-dev.2`).
+
+---
+
 ## [0.3.0-dev.1] - 2026-12-23
 
 ### Added
