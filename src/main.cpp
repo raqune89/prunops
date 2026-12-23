@@ -1,4 +1,5 @@
 // prunops — Prosperous Universe base planner and operations center.
+// Dev update-checker verification bump (0.3.0-dev.3).
 
 #include <QCoreApplication>
 #include <QDir>

@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.3.0-dev.3] - 2026-12-23
+
+### Changed
+- Minor code comment bump published ahead of local `TEST PrUn Ops` (`0.3.0-dev.2`) to verify the live in-app Dev Update Checker on Linux and Windows.
+
+---
+
 ## [0.3.0-dev.2] - 2026-12-23
 
 ### Added
