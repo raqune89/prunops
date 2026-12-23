@@ -3,7 +3,7 @@
 ; Upgrades cleanly in-place while preserving all user data in %LOCALAPPDATA%\prunops\.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.2"
+  #define MyAppVersion "0.2.0"
 #endif
 
 #ifdef MyDevBuild

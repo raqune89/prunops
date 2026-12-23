@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(prunops VERSION 0.2.0 LANGUAGES C CXX)
 
-set(PRUNOPS_VERSION_SUFFIX "-dev.1" CACHE STRING "Optional pre-release version suffix (e.g. -dev.1; empty on prod)")
+set(PRUNOPS_VERSION_SUFFIX "" CACHE STRING "Optional pre-release version suffix (e.g. -dev.1; empty on prod)")
 set(PRUNOPS_FULL_VERSION "${PROJECT_VERSION}${PRUNOPS_VERSION_SUFFIX}")
 
 set(CMAKE_CXX_STANDARD 17)

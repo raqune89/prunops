@@ -144,7 +144,7 @@ jobs:
         shell: pwsh
         run: |
           $ver = "${{ github.ref_name }}".TrimStart('v')
-          if (-not ($ver -match '^\d+\.\d+\.\d+')) { $ver = "0.1.2" }
+          if (-not ($ver -match '^\d+\.\d+\.\d+')) { $ver = "0.2.0" }
           $prefix = "${{ steps.flavor.outputs.prefix }}"
           $isDev = "${{ steps.flavor.outputs.is_dev }}" -eq "true"
           $zipName = "$prefix-windows-x64.zip"

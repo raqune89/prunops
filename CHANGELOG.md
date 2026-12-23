@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.2.0] - 2026-12-23
+
+### Added
+- **Custom APEX-Styled Windows Installer Artwork:** Added bespoke high-DPI APEX wizard branding (`wizard_sidebar.bmp`, `wizard_small.bmp`, plus cyan Dev variants) and updated welcome/finish copy matching the PrUn Ops aesthetic.
+- **In-App Bug Report & Feature Suggestion Dialog (`FeedbackDialog.qml`) + GitHub Issue Forms:**
+  - Added structured GitHub Issue Forms (`.github/ISSUE_TEMPLATE/bug_report.yml`, `feature_request.yml`, and `config.yml`) with blank issues disabled and quick links to browse/upvote existing reports.
+  - Accessible via **`Help → Report Bug / Suggest Feature...`** and the **`FEEDBACK`** button inside the Help window — opens the matching GitHub form pre-filled with your exact app version, OS, and sanitized diagnostics (`COPY DIAGNOSTICS`), with zero FIO keys or company data ever included.
+- **Distinct Dev Track Branding & Isolation:** Added a dedicated cyan/emerald Dev icon (`share/prunops-dev.svg`, `prunops-dev.ico`, `prunops-dev.rc`), a top-bar cyan **`DEV`** status badge, a separate Windows `AppId`, and an isolated `%LOCALAPPDATA%\prunops-dev\` data directory so Dev and Production installs can coexist cleanly side-by-side.
+
+### Changed
+- **Unified Single-Source-of-Truth Cross-OS Versioning:** Centralized versioning in `CMakeLists.txt` (`PROJECT_VERSION` + `PRUNOPS_VERSION_SUFFIX`), exposed via `backend.appVersion` so Linux and Windows builds always report identical versions.
+
+---
+
 ## [0.1.2] - 2026-12-22
 
 ### Added

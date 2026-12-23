@@ -303,6 +303,12 @@ Window {
                     title: qsTr("Common Questions"),
                     body: qsTr("• Why did my ship still show cargo after unloading in APEX?\n  FIO updates from the browser extension when you view your ship/base inventory in APEX (usually within 15–60 seconds). Open the storage window in APEX, wait a few seconds, then press R in PrUn Ops.\n\n• Why does my RIG chip show 5 H2O when APEX shows 6 units?\n  APEX rounds extraction batches up to whole units and stretches the cycle timer proportionally (e.g. 5.14 units / 4.8h becomes 6 units / 5h 36m). Daily extraction output and profit math are 100% identical!\n\n• Why did Liquidation drop slightly after building or buying prefabs?\n  Buying at Ask and valuing inventory at Bid reflects the real CX spread plus freight fuel spent — once your new buildings produce, Daily Net Profit climbs right back up."),
                     tip: ""
+                },
+                {
+                    cmd: "FEEDBACK",
+                    title: qsTr("Reporting Bugs & Suggesting Features"),
+                    body: qsTr("Open Help → Report Bug / Suggest Feature... (or click the FEEDBACK button in the header of this Help window) to open a structured GitHub Issue form:\n\n• Pre-filled with your exact PrUn Ops version, OS, and sanitized system info (zero FIO API keys or company data are ever included).\n• Click COPY DIAGNOSTICS to copy the safe 3-line summary to your clipboard.\n• Browse & upvote existing bugs or suggestions with 👍 before opening a duplicate."),
+                    tip: qsTr("Separate Dev builds carry a cyan DEV logo and store data in an isolated directory so you can safely test pre-releases alongside Production.")
                 }
             ]
         }

@@ -26,7 +26,7 @@ In Prosperous Universe, making money comes down to four questions:
 
 #### Option A: Windows Installer (Recommended — Automatic In-Place Updates)
 1. Go to the **[Releases](https://github.com/raqune89/prunops/releases)** page and download **`prunops-windows-x64-setup.exe`**.
-2. Run the installer — it installs per-user by default (no admin prompt required), creates a **Start Menu** shortcut (plus optional Desktop icon), and registers cleanly in Windows **Installed Apps**.
+2. Run the custom APEX-styled installer — it installs per-user by default (no admin prompt required), creates a **Start Menu** shortcut (plus optional Desktop icon), and registers cleanly in Windows **Installed Apps**.
 3. **Automatic Updates:** On launch (or via **`Help → Check for Updates...`**), PrUn Ops checks GitHub Releases and prompts you with the changelog when a newer version is available. Clicking **`UPDATE NOW`** downloads the new installer, **verifies its SHA-256 checksum against `SHA256SUMS.txt`**, upgrades in-place, and relaunches automatically — all your FIO credentials, plans, goals, trips, and cached data in `%LOCALAPPDATA%\prunops\` are **always preserved**. *(You can disable launch update checks anytime in Settings.)*
 
 #### Option B: Portable `.zip` (No Install Required)
@@ -305,6 +305,10 @@ All personal files and caches live locally (never inside the git repo):
 - **macOS:** `~/Library/Application Support/prunops/`
 
 Files stored: `settings.json`, `plans.json`, `goals.json`, `metrics.json`, `haul.json`, `shopping.json`, and `cache/` (FIO snapshots + galaxy index).
+
+## Bugs & Feature Suggestions
+
+Found a bug or have an idea? Open **`Help → Report Bug / Suggest Feature...`** (or click **`FEEDBACK`** inside the **`HELP`** window) to launch a structured GitHub Issue form with your app version, OS, and sanitized system info pre-filled (**zero FIO keys or company data** are ever included). You can also browse and upvote existing reports directly at **[github.com/raqune89/prunops/issues](https://github.com/raqune89/prunops/issues)**.
 
 ## License
 
