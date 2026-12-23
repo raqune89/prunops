@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.3.0-dev.5] - 2026-12-23
+
+### Changed
+- Minor code comment bump published ahead of local `TEST PrUn Ops` (`0.3.0-dev.4`) to verify the live 1-click Linux **`UPDATE NOW`** SHA-256 self-updater and unified multi-OS GitHub Release.
+
+---
+
 ## [0.3.0-dev.4] - 2026-12-23
 
 ### Added
