@@ -50,6 +50,8 @@ In Prosperous Universe, making money comes down to four questions:
 
 ### Linux & macOS
 
+- **Prebuilt Linux Binary (with 1-Click Auto-Update):** Arch / Omarchy users can download **`prunops-linux-x86_64`** from **[Releases](https://github.com/raqune89/prunops/releases)** (`chmod +x` and place in `~/.local/bin/prunops`). Clicking **`UPDATE NOW`** inside PrUn Ops downloads the latest Linux binary + `SHA256SUMS.txt`, verifies the SHA-256 checksum, atomically replaces the executable, and relaunches into the new version automatically!
+
 #### Prerequisites
 - C++17 compiler (`g++` or `clang++`), `cmake` (`≥ 3.21`), and **Qt 6** (`qt6-base`, `qt6-declarative`, `qt6-svg`):
   - **Arch Linux / Omarchy:** `sudo pacman -S --needed base-devel cmake qt6-base qt6-declarative qt6-svg`

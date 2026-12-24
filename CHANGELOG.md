@@ -6,39 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
-## [0.3.0-dev.5] - 2026-12-23
-
-### Changed
-- Minor code comment bump published ahead of local `TEST PrUn Ops` (`0.3.0-dev.4`) to verify the live 1-click Linux **`UPDATE NOW`** SHA-256 self-updater and unified multi-OS GitHub Release.
-
----
-
-## [0.3.0-dev.4] - 2026-12-23
-
-### Added
-- **1-Click Linux Auto-Update (`UpdateChecker` + Multi-OS GitHub Actions):**
-  - Added a `linux-release` (`archlinux:latest`) job and unified `publish-release` job to `.github/workflows/release.yml`, publishing Windows Installer, Windows Portable `.zip`, Linux `x86_64` binary, and unified `SHA256SUMS.txt` in one release.
-  - Clicking **`UPDATE NOW`** on Linux now downloads the Linux binary + `SHA256SUMS.txt` (supporting authenticated API asset downloads & S3 redirects on private `raqune89/prunops-dev`), verifies the SHA-256 checksum, atomically replaces the running executable, and relaunches straight into the new version (showing **What's New**).
-
----
-
-## [0.3.0-dev.3] - 2026-12-23
-
-### Changed
-- Minor code comment bump published ahead of local `TEST PrUn Ops` (`0.3.0-dev.2`) to verify the live in-app Dev Update Checker on Linux and Windows.
-
----
-
-## [0.3.0-dev.2] - 2026-12-23
-
-### Added
-- **Dev-Channel Pre-Release Update Checker (`UpdateChecker`):**
-  - Dev builds (`PRUNOPS_DEV_BUILD`) now check `raqune89/prunops-dev` pre-releases (using `PRUNOPS_DEV_GITHUB_TOKEN`, `GITHUB_TOKEN`, `gh auth token`, or non-interactive `git credential fill` when available) while Production continues checking public `raqune89/prunops/releases/latest`.
-  - Upgraded `UpdateChecker::isNewerVersion()` to full SemVer 2.0 pre-release comparison (`0.3.0 > 0.3.0-dev.10 > 0.3.0-dev.2`).
-
----
-
-## [0.3.0-dev.1] - 2026-12-23
+## [0.3.0] - 2026-12-24
 
 ### Added
 - **Multi-Leg Flight Planner (`06. TRIP → FLIGHT PLANNER & MAP`):**
@@ -47,11 +15,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Real FIO ship telemetry parsing (`StoreId`, `StlFuelStoreId`, `FtlFuelStoreId`, `WeightCapacity`, `VolumeCapacity`, exact `SF`/`FF` tank limits, `OperatingEmptyMass`, `Volume`, `StlFuelFlowRate`, and live cargo hold items), plus Starter / WCB / VCB / LCB / Custom ship presets.
   - Real 3D parsec Dijkstra routing (`GalaxyIndex::findRoute()` using `systems.json` `PositionX/Y/Z / 12.0`, matching FIO `FtlDistance` exactly) and calibrated per-leg `SF` / `FF` burn estimates with clickable manual overrides.
   - Per-stop `LOAD`, `UNLOAD`, `BUY`, `SELL`, `REFUEL_SF`, and `REFUEL_FF` manifests using `QtyStepper`, live On-Board Cargo ledger, **`+ CONTRACT`** active shipping/delivery contract import, **`+ FILL NEEDED FUEL`**, **`LOAD SURPLUS`**, **`UNLOAD ALL` / `SELL ALL`**, **Base Stock Reality Checks**, and 1-click **`→ DROP`** cargo pairing to the next stop.
-  - **`⚡ OPTIMIZE ROUTE` Solver (`FlightEngine::optimizeRoute()`):** Exact Held-Karp bitmask DP solver (with greedy fallback for >12 free stops) supporting locked Start stop, Open-ended / Return-to-Start / locked End stop, **Min Fuel (`FF / pc`)** vs **Min Jumps**, live Before-vs-Optimal savings preview, and automatic **pickup-before-dropoff precedence** (while keeping full manual `↑` / `↓` reordering afterwards).
+- **`⚡ OPTIMIZE ROUTE` Solver (`FlightEngine::optimizeRoute()`):**
+  - Exact Held-Karp bitmask DP solver (with greedy fallback for >12 free stops) supporting locked Start stop, Open-ended / Return-to-Start / locked End stop, **Min Fuel (`FF / pc`)** vs **Min Jumps**, live Before-vs-Optimal savings preview, and automatic **pickup-before-dropoff precedence** (while keeping full manual `↑` / `↓` reordering afterwards).
 - **Interactive Zoomable Galaxy Map (`GalaxyMapView.qml`):**
   - Pan/drag and cursor-anchored zoom across 3 semantic levels: full **Galaxy**, **Region** (with viewport-culled labels & leg summary pills), and **System** close-up orbital rings displaying planets & CX stations.
   - Renders active multi-leg routes as curved non-overlapping Bezier arcs with **Focus Leg** clarity mode (`FOCUS LEG` / `ALL LEGS` toggle), crisp dark-outlined tangent chevrons showing flight direction, hollow transit rings (`○`) for jump-through systems, numbered clickable Stop pins, status coloring (clear/tight/blocked), live ship markers, base/CX rings, an interactive bottom-right **`RUN:`** leg legend, and an **`ALL ROUTES`** toggle to compare saved flights visually.
-  - Clicking any star system opens its **System Drawer** with 1-click **`+ STOP`** and **`ZOOM`** controls; search box jumps straight to any CX, system, or planet.
+  - Clicking any star system opens its **System Drawer** with 1-click **`+ STOP`** and **`ZOOM`** controls; search box covers all 4,576 planets (named planets first) and 698 star systems.
+- **Expanded Interactive Guided Tour (`WalkthroughOverlay.qml`):**
+  - Added **Overview 7 / 7** (`06. TRIP — Flight Planner & Galaxy Map`) and 4 hands-on Flight Planner & Galaxy Map scenario steps (**Scenarios 6–9 / 14**) featuring a live scrambled 5-stop **`Antares Multi-Stop Run`** demo flight (optimize → fix short `FF` fuel → explore `FOCUS LEG` map controls).
+  - Fixed sub-tab switching when launching the tour from the Flight Planner sub-tab and fixed dynamic `START SCENARIO →` / `Skip to Scenario` footer logic.
+- **1-Click Linux & Windows Auto-Update + Unified Multi-OS Releases:**
+  - Added a `linux-release` (`archlinux:latest`) job and unified `publish-release` job to `.github/workflows/release.yml`, publishing Windows Installer (`prunops-windows-x64-setup.exe`), Windows Portable `.zip`, Linux `x86_64` binary (`prunops-linux-x86_64`), and unified `SHA256SUMS.txt` (plus Build Provenance attestation on Prod) in a single GitHub Release.
+  - Clicking **`UPDATE NOW`** on Linux now downloads the Linux binary + `SHA256SUMS.txt`, verifies the SHA-256 checksum, atomically replaces the running executable, and relaunches straight into the new version (showing **What's New**).
+  - Upgraded `UpdateChecker::isNewerVersion()` to full SemVer 2.0 pre-release comparison and enabled Dev-channel pre-release checking against `raqune89/prunops-dev` on `PRUNOPS_DEV_BUILD` builds.
 
 ---
 
